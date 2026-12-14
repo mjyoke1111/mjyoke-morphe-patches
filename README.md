@@ -4,11 +4,11 @@
 
 <br/>
 
-<img src="docs/brand/logo.png" alt="MJYOKE1111 logo" width="96" height="96" />
+<img src="docs/brand/source-icon.png" alt="MJYOKE1111 source icon" width="112" height="112" />
 
 # MJYOKE1111 Morphe Patches
 
-**One Morphe source. Several apps. Stock-first, reversible, nothing forced.**
+**One Morphe source for my two patch sets. Stock-first, reversible, nothing forced.**
 
 <p>
   <a href="https://github.com/mjyoke1111/mjyoke1111-morphe-patches/releases/latest"><img src="https://img.shields.io/github/v/release/mjyoke1111/mjyoke1111-morphe-patches?style=for-the-badge&label=release&color=22D3EE" alt="Latest release" /></a>
@@ -38,7 +38,7 @@
 ## ⚡ One tap, one source
 
 Tap **Add to Morphe** above on your phone. Morphe asks once, then the source sits next to
-**Morphe Patches** and offers every app it supports — no file hunting, no manual JSON.
+**Morphe Patches** and offers the apps it supports — no file hunting, no manual JSON.
 
 Already on desktop? Paste this into **Morphe Manager → Sources → Add remote**:
 
@@ -55,12 +55,6 @@ github.com/mjyoke1111/mjyoke1111-morphe-patches
 <td><code>12.51.0-prod.01</code><br/>(12.27.0 → 12.51.0)</td>
 <td>55 NewX<br/>+ legacy set</td>
 <td>Timeline cleanup, downloads, translation, drawer, bookmarks, vanity, media, ads removal</td>
-</tr>
-<tr>
-<td><b>Instagram</b><br/><code>com.instagram.android</code></td>
-<td>Piko's supported builds</td>
-<td>Instagram set</td>
-<td>Ads removal, downloads, theme, developer options, links</td>
 </tr>
 </table>
 
