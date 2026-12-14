@@ -59,8 +59,8 @@ github.com/mjyoke1111/mjyoke1111-morphe-patches
 <tr>
 <td><b>Google Photos</b><br/><code>com.google.android.apps.photos</code></td>
 <td><code>8.0.0 – 8.3.0</code></td>
-<td>11</td>
-<td>Custom branding, AMOLED dark theme, Pixel build-info spoof, backup control, media engine fixes</td>
+<td>3</td>
+<td>Morphe Core (unlimited backup, backup controls, Pixel spoof, flag manager, toolkit), AMOLED dark theme, custom branding</td>
 </tr>
 </table>
 

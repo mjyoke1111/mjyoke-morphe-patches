@@ -14,8 +14,9 @@
 
 ### Google Photos
 
-Google Photos is now part of this bundle: its 11 surviving patch files and the
-`extensions/gphotos.mpe` extension compile against the current patcher and library. The full
+Google Photos is now part of this bundle: three user-facing patches (Morphe Core, AMOLED
+dark theme, Custom branding) and the `extensions/gphotos.mpe` extension compile against the
+current patcher and library. The full
 GPhotos Ultimate feature set (microG support, the Photos settings screen, patch-environment
 checks) is still in the separate `mjyoke1111/gphotos-ultimate` source, which is added with the
 same one tap:
