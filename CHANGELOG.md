@@ -1,3 +1,9 @@
+## [3.0.1](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.0.0...v3.0.1) (2026-12-14)
+
+### 🐛 Bug Fixes
+
+* **ci:** drop the backmerge plugin that needs a dev branch ([9b845dc](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/9b845dc7c1c3eaef7c13fa5aa42c5a772c7fc8a0))
+
 ## 1.0.0 (2026-12-14)
 
 ### ✨ New Features
