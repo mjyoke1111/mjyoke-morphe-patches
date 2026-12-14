@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1600" width="1200" height="1600">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#05080F"/>
+      <stop offset="0.45" stop-color="#0A1220"/>
+      <stop offset="1" stop-color="#070C16"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#60A5FA"/>
+      <stop offset="0.45" stop-color="#22D3EE"/>
+      <stop offset="0.75" stop-color="#34D399"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#111A2B"/>
+      <stop offset="1" stop-color="#0B1220"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="1600" fill="url(#bg)"/>
+  <g opacity="0.16" stroke="#93C5FD" stroke-width="1">
+    <path d="M0 200 H1200 M0 400 H1200 M0 600 H1200 M0 800 H1200 M0 1000 H1200 M0 1200 H1200 M0 1400 H1200"/>
+    <path d="M200 0 V1600 M400 0 V1600 M600 0 V1600 M800 0 V1600 M1000 0 V1600"/>
+  </g>
+  <circle cx="1000" cy="240" r="330" fill="#22D3EE" opacity="0.08"/>
+  <circle cx="220" cy="1380" r="300" fill="#8B5CF6" opacity="0.09"/>
+  <g transform="translate(96 110)">
+    <rect width="150" height="150" rx="36" fill="#0B1220" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="2"/>
+    <path d="M34 116 V36 L75 88 L116 36 V116" fill="none" stroke="url(#brand)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M118 22 L122 34 L134 38 L122 42 L118 54 L114 42 L102 38 L114 34 Z" fill="#FFFFFF"/>
+  </g>
+  <text x="96" y="360" font-family="DejaVu Sans, Roboto, sans-serif" font-size="86" font-weight="700" fill="#FFFFFF">MJYOKE1111</text>
+  <text x="98" y="452" font-family="DejaVu Sans, Roboto, sans-serif" font-size="62" font-weight="700" fill="url(#brand)">Morphe Patches</text>
+  <text x="100" y="510" font-family="DejaVu Sans, Roboto, sans-serif" font-size="28" fill="#94A3B8">One source. Every app. Nothing forced.</text>
+  <g transform="translate(96 570)">
+    <rect width="1008" height="150" rx="28" fill="url(#card)" stroke="#FFFFFF" stroke-opacity="0.09"/>
+    <circle cx="70" cy="75" r="34" fill="#FC3F3C" opacity="0.9"/>
+    <text x="126" y="66" font-family="DejaVu Sans, Roboto, sans-serif" font-size="34" font-weight="700" fill="#FFFFFF">Google Photos</text>
+    <text x="126" y="106" font-family="DejaVu Sans, Roboto, sans-serif" font-size="22" fill="#94A3B8">Unlimited backup · Full-Speed v2 · Storage Rescue</text>
+  </g>
+  <g transform="translate(96 746)">
+    <rect width="1008" height="150" rx="28" fill="url(#card)" stroke="#FFFFFF" stroke-opacity="0.09"/>
+    <circle cx="70" cy="75" r="34" fill="#22D3EE" opacity="0.9"/>
+    <text x="126" y="66" font-family="DejaVu Sans, Roboto, sans-serif" font-size="34" font-weight="700" fill="#FFFFFF">X / NewX</text>
+    <text x="126" y="106" font-family="DejaVu Sans, Roboto, sans-serif" font-size="22" fill="#94A3B8">55 NewX patches for X 12.51.0-prod.01 · translator included</text>
+  </g>
+  <g transform="translate(96 922)">
+    <rect width="1008" height="150" rx="28" fill="url(#card)" stroke="#FFFFFF" stroke-opacity="0.09"/>
+    <circle cx="70" cy="75" r="34" fill="#F472B6" opacity="0.9"/>
+    <text x="126" y="66" font-family="DejaVu Sans, Roboto, sans-serif" font-size="34" font-weight="700" fill="#FFFFFF">Instagram</text>
+    <text x="126" y="106" font-family="DejaVu Sans, Roboto, sans-serif" font-size="22" fill="#94A3B8">Ads removal · downloads · theme · dev options</text>
+  </g>
+  <g transform="translate(96 1120)">
+    <rect width="300" height="52" rx="26" fill="#0F172A" stroke="#22D3EE" stroke-opacity="0.5"/>
+    <text x="24" y="34" font-family="DejaVu Sans, Roboto, sans-serif" font-size="20" fill="#E2E8F0">One-tap add source</text>
+    <rect x="320" width="266" height="52" rx="26" fill="#0F172A" stroke="#34D399" stroke-opacity="0.5"/>
+    <text x="344" y="34" font-family="DejaVu Sans, Roboto, sans-serif" font-size="20" fill="#E2E8F0">Stock-first defaults</text>
+    <rect x="606" width="196" height="52" rx="26" fill="#0F172A" stroke="#A78BFA" stroke-opacity="0.5"/>
+    <text x="630" y="34" font-family="DejaVu Sans, Roboto, sans-serif" font-size="20" fill="#E2E8F0">GPL-3.0</text>
+  </g>
+  <text x="96" y="1520" font-family="DejaVu Sans, Roboto, sans-serif" font-size="24" fill="#64748B">github.com/mjyoke1111/mjyoke1111-morphe-patches</text>
+</svg>
