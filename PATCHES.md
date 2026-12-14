@@ -1,6 +1,6 @@
 # MJYOKE1111 Morphe Patches — Patch Catalog
 
-**Bundle version:** `3.0.0` · **Total patches:** 204
+**Bundle version:** `3.0.0` · **Total patches:** 131
 
 > Auto-generated from [`patches-list.json`](patches-list.json).
 
@@ -144,81 +144,3 @@
 | **Show sensitive media** |  | yes | android: 12.19.1-release.0 |
 | **Spoof client version** | Reports a newer app version to XChat's servers, which refuse old versions with "Update Required" (ClientRequiresUpdate). The rest of the app keeps reporting its real version. | yes | android: 12.19.1-release.0 |
 | **Support external downloader** |  | yes | android: 12.19.1-release.0 |
-
-## Uncategorized (73)
-
-| Patch | Description | Default | Targets |
-|-------|-------------|---------|---------|
-| **Add settings** | Adds settings to control preferences are patching | yes | android: 458.0.0.58.163 |
-| **Change app icon** | Adds an option in Piko settings to change the home screen icon. To use your own image, select it when patching | yes | android: 458.0.0.58.163 |
-| **Change like animation** | Change the animation to one from existing Rings like animations | yes | android: 458.0.0.58.163 |
-| **Clone** | Changes the package name and the app name. This allows you to install the patched app alongside the original Instagram app. | no | android: 458.0.0.58.163 |
-| **Copy comment** | Adds buttons to copy comments and their authors' usernames on posts and reels. | yes | android: 458.0.0.58.163 |
-| **Copy media comment** | Adds a button to copy images and GIFs from comments on posts and reels. | yes | android: 458.0.0.58.163 |
-| **Custom emoji font** | Adds options to import or delete a custom emoji font. | yes | android: 458.0.0.58.163 |
-| **Custom font** | Adds an option to replace the app font with a font file from the device storage. | yes | android: 458.0.0.58.163 |
-| **Custom sharing domain** | Allows for using custom domains when sharing posts, reels and stories. | yes | android: 458.0.0.58.163 |
-| **Customise story ring size** |  | yes | android: 458.0.0.58.163 |
-| **Customise story timestamp** | Customise the timestamp that shows when the story was posted | yes | android: 458.0.0.58.163 |
-| **Customize navigation bar** | Choose and reorder bottom navigation tabs and the Saved shortcut | yes | android: 458.0.0.58.163 |
-| **Disable ads** |  | yes | android: 458.0.0.58.163 |
-| **Disable comments** | Disables comments and hides comment buttons on posts, reels and stories | yes | android: 458.0.0.58.163 |
-| **Disable disappearing messages swipe** | Prevents swiping up in a chat from enabling disappearing messages | yes | android: 458.0.0.58.163 |
-| **Disable discover people** | Hides suggested accounts | yes | android: 458.0.0.58.163 |
-| **Disable double tap like** | Disable double tap like on post, reel, comment and message | yes | android: 458.0.0.58.163 |
-| **Disable explore** |  | yes | android: 458.0.0.58.163 |
-| **Disable highlights** |  | yes | android: 458.0.0.58.163 |
-| **Disable Play Store updates** | Prevents the patched app from being listed in Play Store updates by setting the version code to the maximum allowed. This also allows downgrading an existing app install to an older app version. | yes | android: 12.19.1-release.0; android: 12.48.1-prod.01, 12.49.0-prod.01, 12.50.0-prod.01, 12.51.0-prod.01; android: 458.0.0.58.163 |
-| **Disable Reels scrolling** | Disables the endless scrolling behavior in Instagram Reels, preventing swiping to the next Reel. Note: On a clean install, the 'Tip' animation may appear but will stop on its own after a few seconds. | yes | android: 458.0.0.58.163 |
-| **Disable screenshot detection** | Disables screenshots detection in DM | yes | android: 458.0.0.58.163 |
-| **Disable stories** |  | yes | android: 458.0.0.58.163 |
-| **Disable story flipping** | Disable automatic flipping/moving to next story | yes | android: 458.0.0.58.163 |
-| **Disable swipe to create** | Prevents opening the creation screen by swiping right on the home tab. | yes | android: 458.0.0.58.163 |
-| **Disable swipe-up quick reactions** | Adds a setting to prevent swiping up on a story from opening quick reactions | yes | android: 458.0.0.58.163 |
-| **Disable typing status** |  | yes | android: 458.0.0.58.163 |
-| **Disable video autoplay** |  | yes | android: 458.0.0.58.163 |
-| **Download media** | Adds ability to download posts, reels, stories and highlights | yes | android: 458.0.0.58.163 |
-| **Download voice message** | Enables ability to download voice messages | yes | android: 458.0.0.58.163 |
-| **External downloader** | Adds support to share post links directly to external downloader | yes | android: 458.0.0.58.163 |
-| **Filter stories** | Filter stories to hide based on different categories | yes | android: 458.0.0.58.163 |
-| **Focus Lock** | Commitment mode for cutting down on Instagram. Pick what to block (Reels, Explore) and a duration; once locked those protections are forced on and cannot be switched off. Reels shared with you still open. Unlocking early requires a 24 hour cooling-off period, and resetting or importing settings is blocked while locked. | yes | android: 458.0.0.58.163 |
-| **Friendship status indicator** | Adds a follows you back status label on the profile page and shows a detailed friendship status breakdown on click | yes | android: 458.0.0.58.163 |
-| **Hidden chats** | Adds an option to the chat menu that moves the chat to a private inbox, opened from Piko settings. | yes | android: 458.0.0.58.163 |
-| **Hide feed posts** | Hides posts from the home feed | yes | android: 458.0.0.58.163 |
-| **Hide group creation button on sharesheet** |  | yes | android: 458.0.0.58.163 |
-| **Hide hidden requests** | Hides the hidden requests (spam) button in the message requests page | yes | android: 458.0.0.58.163 |
-| **Hide like buttons** | Hides like buttons on posts, reels and stories | yes | android: 458.0.0.58.163 |
-| **Hide notes tray** | Hides notes tray in DM section | yes | android: 458.0.0.58.163 |
-| **Hide Reels comment bar** | Hides the comment bar at the bottom of Reels | yes | android: 458.0.0.58.163 |
-| **Hide Reels follow button** | Removes the follow button from Reels. | yes | android: 458.0.0.58.163 |
-| **Hide reshare button** | Hides the reshare button on posts and reels | yes | android: 458.0.0.58.163 |
-| **Hide save buttons** | Hides save buttons on posts and reels | yes | android: 458.0.0.58.163 |
-| **Hide share button** | Hides the share button on posts, reels and stories | yes | android: 458.0.0.58.163 |
-| **Hide stories tray** | Hides stories tray from main feed. | yes | android: 458.0.0.58.163 |
-| **Hide story follow button** | Hides the follow button at the top of stories. | yes | android: 458.0.0.58.163 |
-| **Hide suggested content** | Hides suggested stories, reels, threads (Suggested posts will still be shown). | yes | android: 458.0.0.58.163 |
-| **Improve image viewing** | Fetches max resolution images from server. | yes | android: 458.0.0.58.163 |
-| **Inbox lock** | Asks for your fingerprint, face or screen lock before the inbox is shown. | yes | android: 458.0.0.58.163 |
-| **Limit feed to following profiles** | Filters the home feed to display only content from profiles you follow. | yes | android: 458.0.0.58.163 |
-| **Loop story** | Replay the current story when it ends | yes | android: 458.0.0.58.163 |
-| **Make ephemeral media permanent** | Changes unexpired view once, view twice media to permanent view. | yes | android: 458.0.0.58.163 |
-| **Mark as read after reply** | Adds an option to mark chats as read after replying while viewing DMs anonymously. | yes | android: 458.0.0.58.163 |
-| **Mark chat as read manually** | Adds option to mark a thread aka message as read manually | yes | android: 458.0.0.58.163 |
-| **More options on post** | Adds an overflow menu button to get more options on post/reels, like copy description, copy username etc | yes | android: 458.0.0.58.163 |
-| **More options on profile** | Adds a new button to handle user related data like copy handle, download profile picture etc | yes | android: 458.0.0.58.163 |
-| **Open links externally** | Changes links to always open in your external browser, instead of the in-app browser. | yes | android: 458.0.0.58.163 |
-| **Pause Reels watch history** |  | yes | android: 458.0.0.58.163 |
-| **Recommended flags** | Developer flags suggested by the community | yes | android: 458.0.0.58.163 |
-| **Remove empty bottom space** | Removes empty space below bottom navigation bar | yes | android: 458.0.0.58.163 |
-| **Resume Reels after scrolling** | Resumes videos from where you left off when you scroll back to them in Reels | yes | android: 458.0.0.58.163 |
-| **Sanitize share links** |  | yes | android: 458.0.0.58.163 |
-| **Save deleted messages** | Captures incoming DMs locally as they arrive from the server and marks them when the sender deletes them. | yes | android: 458.0.0.58.163 |
-| **Save Instants** | Captures view-once Instants as you view them so you can re-view and download them later. | yes | android: 458.0.0.58.163 |
-| **Save media comment** | Adds a button to save media comments on posts and reels. | yes | android: 458.0.0.58.163 |
-| **Send keyboard GIFs** | Sends GIFs picked in the keyboard's GIF picker as animated images in DMs | yes | android: 458.0.0.58.163 |
-| **Theme** | On Android 12 and later, use Piko settings to customize Material You colors and toggle AMOLED | yes | android: 458.0.0.58.163 |
-| **Unlock developer options** | Unlocks developer option by long pressing home icon | yes | android: 458.0.0.58.163 |
-| **View DMs anonymously** |  | yes | android: 458.0.0.58.163 |
-| **View live anonymously** |  | yes | android: 458.0.0.58.163 |
-| **View stories anonymously** |  | yes | android: 458.0.0.58.163 |
-| **View story mentions** | Add option to view visible and hidden story mentions. | yes | android: 458.0.0.58.163 |
