@@ -1,3 +1,9 @@
+## [3.0.2](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.0.1...v3.0.2) (2026-12-14)
+
+### 🐛 Bug Fixes
+
+* **bundle:** describe the apps this bundle actually carries ([2eb8924](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/2eb89240b99efceda0c08887911936b426c045e5))
+
 ## [3.0.1](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.0.0...v3.0.1) (2026-12-14)
 
 ### 🐛 Bug Fixes

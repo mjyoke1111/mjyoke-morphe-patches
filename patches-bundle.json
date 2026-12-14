@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-14T20:51:28",
-  "description": "## [3.0.1](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.0.0...v3.0.1) (2026-12-14)\n\n### 🐛 Bug Fixes\n\n* **ci:** drop the backmerge plugin that needs a dev branch ([9b845dc](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/9b845dc7c1c3eaef7c13fa5aa42c5a772c7fc8a0))",
-  "download_url": "https://github.com/mjyoke1111/mjyoke1111-morphe-patches/releases/download/v3.0.1/patches-3.0.1.mpp",
+  "created_at": "2026-12-14T20:58:42",
+  "description": "## [3.0.2](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.0.1...v3.0.2) (2026-12-14)\n\n### 🐛 Bug Fixes\n\n* **bundle:** describe the apps this bundle actually carries ([2eb8924](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/2eb89240b99efceda0c08887911936b426c045e5))",
+  "download_url": "https://github.com/mjyoke1111/mjyoke1111-morphe-patches/releases/download/v3.0.2/patches-3.0.2.mpp",
   "signature_download_url": "",
-  "version": "3.0.1"
+  "version": "3.0.2"
 }
