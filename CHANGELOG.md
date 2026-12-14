@@ -1,3 +1,14 @@
+## [3.1.0](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.0.2...v3.1.0) (2026-12-14)
+
+### 🐛 Bug Fixes
+
+* **build:** track the patches/all/misc/build source package ([0564ead](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/0564eadeacc7d6d15be9a500e441d38f60cc6f91))
+
+### ✨ New Features
+
+* **brand:** add a square source icon that reads at avatar size ([2c88a7b](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/2c88a7b8712156b3062e4b7024cc5da2c265694c))
+* **bundle:** fold Google Photos into the unified source and drop Instagram ([d9bf731](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/d9bf7313f72e300e31fd735a7aecaff03396c93d))
+
 ## [3.0.2](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.0.1...v3.0.2) (2026-12-14)
 
 ### 🐛 Bug Fixes
