@@ -125,6 +125,13 @@ so Morphe picks the update up on its own. Release notes come from
 | Stable | `main` | `3.0.0`, `3.0.1`, … |
 | Pre-release | `dev` | `3.1.0-dev.1`, … |
 
+## 📚 Patch catalog
+
+Auto-generated from [`patches-list.json`](patches-list.json) on every release:
+
+<!-- PATCHES_START -->
+<!-- PATCHES_END -->
+
 ## 🤝 Credits and licence
 
 This source stands on other people's work and says so plainly.
