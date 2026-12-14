@@ -1,3 +1,9 @@
+## 1.0.0 (2026-12-14)
+
+### ✨ New Features
+
+* MJYOKE1111 Morphe Patches — one source for X, Instagram and the Photos companion ([c40cbaa](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/c40cbaaad8c7cfba6a3be754afed47ac4bfa2503))
+
 ## [3.13.0-dev.2](https://github.com/crimera/piko/compare/v3.13.0-dev.1...v3.13.0-dev.2) (2026-12-13)
 
 ### 🐛 Bug Fixes
