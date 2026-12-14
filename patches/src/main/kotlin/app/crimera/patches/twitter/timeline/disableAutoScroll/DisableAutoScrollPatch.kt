@@ -6,7 +6,7 @@
 
 package app.crimera.patches.twitter.timeline.disableAutoScroll
 
-import app.crimera.patches.instagram.utils.typeReference
+import app.morphe.patcher.Match
 import app.crimera.patches.twitter.misc.settings.settingsPatch
 import app.crimera.patches.twitter.utils.Constants.COMPATIBILITY_X
 import app.crimera.patches.twitter.utils.Constants.PATCHES_DESCRIPTOR
@@ -340,3 +340,11 @@ internal fun preserveInitialTimelineLoad(forYouType: Int) {
         move-result v$resultRegister
     """.trimIndent())
 }
+
+/**
+ * Type referenced by a matched instruction such as a check-cast or new-instance.
+ *
+ * Local copy: the Instagram utility package this used to live in was removed from this bundle.
+ */
+private val Match.InstructionMatch.typeReference: String
+    get() = instruction.getReference<TypeReference>()!!.type
