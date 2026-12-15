@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-15T11:09:02",
-  "description": "## [3.2.6](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.2.5...v3.2.6) (2026-12-15)\n\n### 🐛 Bug Fixes\n\n* **newx:** auto-translate stacked comment lists via the feature switch ([a860274](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/a86027458f18774147a688eca0a260d8927108fa))",
-  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v3.2.6/patches-3.2.6.mpp",
+  "created_at": "2026-12-15T11:40:22",
+  "description": "## [3.3.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.2.6...v3.3.0) (2026-12-15)\n\n### ✨ New Features\n\n* **newx:** batch translation, selection and settings enhancements ([c88f741](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/c88f741c66c079fdb63b82d735d93d78ac575d06))",
+  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v3.3.0/patches-3.3.0.mpp",
   "signature_download_url": "",
-  "version": "3.2.6"
+  "version": "3.3.0"
 }

@@ -1,3 +1,9 @@
+## [3.3.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.2.6...v3.3.0) (2026-12-15)
+
+### ✨ New Features
+
+* **newx:** batch translation, selection and settings enhancements ([c88f741](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/c88f741c66c079fdb63b82d735d93d78ac575d06))
+
 ## [3.2.6](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.2.5...v3.2.6) (2026-12-15)
 
 ### 🐛 Bug Fixes
