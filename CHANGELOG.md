@@ -1,3 +1,9 @@
+## [3.2.4](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.2.3...v3.2.4) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* **newx:** auto-translate replies and post details ([1389950](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/138995015a9de4a7f1aae240b22fc2ad99ed5fac))
+
 ## [3.2.3](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.2.2...v3.2.3) (2026-12-15)
 
 ### 🐛 Bug Fixes
