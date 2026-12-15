@@ -2,6 +2,8 @@ package app.morphe.extension.newx.misc;
 
 import android.content.Context;
 
+import androidx.annotation.Nullable;
+
 import java.lang.ref.WeakReference;
 import java.util.Map;
 import java.util.Set;
@@ -26,6 +28,15 @@ public final class NavBarReplacement {
     private static final String PERSISTENT_BOTTOM_NAV_DM_FLAG = "android_x_lite_persistent_bottom_nav_dm_enabled";
     private static final Map<String, WeakReference<Function0<?>>> DESTINATION_CLICKS =
             new ConcurrentHashMap<>();
+    private static volatile WeakReference<Object> landingComponent = new WeakReference<>(null);
+    private static final Map<String, Object> DESTINATION_EVENTS = new ConcurrentHashMap<>();
+    @Nullable
+    private static volatile LandingEventDispatcher testLandingEventDispatcher;
+
+    @FunctionalInterface
+    interface LandingEventDispatcher {
+        void dispatch(Object landingComponent, Object event);
+    }
 
     private NavBarReplacement() {
     }
@@ -66,6 +77,23 @@ public final class NavBarReplacement {
         for (String destinationId : NavBarCatalog.destinationsForItemClass(item.getClass().getName())) {
             DESTINATION_CLICKS.put(destinationId, new WeakReference<>(click));
         }
+    }
+
+    /**
+     * Injection point: captures the main landing component on cold start so replaced navigation bar
+     * items can dispatch drawer destinations before the drawer is ever opened.
+     */
+    public static void captureLandingComponent(Object component) {
+        if (component == null) return;
+        landingComponent = new WeakReference<>(component);
+    }
+
+    /**
+     * Injection point: registers the singleton landing event object for a drawer destination id.
+     */
+    public static void registerDestinationEvent(String destinationId, Object event) {
+        if (destinationId == null || event == null) return;
+        DESTINATION_EVENTS.put(destinationId, event);
     }
 
     /** Injection point: substitutes the icon with the configured destination's icon. */
@@ -117,23 +145,83 @@ public final class NavBarReplacement {
     public static boolean openReplacementFor(Object tab) {
         String destinationId = configuredDestination(tab);
         if (destinationId == null) return false;
+        return openDestination(destinationId);
+    }
+
+    /**
+     * Opens a replacement destination using the captured drawer click when available, falling back
+     * to the captured cold-start landing component and registered singleton event when the drawer
+     * has not yet been opened.
+     */
+    static boolean openDestination(String destinationId) {
+        if (destinationId == null) return false;
         WeakReference<Function0<?>> clickRef = DESTINATION_CLICKS.get(destinationId);
         Function0<?> click = clickRef == null ? null : clickRef.get();
-        if (click == null) {
-            if (clickRef != null) DESTINATION_CLICKS.remove(destinationId, clickRef);
-            return false;
+        if (click != null) {
+            try {
+                click.invoke();
+                return true;
+            } catch (Exception exception) {
+                NewXLogger.printException(
+                        () -> "Failed to open the NewX navigation bar replacement",
+                        exception
+                );
+                return false;
+            }
+        }
+        if (clickRef != null) {
+            DESTINATION_CLICKS.remove(destinationId, clickRef);
         }
 
+        return dispatchColdStartDestination(destinationId);
+    }
+
+    private static boolean dispatchColdStartDestination(String destinationId) {
+        WeakReference<Object> componentRef = landingComponent;
+        Object component = componentRef == null ? null : componentRef.get();
+        if (component == null) return false;
+        Object event = DESTINATION_EVENTS.get(destinationId);
+        if (event == null) return false;
+
         try {
-            click.invoke();
+            LandingEventDispatcher override = testLandingEventDispatcher;
+            if (override != null) {
+                override.dispatch(component, event);
+            } else {
+                dispatchLandingEvent(component, event);
+            }
             return true;
         } catch (Exception exception) {
             NewXLogger.printException(
-                    () -> "Failed to open the NewX navigation bar replacement",
+                    () -> "Failed to dispatch cold-start NewX navigation bar replacement",
                     exception
             );
             return false;
         }
+    }
+
+    /**
+     * Patched at build time to cast {@code landingComponent} and {@code event} and invoke the
+     * landing component's drawer event dispatch method directly.
+     */
+    private static void dispatchLandingEvent(Object landingComponent, Object event) {
+        throw new UnsupportedOperationException("Landing event dispatch bridge not patched");
+    }
+
+    /** Package-private test hooks for pure-JVM unit tests. */
+    static void setTestLandingEventDispatcher(@Nullable LandingEventDispatcher dispatcher) {
+        testLandingEventDispatcher = dispatcher;
+    }
+
+    static void setLandingComponentRefForTesting(WeakReference<Object> ref) {
+        landingComponent = ref;
+    }
+
+    static void resetForTesting() {
+        DESTINATION_CLICKS.clear();
+        DESTINATION_EVENTS.clear();
+        landingComponent = new WeakReference<>(null);
+        testLandingEventDispatcher = null;
     }
 
     /** Only an explicitly assigned slot opens the native bell notifications timeline. */

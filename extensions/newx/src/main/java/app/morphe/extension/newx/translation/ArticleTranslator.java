@@ -1,11 +1,19 @@
 package app.morphe.extension.newx.translation;
 
+import android.app.Activity;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
 
 import androidx.annotation.Nullable;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -23,8 +31,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
+import kotlin.jvm.functions.Function0;
+
 import app.morphe.extension.crimera.settings.SettingsRegistry;
+import app.morphe.extension.crimera.theme.PikoTheme;
+import app.morphe.extension.crimera.ui.ButtonView;
 import app.morphe.extension.newx.settings.NewXLogger;
+import app.morphe.extension.newx.utils.NewXUtils;
+import app.morphe.extension.shared.Utils;
 
 /**
  * Automatically translates X Articles (title, summary, intro post text, body text blocks, markdown
@@ -43,6 +57,8 @@ public final class ArticleTranslator {
     private static final Pattern PARAGRAPH_BREAK = Pattern.compile("\\r?\\n[ \\t\\r]*\\n+");
 
     private static volatile Handler mainHandler;
+    private static volatile Object previewEpochState;
+    private static final AtomicLong PREVIEW_EPOCH = new AtomicLong();
     private static final LinkedHashMap<String, Object> ARTICLE_STATES =
             new LinkedHashMap<String, Object>(32, 0.75f, true) {
                 @Override
@@ -57,6 +73,34 @@ public final class ArticleTranslator {
                     return size() > 32;
                 }
             };
+    private static final LinkedHashMap<String, Object> PREVIEW_STATES =
+            new LinkedHashMap<String, Object>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Object> eldest) {
+                    return size() > 128;
+                }
+            };
+    private static final LinkedHashMap<String, Object> ARTICLE_OVERRIDES =
+            new LinkedHashMap<String, Object>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Object> eldest) {
+                    return size() > 64;
+                }
+            };
+    private static final ConcurrentHashMap<String, Boolean> ARTICLE_OVERRIDE_VALUES =
+            new ConcurrentHashMap<>();
+    private static final Set<String> DISMISSED_CHIP_ARTICLES = ConcurrentHashMap.newKeySet();
+    private static final Set<Object> ACTIVE_READER_COMPONENTS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Set<Object> RESUMED_READER_COMPONENTS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static volatile String activeArticleId;
+    private static volatile boolean activeShowingTranslation;
+    private static volatile boolean activeTranslating;
+    private static volatile boolean activeSkipped;
+    private static WeakReference<ButtonView> floatingChipRef = new WeakReference<>(null);
+    private static WeakReference<ViewGroup> floatingChipParentRef = new WeakReference<>(null);
+
     private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
     private static final Map<Object, Object> ORIGINAL_CONTENTS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -65,11 +109,11 @@ public final class ArticleTranslator {
     private static final Object ARTICLE_SKIPPED = new Object();
 
     private static final ThreadPoolExecutor EXECUTOR = new ThreadPoolExecutor(
-            2,
-            2,
+            3,
+            3,
             30L,
             TimeUnit.SECONDS,
-            new ArrayBlockingQueue<>(32),
+            new ArrayBlockingQueue<>(64),
             new ArticleThreadFactory(),
             new ThreadPoolExecutor.AbortPolicy()
     );
@@ -101,7 +145,35 @@ public final class ArticleTranslator {
             holders.addAll(SUMMARY_STATES.values());
             SUMMARY_STATES.clear();
         }
+        synchronized (PREVIEW_STATES) {
+            holders.addAll(PREVIEW_STATES.values());
+            PREVIEW_STATES.clear();
+        }
+        synchronized (ARTICLE_OVERRIDES) {
+            holders.addAll(ARTICLE_OVERRIDES.values());
+            ARTICLE_OVERRIDES.clear();
+        }
+        ARTICLE_OVERRIDE_VALUES.clear();
+        DISMISSED_CHIP_ARTICLES.clear();
         IN_FLIGHT.clear();
+        long nextEpoch = PREVIEW_EPOCH.incrementAndGet();
+        Object epochHolder = previewEpochState;
+        if (epochHolder != null) {
+            PostTranslator.postWriteComposeState(epochHolder, nextEpoch);
+        }
+        if (!holders.isEmpty()) {
+            PostTranslator.postResetComposeStates(holders);
+        }
+    }
+
+    static void clearArticleOverrides() {
+        final List<Object> holders;
+        synchronized (ARTICLE_OVERRIDES) {
+            holders = new ArrayList<>(ARTICLE_OVERRIDES.values());
+            ARTICLE_OVERRIDES.clear();
+        }
+        ARTICLE_OVERRIDE_VALUES.clear();
+        DISMISSED_CHIP_ARTICLES.clear();
         if (!holders.isEmpty()) {
             PostTranslator.postResetComposeStates(holders);
         }
@@ -111,20 +183,263 @@ public final class ArticleTranslator {
         return SettingsRegistry.getBooleanOrDefault(ARTICLE_AUTO_SETTING, false);
     }
 
+    static boolean shouldAutoTranslatePreviewCards() {
+        return articleAutoTranslateEnabled() || PostTranslator.autoTranslateEnabled();
+    }
+
+    /**
+     * Effective translation state for {@code articleId}: honors any per-article user override
+     * first, falling back to the global {@code newx.translation.article_auto} toggle.
+     */
+    static boolean shouldTranslateArticle(@Nullable String articleId) {
+        if (articleId != null && !articleId.isEmpty()) {
+            Boolean override = ARTICLE_OVERRIDE_VALUES.get(articleId);
+            if (override != null) return override;
+        }
+        return articleAutoTranslateEnabled();
+    }
+
+    public static boolean isArticleShowingTranslation(@Nullable String articleId) {
+        return shouldTranslateArticle(articleId);
+    }
+
+    /**
+     * Flips the per-article translation override for {@code articleId} between translated and
+     * original, triggering immediate Compose recomposition in the Article Reader screen.
+     */
+    public static boolean toggleArticleTranslation(@Nullable String articleId) {
+        if (articleId == null || articleId.isEmpty()) return false;
+        boolean next = !shouldTranslateArticle(articleId);
+        ARTICLE_OVERRIDE_VALUES.put(articleId, next);
+        DISMISSED_CHIP_ARTICLES.remove(articleId);
+        publishArticleOverride(articleId, next);
+        if (articleId.equals(activeArticleId)) {
+            activeShowingTranslation = next;
+            activeTranslating = false;
+            activeSkipped = false;
+            postRefreshToggleChip();
+        }
+        return next;
+    }
+
+    private static void readArticleOverrideState(String articleId) {
+        Object holder;
+        synchronized (ARTICLE_OVERRIDES) {
+            holder = ARTICLE_OVERRIDES.get(articleId);
+            if (holder == null) {
+                holder = PostTranslator.createComposeState(ARTICLE_OVERRIDE_VALUES.get(articleId));
+                ARTICLE_OVERRIDES.put(articleId, holder);
+            }
+        }
+        PostTranslator.readComposeState(holder);
+    }
+
+    private static void publishArticleOverride(String articleId, Boolean value) {
+        Object holder;
+        synchronized (ARTICLE_OVERRIDES) {
+            holder = ARTICLE_OVERRIDES.get(articleId);
+        }
+        if (holder != null) {
+            PostTranslator.postWriteComposeState(holder, value);
+        }
+    }
+
+    /**
+     * Hooked at the end of X's ArticleComponent constructors so the floating per-article Translate /
+     * Original toggle chip is strictly bound to the Article Reader screen's Essenty lifecycle.
+     */
+    public static void onArticleComponentCreated(@Nullable Object component) {
+        if (component == null || !ACTIVE_READER_COMPONENTS.add(component)) return;
+        try {
+            subscribeArticleLifecycle(
+                    component,
+                    new Function0<Object>() {
+                        @Override
+                        public Object invoke() {
+                            RESUMED_READER_COMPONENTS.add(component);
+                            postRefreshToggleChip();
+                            return null;
+                        }
+                    },
+                    new Function0<Object>() {
+                        @Override
+                        public Object invoke() {
+                            RESUMED_READER_COMPONENTS.remove(component);
+                            if (RESUMED_READER_COMPONENTS.isEmpty()) {
+                                postRemoveToggleChip();
+                            }
+                            return null;
+                        }
+                    },
+                    new Function0<Object>() {
+                        @Override
+                        public Object invoke() {
+                            RESUMED_READER_COMPONENTS.remove(component);
+                            ACTIVE_READER_COMPONENTS.remove(component);
+                            if (RESUMED_READER_COMPONENTS.isEmpty()) {
+                                activeArticleId = null;
+                                postRemoveToggleChip();
+                            }
+                            return null;
+                        }
+                    }
+            );
+        } catch (Throwable throwable) {
+            ACTIVE_READER_COMPONENTS.remove(component);
+            NewXLogger.printException(() -> "Failed to subscribe to NewX ArticleComponent lifecycle", throwable);
+        }
+    }
+
+    private static void updateToggleChipState(
+            String articleId,
+            boolean showingTranslation,
+            boolean translating,
+            boolean skipped
+    ) {
+        boolean changed = !articleId.equals(activeArticleId)
+                || activeShowingTranslation != showingTranslation
+                || activeTranslating != translating
+                || activeSkipped != skipped;
+        activeArticleId = articleId;
+        activeShowingTranslation = showingTranslation;
+        activeTranslating = translating;
+        activeSkipped = skipped;
+        if (changed || (floatingChipRef.get() == null && !RESUMED_READER_COMPONENTS.isEmpty())) {
+            postRefreshToggleChip();
+        }
+    }
+
+    private static boolean shouldShowToggleChip(@Nullable String articleId, boolean skipped) {
+        if (articleId == null || articleId.isEmpty()) return false;
+        if (RESUMED_READER_COMPONENTS.isEmpty()) return false;
+        if (DISMISSED_CHIP_ARTICLES.contains(articleId)) return false;
+        boolean hasOverride = ARTICLE_OVERRIDE_VALUES.containsKey(articleId);
+        if (skipped && !hasOverride) return false;
+        return articleAutoTranslateEnabled()
+                || PostTranslator.menuEnabled()
+                || PostTranslator.inlineEnabled()
+                || hasOverride;
+    }
+
+    private static void postRefreshToggleChip() {
+        try {
+            NewXUtils.runOnUiThread(ArticleTranslator::refreshToggleChipOnUi);
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+    }
+
+    private static void postRemoveToggleChip() {
+        try {
+            NewXUtils.runOnUiThread(ArticleTranslator::removeToggleChipOnUi);
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+    }
+
+    private static void refreshToggleChipOnUi() {
+        String id = activeArticleId;
+        if (!shouldShowToggleChip(id, activeSkipped)) {
+            removeToggleChipOnUi();
+            return;
+        }
+        Activity activity = NewXUtils.findUsableActivity(null);
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            removeToggleChipOnUi();
+            return;
+        }
+        Window window = activity.getWindow();
+        if (window == null) return;
+        View decorView = window.getDecorView();
+        if (!(decorView instanceof FrameLayout decor)) return;
+
+        String label;
+        if (activeShowingTranslation) {
+            label = activeTranslating
+                    ? PostTranslator.strOrFallback("piko_newx_translation_article_toggle_translating", "Translating…")
+                    : PostTranslator.strOrFallback("piko_newx_translation_article_toggle_original", "Original");
+        } else {
+            label = PostTranslator.strOrFallback("piko_newx_translation_article_toggle_translate", "Translate");
+        }
+
+        ButtonView existing = floatingChipRef.get();
+        ViewGroup existingParent = floatingChipParentRef.get();
+        if (existing != null && existingParent == decor && existing.getParent() == decor) {
+            existing.setText(label);
+            existing.setVisibility(View.VISIBLE);
+            return;
+        }
+
+        removeToggleChipOnUi();
+
+        ButtonView chip = new ButtonView(activity, ButtonView.ButtonStyle.TONAL, label);
+        chip.setPill(true);
+        chip.setElevation(PikoTheme.dpToPx(activity, 4f));
+        chip.setOnClickListener(ignored -> {
+            String currentId = activeArticleId;
+            if (currentId != null && !currentId.isEmpty()) {
+                toggleArticleTranslation(currentId);
+            }
+        });
+        chip.setOnLongClickListener(ignored -> {
+            String currentId = activeArticleId;
+            if (currentId != null && !currentId.isEmpty()) {
+                DISMISSED_CHIP_ARTICLES.add(currentId);
+                removeToggleChipOnUi();
+                Utils.showToastShort(PostTranslator.strOrFallback(
+                        "piko_newx_translation_article_toggle_hidden",
+                        "Article translation button hidden"
+                ));
+            }
+            return true;
+        });
+
+        int navBottom = 0;
+        WindowInsets insets = decor.getRootWindowInsets();
+        if (insets != null) {
+            navBottom = insets.getSystemWindowInsetBottom();
+        }
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.END
+        );
+        params.setMarginEnd(PikoTheme.dpToPx(activity, 16f));
+        params.bottomMargin = PikoTheme.dpToPx(activity, 84f) + navBottom;
+        decor.addView(chip, params);
+        floatingChipRef = new WeakReference<>(chip);
+        floatingChipParentRef = new WeakReference<>(decor);
+    }
+
+    private static void removeToggleChipOnUi() {
+        ButtonView chip = floatingChipRef.get();
+        if (chip != null) {
+            ViewGroup parent = (ViewGroup) chip.getParent();
+            if (parent != null) {
+                parent.removeView(chip);
+            }
+        }
+        floatingChipRef = new WeakReference<>(null);
+        floatingChipParentRef = new WeakReference<>(null);
+    }
+
     /**
      * Hooked inside X's native article content composable right after startRestartGroup. Reads a
-     * per-article-revision Compose MutableState so recomposition triggers automatically as
-     * translated batches arrive, while letting hydrated block updates re-key cleanly.
+     * per-article override MutableState and per-article-revision Compose MutableState so toggling
+     * between translated and original or receiving translated batches recomposes immediately.
      */
     public static Object translateArticleContent(Object content) {
         if (content == null) return null;
         try {
             Object original = unwrapOriginalContent(content);
-            if (!articleAutoTranslateEnabled()) return original;
             if (isArticleDraft(original)) return original;
 
             String articleId = readArticleId(original);
             if (articleId == null || articleId.isEmpty()) return original;
+
+            readArticleOverrideState(articleId);
+            if (!shouldTranslateArticle(articleId)) {
+                updateToggleChipState(articleId, false, false, false);
+                return original;
+            }
 
             TranslationProvider provider = PostTranslator.inlineTextProvider();
             String target = PostTranslator.resolveTargetLanguage();
@@ -132,9 +447,13 @@ public final class ArticleTranslator {
             String stateKey = contentStateKey(provider, target, articleId, fingerprint);
             Object stateHolder = getOrCreateState(ARTICLE_STATES, stateKey);
             Object current = PostTranslator.readComposeState(stateHolder);
-            if (current == ARTICLE_SKIPPED) return original;
+            if (current == ARTICLE_SKIPPED) {
+                updateToggleChipState(articleId, false, false, true);
+                return original;
+            }
             if (current instanceof FailedEntry failed) {
                 if (System.currentTimeMillis() - failed.failedAtMs < RETRY_TTL_MS) {
+                    updateToggleChipState(articleId, false, false, false);
                     return original;
                 }
             } else if (current instanceof ArticleSnapshot snapshot && snapshot.translatedContent != null) {
@@ -142,10 +461,12 @@ public final class ArticleTranslator {
                         && System.currentTimeMillis() - snapshot.failedAtMs >= RETRY_TTL_MS) {
                     startContentTranslationIfNeeded(stateKey, stateHolder, original, provider, target);
                 }
+                updateToggleChipState(articleId, true, !snapshot.complete && snapshot.failedAtMs == 0L, false);
                 return snapshot.translatedContent;
             }
 
             startContentTranslationIfNeeded(stateKey, stateHolder, original, provider, target);
+            updateToggleChipState(articleId, true, true, false);
             return original;
         } catch (RuntimeException exception) {
             NewXLogger.printException(() -> "NewX article auto-translation failed", exception);
@@ -161,13 +482,16 @@ public final class ArticleTranslator {
         if (summary == null) return null;
         try {
             Object originalSummary = unwrapOriginalSummary(summary);
-            if (content == null || !articleAutoTranslateEnabled()) return originalSummary;
+            if (content == null) return originalSummary;
 
             Object originalContent = unwrapOriginalContent(content);
             if (isArticleDraft(originalContent)) return originalSummary;
 
             String articleId = readArticleId(originalContent);
             if (articleId == null || articleId.isEmpty()) return originalSummary;
+
+            readArticleOverrideState(articleId);
+            if (!shouldTranslateArticle(articleId)) return originalSummary;
 
             String origSummaryText = readSummaryText(originalSummary);
             if (!isTranslatable(origSummaryText)) return originalSummary;
@@ -194,6 +518,252 @@ public final class ArticleTranslator {
             NewXLogger.printException(() -> "NewX article summary auto-translation failed", exception);
             return summary;
         }
+    }
+
+    /**
+     * Hooked in X's timeline and chat Article preview card presenters ({@code ArticleCardPresenter}
+     * and {@code ChatArticleCardPresenter}). Translates the preview card's {@code title} and
+     * {@code previewText} asynchronously and returns a shallow copy without mutating the original.
+     */
+    public static Object translateArticlePreviewCard(@Nullable Object article) {
+        if (article == null) return null;
+        if (!shouldAutoTranslatePreviewCards()) {
+            Object existingEpoch = previewEpochState;
+            if (existingEpoch != null) {
+                try {
+                    PostTranslator.readComposeState(existingEpoch);
+                } catch (RuntimeException ignored) {
+                }
+            }
+            return article;
+        }
+        try {
+            subscribePreviewEpoch();
+            long articleId = readPreviewArticleId(article);
+            String title = readPreviewArticleTitle(article);
+            String previewText = readPreviewArticlePreviewText(article);
+            if (!isTranslatable(title) && !isTranslatable(previewText)) return article;
+
+            TranslationProvider provider = PostTranslator.inlineTextProvider();
+            String target = PostTranslator.resolveTargetLanguage();
+            String stateKey = previewStateKey(provider, target, articleId, title, previewText);
+            Object stateHolder = getOrCreateState(PREVIEW_STATES, stateKey);
+            Object current = PostTranslator.readComposeState(stateHolder);
+            if (current == ARTICLE_SKIPPED) return article;
+            if (current instanceof FailedEntry failed) {
+                if (System.currentTimeMillis() - failed.failedAtMs < RETRY_TTL_MS) {
+                    return article;
+                }
+            } else if (current instanceof PreviewCardTranslation ready) {
+                return copyPreviewArticle(article, ready.title, ready.previewText);
+            }
+
+            PreviewCardTranslation cached = buildCachedPreviewCardTranslation(provider, title, previewText, target);
+            if (cached != null) {
+                return copyPreviewArticle(article, cached.title, cached.previewText);
+            }
+
+            startPreviewCardTranslationIfNeeded(stateKey, stateHolder, title, previewText, provider, target);
+            return article;
+        } catch (RuntimeException exception) {
+            NewXLogger.printException(() -> "NewX article preview card auto-translation failed", exception);
+            return article;
+        }
+    }
+
+    private static void subscribePreviewEpoch() {
+        Object holder = previewEpochState;
+        if (holder == null) {
+            synchronized (PREVIEW_EPOCH) {
+                holder = previewEpochState;
+                if (holder == null) {
+                    holder = PostTranslator.createComposeState(PREVIEW_EPOCH.get());
+                    previewEpochState = holder;
+                }
+            }
+        }
+        PostTranslator.readComposeState(holder);
+    }
+
+    private static String previewStateKey(
+            TranslationProvider provider,
+            String target,
+            long articleId,
+            @Nullable String title,
+            @Nullable String previewText
+    ) {
+        int hash = 31 * (title == null ? 0 : title.hashCode()) + (previewText == null ? 0 : previewText.hashCode());
+        return "P|" + provider.id() + "|" + provider.displayName() + "|" + target
+                + "|" + articleId + "|" + Integer.toHexString(hash);
+    }
+
+    @Nullable
+    static PreviewCardTranslation buildCachedPreviewCardTranslation(
+            TranslationProvider provider,
+            @Nullable String title,
+            @Nullable String previewText,
+            String targetLanguage
+    ) {
+        boolean hasTitle = isTranslatable(title);
+        boolean hasPreview = isTranslatable(previewText);
+        if (!hasTitle && !hasPreview) return null;
+
+        boolean probeIsPreview = hasPreview && (!hasTitle || previewText.length() >= title.length());
+        String newTitle = title == null ? "" : title;
+        String newPreview = previewText == null ? "" : previewText;
+
+        if (probeIsPreview) {
+            TranslationResult cachedPreview = TranslationCache.get(provider, null, targetLanguage, previewText);
+            if (cachedPreview == null) return null;
+            newPreview = cachedPreview.text;
+            if (hasTitle) {
+                TranslationResult cachedTitle = cachedPreview.sourceLanguage != null
+                        ? TranslationCache.get(provider, cachedPreview.sourceLanguage, targetLanguage, title)
+                        : null;
+                if (cachedTitle == null) {
+                    cachedTitle = TranslationCache.get(provider, null, targetLanguage, title);
+                }
+                if (cachedTitle == null) return null;
+                newTitle = cachedTitle.text;
+            }
+        } else {
+            TranslationResult cachedTitle = TranslationCache.get(provider, null, targetLanguage, title);
+            if (cachedTitle == null) return null;
+            newTitle = cachedTitle.text;
+            if (hasPreview) {
+                TranslationResult cachedPreview = cachedTitle.sourceLanguage != null
+                        ? TranslationCache.get(provider, cachedTitle.sourceLanguage, targetLanguage, previewText)
+                        : null;
+                if (cachedPreview == null) {
+                    cachedPreview = TranslationCache.get(provider, null, targetLanguage, previewText);
+                }
+                if (cachedPreview == null) return null;
+                newPreview = cachedPreview.text;
+            }
+        }
+        return new PreviewCardTranslation(
+                newTitle == null ? "" : newTitle,
+                newPreview == null ? "" : newPreview
+        );
+    }
+
+    private static void startPreviewCardTranslationIfNeeded(
+            String stateKey,
+            Object stateHolder,
+            @Nullable String title,
+            @Nullable String previewText,
+            TranslationProvider provider,
+            String targetLanguage
+    ) {
+        if (!IN_FLIGHT.add(stateKey)) return;
+        try {
+            EXECUTOR.execute(() -> translatePreviewCardAsync(
+                    stateKey,
+                    stateHolder,
+                    title,
+                    previewText,
+                    provider,
+                    targetLanguage
+            ));
+        } catch (RejectedExecutionException exception) {
+            IN_FLIGHT.remove(stateKey);
+        }
+    }
+
+    private static void translatePreviewCardAsync(
+            String stateKey,
+            Object stateHolder,
+            @Nullable String title,
+            @Nullable String previewText,
+            TranslationProvider provider,
+            String targetLanguage
+    ) {
+        try {
+            Set<String> excluded = TranslatorConfig.shared().excludedLanguages();
+            PreviewCardTranslation translated = translatePreviewCardFields(
+                    provider,
+                    title,
+                    previewText,
+                    targetLanguage,
+                    excluded
+            );
+            if (translated == null) {
+                publishState(stateHolder, ARTICLE_SKIPPED);
+                return;
+            }
+            publishState(stateHolder, translated);
+        } catch (Exception exception) {
+            NewXLogger.printException(() -> "NewX article preview card translation failed", exception);
+            publishState(stateHolder, new FailedEntry(System.currentTimeMillis()));
+        } finally {
+            IN_FLIGHT.remove(stateKey);
+        }
+    }
+
+    /**
+     * Pure-JVM helper translating an article preview card's {@code title} and {@code previewText}.
+     * Returns {@code null} when the card is already in {@code targetLanguage}, in an excluded
+     * language, or has no translatable text.
+     */
+    @Nullable
+    static PreviewCardTranslation translatePreviewCardFields(
+            TranslationProvider provider,
+            @Nullable String title,
+            @Nullable String previewText,
+            String targetLanguage,
+            Set<String> excluded
+    ) throws IOException {
+        boolean hasTitle = isTranslatable(title);
+        boolean hasPreview = isTranslatable(previewText);
+        if (!hasTitle && !hasPreview) return null;
+
+        boolean probeIsPreview = hasPreview && (!hasTitle || previewText.length() >= title.length());
+        String probeText = probeIsPreview ? previewText : title;
+        PostTranslator.ProviderTextResult probeResult = PostTranslator.translateTextCachedWithFallback(
+                provider,
+                probeText,
+                null,
+                targetLanguage
+        );
+        String detected = probeResult.result.sourceLanguage;
+        if (detected != null
+                && (TranslatorConfig.sameTranslationLanguage(detected, targetLanguage)
+                || TranslatorConfig.isLanguageExcluded(detected, excluded))) {
+            return null;
+        }
+        if (detected == null && normalizedEquals(probeText, probeResult.result.text)) {
+            return null;
+        }
+
+        TranslationProvider activeProvider = probeResult.provider;
+        String translatedTitle = title == null ? "" : title;
+        String translatedPreview = previewText == null ? "" : previewText;
+
+        if (probeIsPreview) {
+            translatedPreview = probeResult.result.text;
+            if (hasTitle) {
+                translatedTitle = PostTranslator.translateTextCachedWithFallback(
+                        activeProvider,
+                        title,
+                        detected,
+                        targetLanguage
+                ).result.text;
+            }
+        } else {
+            translatedTitle = probeResult.result.text;
+            if (hasPreview) {
+                translatedPreview = PostTranslator.translateTextCachedWithFallback(
+                        activeProvider,
+                        previewText,
+                        detected,
+                        targetLanguage
+                ).result.text;
+            }
+        }
+        return new PreviewCardTranslation(
+                translatedTitle == null ? "" : translatedTitle,
+                translatedPreview == null ? "" : translatedPreview
+        );
     }
 
     static boolean shouldSkipDraft(boolean isDraft, @Nullable String articleId) {
@@ -1071,6 +1641,41 @@ public final class ArticleTranslator {
 
     private static Object copyMediaBlock(Object original, String caption) {
         throw new IllegalStateException("Unpatched article translation bridge");
+    }
+
+    private static long readPreviewArticleId(Object article) {
+        throw new IllegalStateException("Unpatched article preview translation bridge");
+    }
+
+    private static String readPreviewArticleTitle(Object article) {
+        throw new IllegalStateException("Unpatched article preview translation bridge");
+    }
+
+    private static String readPreviewArticlePreviewText(Object article) {
+        throw new IllegalStateException("Unpatched article preview translation bridge");
+    }
+
+    private static Object copyPreviewArticle(Object original, String title, String previewText) {
+        throw new IllegalStateException("Unpatched article preview translation bridge");
+    }
+
+    private static void subscribeArticleLifecycle(
+            Object component,
+            Function0<?> onResume,
+            Function0<?> onPause,
+            Function0<?> onDestroy
+    ) {
+        throw new IllegalStateException("Unpatched article lifecycle bridge");
+    }
+
+    static final class PreviewCardTranslation {
+        final String title;
+        final String previewText;
+
+        PreviewCardTranslation(String title, String previewText) {
+            this.title = title;
+            this.previewText = previewText;
+        }
     }
 
     enum SlotKind {

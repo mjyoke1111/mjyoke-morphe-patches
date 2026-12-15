@@ -30,12 +30,19 @@ contributors. We are grateful for their effort and preserve their license and no
 - Adds an opt-in delta-compressed animated `.gif` export (with quality presets), lossless PNG/WebP
   downloads, audio-only `.m4a` extraction, direct media sharing, quoted-post media extraction,
   author subfolders, and external downloader routing
-- Adds 17 new NewX patches: App lock, Video player enhancements, Handle custom Twitter links,
+- Adds 21 new NewX patches: App lock, Video player enhancements, Handle custom Twitter links,
   External browser & link hygiene, Disable count abbreviations, Hide post metrics, Confirm before
-  like/repost/follow, Hide system bars in fullscreen video, Customize Explore & Notification tabs,
+  like/repost/follow, Hide system bars in fullscreen video, Customize Explore, Search & Notification tabs,
   Import & export login token, Quick copy post actions, Disable RTL layout, Hide Grok & AI UI,
-  Hide recommendation modules, Timeline post-type filters, Privacy & telemetry controls, and
-  Clean UI feature flags
+  Hide recommendation modules, Timeline post-type filters, Privacy & telemetry controls (with ScribesWorker
+  and periodic-flush bytecode blocking), Clean UI feature flags, Bypass withheld restrictions (opt-in relay),
+  Native player for video website cards, DM translator, and Per-category settings reset
+- Adds root Mount compatibility (`MountComponentProxy`), cold-start NavBar replacement dispatch,
+  5 additional translation providers (Anthropic Claude, Google Gemini, DeepLX, Lingva, Bing),
+  mixed-script reply auto-translate fixes, clickable entity re-spanning on translated posts,
+  per-article Translate/Original toggle & preview-card auto-translate, quoted-post auto-translate,
+  Post Filter v3 (media/hashtag/language/scope/expiration rules), gallery-viewer Save redirect,
+  Live/HLS replay downloads, animated `.webp` export, and sub-screen Settings search indexing
 - Adds AMOLED true-black theme & 7 custom accent color presets, complete settings backup/restore
   with post-restore setup notices, and one-tap sanitized bug-report bundle export
 - Polishes and localizes NewX settings screens and adds configurable search engines and in-app
@@ -58,4 +65,8 @@ project and is not affiliated with, endorsed by, or sponsored by X Corp. or the 
 
 - **Web search in text selection menu** inspired by [AugusDogus/twitter-web-search](https://github.com/AugusDogus/twitter-web-search) (GPL-3.0). This integration uses Android `ACTION_WEB_SEARCH` and the patch's existing text-selection hook.
 - **Animated `.gif` download export option** inspired by [Piel-M/piko-gif-patch](https://github.com/Piel-M/piko-gif-patch) (GPL-3.0). Implemented in pure Java using `MediaMetadataRetriever` frame extraction and an embedded NeuQuant/GIF89a LZW encoder.
-- **Fullscreen video system bars, count abbreviation toggle, and Glass nav bar ideas** inspired by open community discussions and PRs on [crimera/piko](https://github.com/crimera/piko) (GPL-3.0), implemented independently against X `12.51.0-prod.01` DEX targets.
+- **Fullscreen video system bars, count abbreviation toggle, Glass nav bar, root Mount component proxy,
+  gallery-viewer Save redirect, Live/HLS replay downloads, native player for video website cards, and
+  withheld-bypass relay concepts** inspired by open community discussions and PRs on
+  [crimera/piko](https://github.com/crimera/piko) (GPL-3.0), implemented and hardened independently
+  against X `12.51.0-prod.01` DEX targets.

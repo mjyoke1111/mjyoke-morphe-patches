@@ -2,27 +2,40 @@ package app.morphe.extension.newx.translation;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import app.morphe.extension.crimera.settings.SettingsRegistry;
+import app.morphe.extension.shared.settings.BooleanSetting;
 
 /** Guards post text selection, bilingual formatting, auto-translate rules, poll degradation, and provider attribution. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, manifest = Config.NONE)
 public final class PostTranslatorTest {
     @Before
-    public void resetCache() {
+    public void resetCache() throws ReflectiveOperationException {
         TranslationCache.clear();
+        clearTestSettings();
+    }
+
+    @After
+    public void tearDownSettings() throws ReflectiveOperationException {
+        clearTestSettings();
     }
 
     @Test
@@ -74,6 +87,45 @@ public final class PostTranslatorTest {
         assertFalse(PostTranslator.shouldAutoTranslate(null, "Hello world", Collections.emptyList(), "en", Collections.emptySet()));
         assertFalse(PostTranslator.shouldAutoTranslate(null, "こんにちは世界", Collections.emptyList(), "en", Collections.singleton("ja")));
         assertTrue(PostTranslator.shouldAutoTranslate(null, "", Arrays.asList("はい", "いいえ"), "en", Collections.emptySet()));
+    }
+
+    @Test
+    public void shouldAutoTranslateOverridesMisTaggedMixedScriptReplies() {
+        // X server often mis-tags short mixed CJK+Latin replies as "en".
+        assertTrue(PostTranslator.shouldAutoTranslate("en", "eSIM那步最容易卡吧", Collections.emptyList(), "en", Collections.emptySet()));
+        assertTrue(PostTranslator.shouldAutoTranslate("en", "1u成本真低", Collections.emptyList(), "en", Collections.emptySet()));
+        assertTrue(PostTranslator.shouldAutoTranslate("en", "还要激活esim?", Collections.emptyList(), "en", Collections.emptySet()));
+        assertTrue(PostTranslator.shouldAutoTranslate(null, "eSIM那步最容易卡吧", Collections.emptyList(), "en", Collections.emptySet()));
+        assertTrue(PostTranslator.shouldAutoTranslate(null, "还要激活esim?", Collections.emptyList(), "en", Collections.emptySet()));
+
+        // Pure target-language replies and explicitly excluded scripts remain skipped.
+        assertFalse(PostTranslator.shouldAutoTranslate("en", "eSIM setup is easy", Collections.emptyList(), "en", Collections.emptySet()));
+        assertFalse(PostTranslator.shouldAutoTranslate("en", "eSIM那步最容易卡吧", Collections.emptyList(), "en", Collections.singleton("zh")));
+    }
+
+    @Test
+    public void effectiveSourceHintClearsMisTaggedSourceSoProvidersAutoDetect() {
+        assertNull(PostTranslator.effectiveSourceHint("en", "eSIM那步最容易卡吧", Collections.emptyList(), "en", Collections.emptySet()));
+        assertNull(PostTranslator.effectiveSourceHint("en", "1u成本真低", Collections.emptyList(), "en", Collections.emptySet()));
+        assertNull(PostTranslator.effectiveSourceHint("en", "还要激活esim?", Collections.emptyList(), "en", Collections.emptySet()));
+
+        assertEquals("en", PostTranslator.effectiveSourceHint("en", "Normal English reply", Collections.emptyList(), "en", Collections.emptySet()));
+        assertEquals("ja", PostTranslator.effectiveSourceHint("ja", "こんにちは", Collections.emptyList(), "en", Collections.emptySet()));
+        assertEquals("en", PostTranslator.effectiveSourceHint("en", "eSIM那步最容易卡吧", Collections.emptyList(), "en", Collections.singleton("zh")));
+        assertNull(PostTranslator.effectiveSourceHint(null, "こんにちは", Collections.emptyList(), "en", Collections.emptySet()));
+    }
+
+    @Test
+    public void shouldCreateTimelineTranslatorHonorsAutoAndNotificationsToggles() throws ReflectiveOperationException {
+        assertFalse(PostTranslator.shouldCreateTimelineTranslator(false));
+        assertTrue(PostTranslator.shouldCreateTimelineTranslator(true));
+
+        putBooleanSetting(PostTranslator.NOTIFICATIONS_AUTO_SETTING, true);
+        assertTrue(PostTranslator.shouldCreateTimelineTranslator(false));
+
+        putBooleanSetting(PostTranslator.NOTIFICATIONS_AUTO_SETTING, false);
+        putBooleanSetting(PostTranslator.AUTO_SETTING, true);
+        assertTrue(PostTranslator.shouldCreateTimelineTranslator(false));
     }
 
     @Test
@@ -159,5 +211,22 @@ public final class PostTranslatorTest {
         assertEquals("BATCH:どちらが好き？", output.translatedText);
         assertEquals(Arrays.asList("BATCH:猫", "BATCH:犬"), output.translatedPolls);
         assertEquals("DeepL", output.providerName);
+    }
+
+    private static void putBooleanSetting(String key, boolean value) throws ReflectiveOperationException {
+        settings().put(key, new BooleanSetting(key, value, false));
+    }
+
+    private static void clearTestSettings() throws ReflectiveOperationException {
+        Map<String, Object> map = settings();
+        map.remove(PostTranslator.AUTO_SETTING);
+        map.remove(PostTranslator.NOTIFICATIONS_AUTO_SETTING);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> settings() throws ReflectiveOperationException {
+        Field field = SettingsRegistry.class.getDeclaredField("SETTINGS");
+        field.setAccessible(true);
+        return (Map<String, Object>) field.get(null);
     }
 }

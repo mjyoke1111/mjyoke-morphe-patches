@@ -10,6 +10,7 @@ import app.crimera.patches.newx.models.requireBridge
 import app.crimera.patches.newx.models.requirePublicFields
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.classDefByOrNull
 import app.morphe.patcher.patch.mutableClassDefBy
@@ -23,14 +24,21 @@ import app.morphe.patcher.util.registersUsed
 import app.morphe.util.cloneMutable
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.ClassDef
 import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 
 private const val ARTICLE_PACKAGE = "Lcom/x/article/content/"
+private const val ARTICLE_ROOT_PACKAGE = "Lcom/x/article/"
+private const val ARTICLE_MODELS_PACKAGE = "Lcom/x/models/articles/"
+private const val ARTICLE_CARDS_PACKAGE = "Lcom/x/cards/impl/article/"
+private const val ESSENTY_LIFECYCLE_PACKAGE = "Lcom/arkivanov/essenty/lifecycle/"
+private const val DECOMPOSE_PACKAGE = "Lcom/arkivanov/decompose/"
 private const val ARTICLE_TRANSLATOR_DESCRIPTOR =
     "Lapp/morphe/extension/newx/translation/ArticleTranslator;"
 private const val ARTICLE_OBJECT_DESCRIPTOR = "Ljava/lang/Object;"
@@ -39,6 +47,7 @@ private const val ARTICLE_LIST_DESCRIPTOR = "Ljava/util/List;"
 private const val ARTICLE_ARRAY_LIST_DESCRIPTOR = "Ljava/util/ArrayList;"
 private const val ARTICLE_MODIFIER_DESCRIPTOR = "Landroidx/compose/ui/Modifier;"
 private const val ARTICLE_COMPOSER_DESCRIPTOR = "Landroidx/compose/runtime/Composer;"
+private const val ARTICLE_FUNCTION0_DESCRIPTOR = "Lkotlin/jvm/functions/Function0;"
 private const val STRING_BUILDER_DESCRIPTOR = "Ljava/lang/StringBuilder;"
 
 private val FIELD_WRITE_OPCODES =
@@ -63,7 +72,7 @@ private val FIELD_READ_OPCODES =
         Opcode.IGET_SHORT,
     )
 
-private sealed interface ToStringToken {
+internal sealed interface ToStringToken {
     data class Literal(val value: String) : ToStringToken
     data class Field(val reference: FieldReference) : ToStringToken
     data object Other : ToStringToken
@@ -126,6 +135,18 @@ private object ArticleMediaBlockFingerprint : Fingerprint(
     filters = listOf(string("Media(items=")),
     custom = { method, _ ->
         ", caption=" in method.stringLiterals()
+    },
+)
+
+private object ArticlePreviewModelFingerprint : Fingerprint(
+    definingClass = ARTICLE_MODELS_PACKAGE,
+    name = "toString",
+    returnType = ARTICLE_STRING_DESCRIPTOR,
+    parameters = emptyList(),
+    filters = listOf(string("Article(id=")),
+    custom = { method, _ ->
+        val literals = method.stringLiterals()
+        ", title=" in literals && ", previewText=" in literals
     },
 )
 
@@ -407,13 +428,433 @@ internal fun patchArticleAutoTranslation() {
     // move-result-object) so Compose tracks MutableState reads in this scope and recomposes.
     val articleReaderMethod = resolveArticleReaderComposable(contentClass.type, summaryClass.type)
     hookArticleReaderComposable(articleReaderMethod, contentClass.type, summaryClass.type)
+
+    // Bind the floating per-article Translate / Original toggle chip to the Article Reader's
+    // Essenty component lifecycle so it disappears cleanly whenever the screen pauses or closes.
+    patchArticleComponentLifecycle(extensionClass)
+
+    // Auto-translate inline Article preview cards (title + previewText) on timeline and chat.
+    patchArticlePreviewCards(extensionClass)
+}
+
+private data class ResolvedArticleEssentyLifecycle(
+    val lifecycleOwnerInterface: String,
+    val getLifecycleMethod: MethodReference,
+    val lifecycleInterface: String,
+    val callbacksInterface: String,
+    val subscribeMethod: MethodReference,
+    val callbacksCtor: MethodReference,
+    val onResumeParamIndex: Int,
+    val onPauseParamIndex: Int,
+    val onDestroyParamIndex: Int,
+)
+
+private fun patchArticlePreviewCards(extensionClass: MutableClass) {
+    val articleMatch = ArticlePreviewModelFingerprint.scopedMatchAllOrNull().orEmpty().let { matches ->
+        requireExactlyOne("NewX Article preview card model", matches)
+    }
+    val articleClass = mutableClassDefBy(articleMatch.originalClassDef.type)
+    requirePublicClass(articleClass.type)
+
+    val tokens = articleMatch.originalMethod.flattenToStringTokens()
+    val idField = tokens.requireFieldAfterLabel(
+        "Article(id=",
+        "J",
+        "NewX Article preview id field",
+    )
+    val titleField = tokens.requireFieldAfterLabel(
+        ", title=",
+        ARTICLE_STRING_DESCRIPTOR,
+        "NewX Article preview title field",
+    )
+    val previewTextField = tokens.requireFieldAfterLabel(
+        ", previewText=",
+        ARTICLE_STRING_DESCRIPTOR,
+        "NewX Article preview previewText field",
+    )
+
+    val articleCtor = requireExactlyOne(
+        "NewX Article preview primary constructor",
+        articleClass.methods.filter { method ->
+            method.name == "<init>" &&
+                method.parameterTypes.firstOrNull()?.toString() == "J" &&
+                method.parameterTypes.count { it.toString() == ARTICLE_STRING_DESCRIPTOR } >= 2
+        },
+    )
+    val articleCtorFields = resolveConstructorParameterFields(articleCtor, articleClass.type)
+    articleClass.requirePublicFields(
+        (articleCtorFields + listOf(idField, titleField, previewTextField)).distinctBy { it.toString() },
+    )
+    exposeMethod(articleCtor.toMethodReference())
+
+    // readPreviewArticleId(article) -> long
+    val readId = extensionClass.requireBridge(
+        "readPreviewArticleId",
+        ARTICLE_OBJECT_DESCRIPTOR,
+        "J",
+    ).withWideLocals(extensionClass, 3)
+    readId.patchBridge {
+        val orig = readId.p0Register
+        move(2, orig, ARTICLE_OBJECT_DESCRIPTOR)
+        checkCast(2, articleClass.type)
+        iget(0, 2, idField)
+        returnWide(0)
+    }
+
+    fun readStringBridge(name: String, field: FieldReference) {
+        val bridge = extensionClass.requireBridge(name, ARTICLE_OBJECT_DESCRIPTOR, ARTICLE_STRING_DESCRIPTOR)
+        bridge.patchBridge {
+            val reg = bridge.p0Register
+            checkCast(reg, articleClass.type)
+            iget(reg, reg, field)
+            returnObject(reg)
+        }
+    }
+
+    readStringBridge("readPreviewArticleTitle", titleField)
+    readStringBridge("readPreviewArticlePreviewText", previewTextField)
+
+    // copyPreviewArticle(original, title, previewText) -> Object
+    patchCopyPreviewArticleBridge(
+        extensionClass = extensionClass,
+        articleClass = articleClass,
+        articleCtor = articleCtor,
+        articleCtorFields = articleCtorFields,
+        titleField = titleField,
+        previewTextField = previewTextField,
+    )
+
+    // Hook every Article card presenter compose method (timeline ArticleCardPresenter and chat
+    // ChatArticleCardPresenter) right after it reads its Article model field.
+    val presenterMatches =
+        Fingerprint(
+            definingClass = ARTICLE_CARDS_PACKAGE,
+            returnType = ARTICLE_OBJECT_DESCRIPTOR,
+            custom = { method, classDef ->
+                !AccessFlags.STATIC.isSet(method.accessFlags) &&
+                    method.parameterTypes.map(CharSequence::toString) == listOf(ARTICLE_COMPOSER_DESCRIPTOR, "I") &&
+                    method.implementation?.instructions?.any { ins ->
+                        ins.opcode == Opcode.IGET_OBJECT &&
+                            ins.getReference<FieldReference>()?.let { field ->
+                                field.definingClass == classDef.type && field.type == articleClass.type
+                            } == true
+                    } == true
+            },
+        ).scopedMatchAllOrNull().orEmpty()
+    if (presenterMatches.isEmpty()) {
+        throw PatchException("NewX article preview card presenters not found in $ARTICLE_CARDS_PACKAGE")
+    }
+
+    for (match in presenterMatches) {
+        val presenterMethod = match.method
+        val articleRead = requireExactlyOne(
+            "NewX article preview card model read in $presenterMethod",
+            presenterMethod.instructions.withIndex().filter { (_, ins) ->
+                ins.opcode == Opcode.IGET_OBJECT &&
+                    ins.getReference<FieldReference>()?.let { field ->
+                        field.definingClass == presenterMethod.definingClass && field.type == articleClass.type
+                    } == true
+            },
+        )
+        val articleReg = (articleRead.value as TwoRegisterInstruction).registerA
+        presenterMethod.insertHook(index = articleRead.index + 1, relocateBranchTargets = true) {
+            invokeStatic(
+                methodReference(
+                    "$ARTICLE_TRANSLATOR_DESCRIPTOR->translateArticlePreviewCard(" +
+                        "$ARTICLE_OBJECT_DESCRIPTOR)$ARTICLE_OBJECT_DESCRIPTOR",
+                ),
+                articleReg,
+            )
+            moveResult(articleReg, ARTICLE_OBJECT_DESCRIPTOR)
+            checkCast(articleReg, articleClass.type)
+        }
+    }
+}
+
+private fun patchCopyPreviewArticleBridge(
+    extensionClass: MutableClass,
+    articleClass: MutableClass,
+    articleCtor: Method,
+    articleCtorFields: List<FieldReference>,
+    titleField: FieldReference,
+    previewTextField: FieldReference,
+) {
+    val ctorWordCount = articleCtor.parameterTypes.sumOf { type ->
+        if (type.toString() == "J" || type.toString() == "D") 2 else 1
+    }
+    val rangeStart = 3
+    val neededLocals = rangeStart + 1 + ctorWordCount
+    val bridge = extensionClass.requireBridge(
+        "copyPreviewArticle",
+        "$ARTICLE_OBJECT_DESCRIPTOR$ARTICLE_STRING_DESCRIPTOR$ARTICLE_STRING_DESCRIPTOR",
+        ARTICLE_OBJECT_DESCRIPTOR,
+    ).withWideLocals(extensionClass, neededLocals)
+
+    bridge.patchBridge {
+        val origParam = bridge.p0Register
+        val titleParam = origParam + 1
+        val previewParam = origParam + 2
+
+        move(0, origParam, ARTICLE_OBJECT_DESCRIPTOR)
+        checkCast(0, articleClass.type)
+
+        var slot = rangeStart + 1
+        articleCtorFields.forEach { field ->
+            val descriptor = field.type
+            val isWide = descriptor == "J" || descriptor == "D"
+            when (field.toString()) {
+                titleField.toString() -> move(slot, titleParam, ARTICLE_STRING_DESCRIPTOR)
+                previewTextField.toString() -> move(slot, previewParam, ARTICLE_STRING_DESCRIPTOR)
+                else -> {
+                    iget(1, 0, field)
+                    move(slot, 1, descriptor)
+                }
+            }
+            slot += if (isWide) 2 else 1
+        }
+
+        newInstance(rangeStart, articleClass.type)
+        val invokeRegs = (rangeStart until slot).toList().toIntArray()
+        invokeDirect(articleCtor.toMethodReference(), *invokeRegs)
+        returnObject(rangeStart)
+    }
+}
+
+private fun patchArticleComponentLifecycle(extensionClass: MutableClass) {
+    val componentMatches =
+        Fingerprint(
+            definingClass = ARTICLE_ROOT_PACKAGE,
+            name = "getLifecycle",
+            parameters = emptyList(),
+            custom = { method, classDef ->
+                !AccessFlags.STATIC.isSet(method.accessFlags) &&
+                    !AccessFlags.INTERFACE.isSet(classDef.accessFlags) &&
+                    !AccessFlags.ABSTRACT.isSet(classDef.accessFlags) &&
+                    method.returnType.startsWith(ESSENTY_LIFECYCLE_PACKAGE) &&
+                    classDef.interfaces.any { it.toString().startsWith(DECOMPOSE_PACKAGE) } &&
+                    classDef.interfaces.any { iface ->
+                        val ifaceDef = classDefByOrNull(iface.toString()) ?: return@any false
+                        iface.toString().startsWith(ARTICLE_ROOT_PACKAGE) &&
+                            ifaceDef.methods.any { it.name == "getBody" && it.parameterTypes.isEmpty() }
+                    }
+            },
+        ).scopedMatchAllOrNull().orEmpty()
+    if (componentMatches.isEmpty()) {
+        throw PatchException("NewX ArticleComponent implementations not found in $ARTICLE_ROOT_PACKAGE")
+    }
+
+    val decomposeInterface = requireExactlyOne(
+        "NewX ArticleComponent Decompose ComponentContext interface",
+        componentMatches.flatMap { match ->
+            match.originalClassDef.interfaces.map(CharSequence::toString).filter { it.startsWith(DECOMPOSE_PACKAGE) }
+        }.distinct(),
+    )
+    val lifecycle = resolveArticleEssentyLifecycle(decomposeInterface)
+    patchSubscribeArticleLifecycleBridge(extensionClass, lifecycle)
+
+    val componentClasses = componentMatches.map { it.originalClassDef.type }.distinct()
+    for (componentType in componentClasses) {
+        val componentClass = mutableClassDefBy(componentType)
+        val ctors = componentClass.methods.filter { it.name == "<init>" && it.implementation != null }
+        if (ctors.isEmpty()) {
+            throw PatchException("NewX ArticleComponent has no constructor: $componentType")
+        }
+        for (ctor in ctors) {
+            val returnVoidIndices = ctor.instructions.withIndex()
+                .filter { (_, ins) -> ins.opcode == Opcode.RETURN_VOID }
+                .map { it.index }
+                .asReversed()
+            for (returnIdx in returnVoidIndices) {
+                ctor.insertHook(index = returnIdx, relocateBranchTargets = true) {
+                    val selfReg = scratchRegister(RegisterLimit.FOUR_BIT)
+                    move(selfReg, ctor.p0Register, ARTICLE_OBJECT_DESCRIPTOR)
+                    invokeStatic(
+                        methodReference(
+                            "$ARTICLE_TRANSLATOR_DESCRIPTOR->onArticleComponentCreated($ARTICLE_OBJECT_DESCRIPTOR)V",
+                        ),
+                        selfReg,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun resolveArticleEssentyLifecycle(componentContextDescriptor: String): ResolvedArticleEssentyLifecycle {
+    val getLifecycleMethod = resolveArticleInterfaceMethod(
+        descriptor = componentContextDescriptor,
+        name = "getLifecycle",
+        parameterTypes = emptyList(),
+        expectedReturnType = null,
+    ) ?: throw PatchException("NewX ComponentContext $componentContextDescriptor does not expose getLifecycle()")
+    val lifecycleOwnerInterface = getLifecycleMethod.definingClass
+    val lifecycleInterface = getLifecycleMethod.returnType
+    val lifecycleClass = classDefByOrNull(lifecycleInterface)
+        ?: throw PatchException("NewX Essenty Lifecycle interface not found: $lifecycleInterface")
+
+    val callbacksInterface = requireExactlyOne(
+        "NewX Essenty Lifecycle callbacks parameter type in $lifecycleInterface",
+        lifecycleClass.methods.mapNotNull { method ->
+            val params = method.parameterTypes.map(CharSequence::toString)
+            if (method.returnType == "V" && params.size == 1) params[0] else null
+        }.distinct(),
+    )
+
+    val subscribeImplMatch = requireExactlyOne(
+        "NewX Essenty Lifecycle subscribe implementation for $lifecycleInterface($callbacksInterface)V",
+        Fingerprint(
+            definingClass = ESSENTY_LIFECYCLE_PACKAGE,
+            parameters = listOf(callbacksInterface),
+            returnType = "V",
+            filters = listOf(
+                methodCall(
+                    definingClass = callbacksInterface,
+                    name = "onCreate",
+                    parameters = emptyList(),
+                    returnType = "V",
+                ),
+            ),
+            custom = { method, classDef ->
+                !AccessFlags.STATIC.isSet(method.accessFlags) &&
+                    lifecycleInterface in classDef.interfaces &&
+                    callbacksInterface in classDef.interfaces
+            },
+        ).scopedMatchAllOrNull().orEmpty(),
+    )
+    val subscribeMethod = resolveArticleInterfaceMethod(
+        descriptor = lifecycleInterface,
+        name = subscribeImplMatch.originalMethod.name,
+        parameterTypes = listOf(callbacksInterface),
+        expectedReturnType = "V",
+    ) ?: throw PatchException(
+        "NewX Essenty Lifecycle $lifecycleInterface does not expose ${subscribeImplMatch.originalMethod.name}($callbacksInterface)V",
+    )
+
+    val callbacksCtorMatch = requireExactlyOne(
+        "NewX Essenty Lifecycle.Callbacks lambda constructor for $callbacksInterface",
+        Fingerprint(
+            definingClass = ESSENTY_LIFECYCLE_PACKAGE,
+            name = "<init>",
+            returnType = "V",
+            custom = { method, classDef ->
+                val params = method.parameterTypes.map(CharSequence::toString)
+                callbacksInterface in classDef.interfaces &&
+                    params.isNotEmpty() &&
+                    params.all { it == ARTICLE_FUNCTION0_DESCRIPTOR }
+            },
+        ).scopedMatchAllOrNull().orEmpty(),
+    )
+    val callbacksClass = callbacksCtorMatch.originalClassDef
+    val callbacksCtor = callbacksCtorMatch.originalMethod
+    val ctorFields = resolveConstructorParameterFields(callbacksCtor, callbacksClass.type)
+
+    fun callbackParamIndex(methodName: String): Int {
+        val callbackMethod = requireExactlyOne(
+            "NewX Essenty Callbacks $methodName()V in ${callbacksClass.type}",
+            callbacksClass.methods.filter { method ->
+                method.name == methodName && method.parameterTypes.isEmpty() && method.returnType == "V"
+            },
+        )
+        val callbackField = requireExactlyOne(
+            "NewX Essenty Callbacks $methodName field read in $callbackMethod",
+            callbackMethod.implementation?.instructions?.toList().orEmpty().mapNotNull { insn ->
+                if (insn.opcode != Opcode.IGET_OBJECT) return@mapNotNull null
+                insn.getReference<FieldReference>()?.takeIf { it.definingClass == callbacksClass.type }
+            }.distinctBy(FieldReference::toString),
+        )
+        return requireExactlyOne(
+            "NewX Essenty Callbacks $methodName ctor parameter index in $callbacksCtor",
+            ctorFields.withIndex().filter { (_, field) -> field.toString() == callbackField.toString() },
+        ).index
+    }
+
+    listOf(lifecycleOwnerInterface, lifecycleInterface, callbacksInterface, callbacksClass.type)
+        .forEach { requirePublicClass(it) }
+    exposeMethod(callbacksCtor.toMethodReference())
+
+    return ResolvedArticleEssentyLifecycle(
+        lifecycleOwnerInterface = lifecycleOwnerInterface,
+        getLifecycleMethod = getLifecycleMethod,
+        lifecycleInterface = lifecycleInterface,
+        callbacksInterface = callbacksInterface,
+        subscribeMethod = subscribeMethod,
+        callbacksCtor = callbacksCtor.toMethodReference(),
+        onResumeParamIndex = callbackParamIndex("onResume"),
+        onPauseParamIndex = callbackParamIndex("onPause"),
+        onDestroyParamIndex = callbackParamIndex("onDestroy"),
+    )
+}
+
+private fun resolveArticleInterfaceMethod(
+    descriptor: String,
+    name: String,
+    parameterTypes: List<String>,
+    expectedReturnType: String?,
+    visited: MutableSet<String> = mutableSetOf(),
+): MethodReference? {
+    if (!visited.add(descriptor)) return null
+    val classDef: ClassDef = classDefByOrNull(descriptor) ?: return null
+    val matches = classDef.methods.filter { method ->
+        method.name == name &&
+            method.parameterTypes.map(CharSequence::toString) == parameterTypes &&
+            (expectedReturnType == null || method.returnType == expectedReturnType)
+    }
+    if (matches.isNotEmpty()) {
+        val resolved = requireExactlyOne("NewX interface method $descriptor->$name", matches)
+        return ImmutableMethodReference(descriptor, name, parameterTypes, resolved.returnType)
+    }
+    for (iface in classDef.interfaces) {
+        resolveArticleInterfaceMethod(iface.toString(), name, parameterTypes, expectedReturnType, visited)
+            ?.let { return it }
+    }
+    return null
+}
+
+private fun patchSubscribeArticleLifecycleBridge(
+    extensionClass: MutableClass,
+    lifecycle: ResolvedArticleEssentyLifecycle,
+) {
+    val ctorParamCount = lifecycle.callbacksCtor.parameterTypes.size
+    val totalCtorWords = 1 + ctorParamCount
+    val bridge = extensionClass.requireBridge(
+        "subscribeArticleLifecycle",
+        "$ARTICLE_OBJECT_DESCRIPTOR$ARTICLE_FUNCTION0_DESCRIPTOR$ARTICLE_FUNCTION0_DESCRIPTOR$ARTICLE_FUNCTION0_DESCRIPTOR",
+        "V",
+    ).withWideLocals(extensionClass, maxOf(totalCtorWords, 3))
+
+    bridge.patchBridge {
+        val componentParam = bridge.p0Register
+        val onResumeParam = componentParam + 1
+        val onPauseParam = componentParam + 2
+        val onDestroyParam = componentParam + 3
+
+        newInstance(0, lifecycle.callbacksCtor.definingClass)
+        for (i in 0 until ctorParamCount) {
+            val reg = i + 1
+            when (i) {
+                lifecycle.onResumeParamIndex -> move(reg, onResumeParam, ARTICLE_FUNCTION0_DESCRIPTOR)
+                lifecycle.onPauseParamIndex -> move(reg, onPauseParam, ARTICLE_FUNCTION0_DESCRIPTOR)
+                lifecycle.onDestroyParamIndex -> move(reg, onDestroyParam, ARTICLE_FUNCTION0_DESCRIPTOR)
+                else -> constInt(reg, 0)
+            }
+        }
+        invokeDirect(lifecycle.callbacksCtor, *IntArray(totalCtorWords) { it })
+
+        move(1, componentParam, ARTICLE_OBJECT_DESCRIPTOR)
+        checkCast(1, lifecycle.lifecycleOwnerInterface)
+        invokeInterface(lifecycle.getLifecycleMethod, 1)
+        moveResult(1, lifecycle.lifecycleInterface)
+        checkCast(0, lifecycle.callbacksInterface)
+        invokeInterface(lifecycle.subscribeMethod, 1, 0)
+        returnVoid()
+    }
 }
 
 /**
  * Flattens both direct `StringBuilder` writes and chained R8-outlined static `StringBuilder`
  * formatter helpers into the exact emission order of literals and instance fields in `toString()`.
  */
-private fun Method.flattenToStringTokens(): List<ToStringToken> {
+internal fun Method.flattenToStringTokens(): List<ToStringToken> {
     val insns = implementation?.instructions?.toList()
         ?: throw PatchException("toString method has no implementation: $this")
 
@@ -469,9 +910,20 @@ private fun Method.flattenToStringTokens(): List<ToStringToken> {
     return tokens
 }
 
-private fun List<ToStringToken>.requireFieldAfterLabel(
+internal fun List<ToStringToken>.requireFieldAfterLabel(
     label: String,
     expectedType: String,
+    diagnosticName: String,
+): FieldReference {
+    val field = requireAnyFieldAfterLabel(label, diagnosticName)
+    if (field.type != expectedType) {
+        throw PatchException("Unexpected $diagnosticName type: expected $expectedType, found $field")
+    }
+    return field
+}
+
+internal fun List<ToStringToken>.requireAnyFieldAfterLabel(
+    label: String,
     diagnosticName: String,
 ): FieldReference {
     val candidates = zipWithNext().mapNotNull { (prev, next) ->
@@ -481,11 +933,7 @@ private fun List<ToStringToken>.requireFieldAfterLabel(
             null
         }
     }.distinctBy { it.toString() }
-    val field = requireExactlyOne(diagnosticName, candidates)
-    if (field.type != expectedType) {
-        throw PatchException("Unexpected $diagnosticName type: expected $expectedType, found $field")
-    }
-    return field
+    return requireExactlyOne(diagnosticName, candidates)
 }
 
 private fun patchCopyArticleContentBridge(

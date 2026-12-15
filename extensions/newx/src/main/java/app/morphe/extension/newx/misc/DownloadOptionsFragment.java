@@ -23,6 +23,7 @@ import app.morphe.extension.crimera.sheet.ListItem;
 import app.morphe.extension.newx.settings.NewXSettingsActivity;
 import app.morphe.extension.crimera.settings.SettingsUi;
 import app.morphe.extension.crimera.ui.ButtonView;
+import app.morphe.extension.crimera.ui.ChoiceRow;
 import app.morphe.extension.crimera.ui.DialogView;
 import app.morphe.extension.newx.ui.Theme;
 import app.morphe.extension.shared.StringRef;
@@ -43,6 +44,8 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
     private ListItem videosRow;
     private ListItem filenameRow;
     private ListItem externalDownloaderRow;
+    private ListItem gifFormatRow;
+    private ListItem gifQualityRow;
     private Theme.SettingsSnapshot themeSettings;
 
     @Override
@@ -116,6 +119,24 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
         );
         content.addView(externalDownloaderRow, rowParams());
 
+        content.addView(SettingsUi.divider(context));
+
+        gifFormatRow = optionRow(
+                context,
+                StringRef.str("piko_newx_inline_download_gif_format_title"),
+                IconView.IconType.GIF,
+                view -> showGifFormatEditor()
+        );
+        content.addView(gifFormatRow, rowParams());
+
+        gifQualityRow = optionRow(
+                context,
+                StringRef.str("piko_newx_inline_download_gif_quality_title"),
+                IconView.IconType.GIF,
+                view -> showGifQualityEditor()
+        );
+        content.addView(gifQualityRow, rowParams());
+
         return scroll;
     }
 
@@ -158,6 +179,42 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
                 externalDownloaderRow.setSubtitle(friendly != null ? friendly + " (" + pkg + ")" : pkg);
             }
         }
+        String gifFormat = DownloadSettings.gifFormat();
+        if (gifFormatRow != null) {
+            gifFormatRow.setSubtitle(StringRef.str(gifFormatLabelKey(gifFormat)));
+        }
+        if (gifQualityRow != null) {
+            boolean showQuality = shouldShowGifQuality(gifFormat);
+            gifQualityRow.setVisibility(showQuality ? View.VISIBLE : View.GONE);
+            if (showQuality) {
+                gifQualityRow.setSubtitle(StringRef.str(gifQualityLabelKey(DownloadSettings.gifQuality())));
+            }
+        }
+    }
+
+    static boolean shouldShowGifQuality(@Nullable String gifFormat) {
+        return DownloadSettings.GIF_FORMAT_GIF.equals(gifFormat)
+                || DownloadSettings.GIF_FORMAT_WEBP.equals(gifFormat);
+    }
+
+    static String gifFormatLabelKey(@Nullable String gifFormat) {
+        if (DownloadSettings.GIF_FORMAT_GIF.equals(gifFormat)) {
+            return "piko_newx_inline_download_gif_format_gif";
+        }
+        if (DownloadSettings.GIF_FORMAT_WEBP.equals(gifFormat)) {
+            return "piko_newx_inline_download_gif_format_webp";
+        }
+        return "piko_newx_inline_download_gif_format_mp4";
+    }
+
+    static String gifQualityLabelKey(@Nullable String gifQuality) {
+        if (DownloadSettings.GIF_QUALITY_COMPACT.equals(gifQuality)) {
+            return "piko_newx_inline_download_gif_quality_compact";
+        }
+        if (DownloadSettings.GIF_QUALITY_HIGH.equals(gifQuality)) {
+            return "piko_newx_inline_download_gif_quality_high";
+        }
+        return "piko_newx_inline_download_gif_quality_balanced";
     }
 
     private static CharSequence folderSubtitle(
@@ -371,6 +428,94 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
         });
 
         dialog.addButton(clear).addButton(cancel).addButton(save).show();
+    }
+
+    private void showGifFormatEditor() {
+        String[] values = {
+                DownloadSettings.GIF_FORMAT_MP4,
+                DownloadSettings.GIF_FORMAT_GIF,
+                DownloadSettings.GIF_FORMAT_WEBP,
+        };
+        String[] labels = {
+                StringRef.str("piko_newx_inline_download_gif_format_mp4"),
+                StringRef.str("piko_newx_inline_download_gif_format_gif"),
+                StringRef.str("piko_newx_inline_download_gif_format_webp"),
+        };
+        showChoiceDialog(
+                StringRef.str("piko_newx_inline_download_gif_format_title"),
+                DownloadSettings.GIF_FORMAT,
+                DownloadSettings.gifFormat(),
+                values,
+                labels
+        );
+    }
+
+    private void showGifQualityEditor() {
+        String[] values = {
+                DownloadSettings.GIF_QUALITY_COMPACT,
+                DownloadSettings.GIF_QUALITY_BALANCED,
+                DownloadSettings.GIF_QUALITY_HIGH,
+        };
+        String[] labels = {
+                StringRef.str("piko_newx_inline_download_gif_quality_compact"),
+                StringRef.str("piko_newx_inline_download_gif_quality_balanced"),
+                StringRef.str("piko_newx_inline_download_gif_quality_high"),
+        };
+        showChoiceDialog(
+                StringRef.str("piko_newx_inline_download_gif_quality_title"),
+                DownloadSettings.GIF_QUALITY,
+                DownloadSettings.gifQuality(),
+                values,
+                labels
+        );
+    }
+
+    private void showChoiceDialog(
+            CharSequence title,
+            String settingId,
+            String currentValue,
+            String[] values,
+            String[] labels
+    ) {
+        Activity activity = getActivity();
+        if (activity == null) return;
+
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+
+        DialogView dialog = new DialogView(activity)
+                .setTitle(title)
+                .setScrollableBodyView(list);
+        dialog.getDialog().setCanceledOnTouchOutside(true);
+
+        ChoiceRow[] rows = new ChoiceRow[values.length];
+        for (int i = 0; i < values.length; i++) {
+            final int index = i;
+            boolean selected = values[i].equals(currentValue);
+            ChoiceRow row = SettingsUi.choiceRow(activity, labels[i], selected, false);
+            row.setOnCheckedChangeListener(checked -> {
+                if (!checked) return;
+                for (int j = 0; j < rows.length; j++) {
+                    if (j != index && rows[j] != null) {
+                        rows[j].setChecked(false);
+                    }
+                }
+                if (!values[index].equals(currentValue)) {
+                    DownloadSettings.setString(settingId, values[index]);
+                }
+                dialog.dismiss();
+                refresh();
+            });
+            rows[i] = row;
+            list.addView(row);
+        }
+
+        ButtonView cancel = SettingsUi.dialogButton(
+                activity,
+                StringRef.str("piko_newx_settings_cancel")
+        );
+        cancel.setOnClickListener(ignored -> dialog.dismiss());
+        dialog.addButton(cancel).show();
     }
 
     private static LinearLayout tokenChips(Activity activity, EditText input) {

@@ -46,6 +46,9 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
     private static final int REQ_EXPORT_RULES = 0x5171;
     private static final int REQ_IMPORT_RULES = 0x5172;
     private static final int MAX_IMPORT_BYTES = 1024 * 1024;
+    private static final long DURATION_24H_MS = 24L * 60L * 60L * 1000L;
+    private static final long DURATION_7D_MS = 7L * DURATION_24H_MS;
+    private static final long DURATION_30D_MS = 30L * DURATION_24H_MS;
     private static final ExecutorService IO_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "piko-postfilter-io");
         t.setDaemon(true);
@@ -132,6 +135,7 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
         );
         root.addView(addButton, addParams);
 
+        store.pruneExpired();
         refreshRules();
         return root;
     }
@@ -270,6 +274,7 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
         if (activity instanceof NewXSettingsActivity settingsActivity) {
             settingsActivity.setPageTitle(StringRef.str("piko_newx_post_filtering_title"));
         }
+        store.pruneExpired();
         refreshRules();
     }
 
@@ -288,15 +293,8 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
         }
     }
 
-    private Spinner buildMatchModeSpinner(Context context, PostFilterRule.MatchMode initial) {
+    private Spinner buildSpinner(Context context, String[] labels, int initialIndex) {
         Spinner spinner = new Spinner(context, Spinner.MODE_DROPDOWN);
-        PostFilterRule.MatchMode[] modes = PostFilterRule.MatchMode.values();
-        String[] labels = new String[modes.length];
-        int initialIndex = 0;
-        for (int i = 0; i < modes.length; i++) {
-            labels[i] = matchModeLabel(modes[i]);
-            if (modes[i] == initial) initialIndex = i;
-        }
         ArrayAdapter<String> spinnerAdapter = new ArrayAdapter<String>(
                 context,
                 android.R.layout.simple_spinner_item,
@@ -325,11 +323,13 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
             }
         };
         spinner.setAdapter(spinnerAdapter);
-        spinner.setSelection(initialIndex);
+        if (initialIndex >= 0 && initialIndex < labels.length) {
+            spinner.setSelection(initialIndex);
+        }
         return spinner;
     }
 
-    private LinearLayout buildMatchModeRow(Context context, Spinner spinner) {
+    private LinearLayout buildSpinnerRow(Context context, String labelResource, Spinner spinner) {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -337,11 +337,66 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
         row.setPadding(0, Theme.dpToPx(context, 8f), 0, Theme.dpToPx(context, 4f));
 
         TextView label = SettingsUi.titleText(context);
-        label.setText(StringRef.str("piko_newx_post_filtering_match_mode"));
+        label.setText(StringRef.str(labelResource));
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
         row.addView(spinner, new LinearLayout.LayoutParams(-2, -2));
         return row;
+    }
+
+    private Spinner buildMatchModeSpinner(Context context, PostFilterRule.MatchMode initial) {
+        PostFilterRule.MatchMode[] modes = PostFilterRule.MatchMode.values();
+        String[] labels = new String[modes.length];
+        int initialIndex = 0;
+        for (int i = 0; i < modes.length; i++) {
+            labels[i] = matchModeLabel(modes[i]);
+            if (modes[i] == initial) initialIndex = i;
+        }
+        return buildSpinner(context, labels, initialIndex);
+    }
+
+    private Spinner buildMediaFilterSpinner(Context context, PostFilterRule.MediaFilter initial) {
+        PostFilterRule.MediaFilter[] values = PostFilterRule.MediaFilter.values();
+        String[] labels = new String[values.length];
+        int initialIndex = 0;
+        for (int i = 0; i < values.length; i++) {
+            labels[i] = PostFilterRuleAdapter.mediaFilterLabel(values[i]);
+            if (values[i] == initial) initialIndex = i;
+        }
+        return buildSpinner(context, labels, initialIndex);
+    }
+
+    private Spinner buildTimelineScopeSpinner(Context context, PostFilterRule.TimelineScope initial) {
+        PostFilterRule.TimelineScope[] values = PostFilterRule.TimelineScope.values();
+        String[] labels = new String[values.length];
+        int initialIndex = 0;
+        for (int i = 0; i < values.length; i++) {
+            labels[i] = PostFilterRuleAdapter.timelineScopeLabel(values[i]);
+            if (values[i] == initial) initialIndex = i;
+        }
+        return buildSpinner(context, labels, initialIndex);
+    }
+
+    private Spinner buildExpirationSpinner(Context context, long existingExpiresAtMs, long nowMs) {
+        boolean hasExistingFuture = existingExpiresAtMs > nowMs;
+        String[] labels = hasExistingFuture
+                ? new String[]{
+                        StringRef.str(
+                                "piko_newx_post_filtering_expiration_keep",
+                                PostFilterRuleAdapter.formatExpirationBadge(existingExpiresAtMs, nowMs)
+                        ),
+                        StringRef.str("piko_newx_post_filtering_expiration_permanent"),
+                        StringRef.str("piko_newx_post_filtering_expiration_24h"),
+                        StringRef.str("piko_newx_post_filtering_expiration_7d"),
+                        StringRef.str("piko_newx_post_filtering_expiration_30d")
+                }
+                : new String[]{
+                        StringRef.str("piko_newx_post_filtering_expiration_permanent"),
+                        StringRef.str("piko_newx_post_filtering_expiration_24h"),
+                        StringRef.str("piko_newx_post_filtering_expiration_7d"),
+                        StringRef.str("piko_newx_post_filtering_expiration_30d")
+                };
+        return buildSpinner(context, labels, 0);
     }
 
     private static PostFilterRule.MatchMode selectedMatchMode(Spinner spinner) {
@@ -349,6 +404,39 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
         int pos = spinner.getSelectedItemPosition();
         if (pos < 0 || pos >= modes.length) return PostFilterRule.MatchMode.SUBSTRING;
         return modes[pos];
+    }
+
+    private static PostFilterRule.MediaFilter selectedMediaFilter(Spinner spinner) {
+        PostFilterRule.MediaFilter[] values = PostFilterRule.MediaFilter.values();
+        int pos = spinner.getSelectedItemPosition();
+        if (pos < 0 || pos >= values.length) return PostFilterRule.MediaFilter.ANY;
+        return values[pos];
+    }
+
+    private static PostFilterRule.TimelineScope selectedTimelineScope(Spinner spinner) {
+        PostFilterRule.TimelineScope[] values = PostFilterRule.TimelineScope.values();
+        int pos = spinner.getSelectedItemPosition();
+        if (pos < 0 || pos >= values.length) return PostFilterRule.TimelineScope.ALL;
+        return values[pos];
+    }
+
+    private static long selectedExpirationMs(
+            Spinner spinner,
+            long existingExpiresAtMs,
+            boolean hasExistingFuture,
+            long nowMs
+    ) {
+        int pos = spinner.getSelectedItemPosition();
+        if (hasExistingFuture) {
+            if (pos <= 0) return existingExpiresAtMs;
+            pos -= 1;
+        }
+        return switch (pos) {
+            case 1 -> nowMs + DURATION_24H_MS;
+            case 2 -> nowMs + DURATION_7D_MS;
+            case 3 -> nowMs + DURATION_30D_MS;
+            default -> PostFilterRule.EXPIRES_NEVER;
+        };
     }
 
     private String matchModeLabel(PostFilterRule.MatchMode mode) {
@@ -365,6 +453,7 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
             return;
         }
         Context context = requireContext();
+        long dialogOpenMs = System.currentTimeMillis();
         LinearLayout form = new LinearLayout(context);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(
@@ -386,7 +475,51 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
                 context,
                 editingRule != null ? editingRule.getMatchMode() : PostFilterRule.MatchMode.SUBSTRING
         );
-        form.addView(buildMatchModeRow(context, modeSpinner), new LinearLayout.LayoutParams(-1, -2));
+        form.addView(
+                buildSpinnerRow(context, "piko_newx_post_filtering_match_mode", modeSpinner),
+                new LinearLayout.LayoutParams(-1, -2)
+        );
+
+        Spinner mediaSpinner = buildMediaFilterSpinner(
+                context,
+                editingRule != null ? editingRule.getMediaFilter() : PostFilterRule.MediaFilter.ANY
+        );
+        form.addView(
+                buildSpinnerRow(context, "piko_newx_post_filtering_media_filter", mediaSpinner),
+                new LinearLayout.LayoutParams(-1, -2)
+        );
+
+        Spinner timelineSpinner = buildTimelineScopeSpinner(
+                context,
+                editingRule != null ? editingRule.getTimelineScope() : PostFilterRule.TimelineScope.ALL
+        );
+        form.addView(
+                buildSpinnerRow(context, "piko_newx_post_filtering_timeline_scope", timelineSpinner),
+                new LinearLayout.LayoutParams(-1, -2)
+        );
+
+        long existingExpiresAtMs = editingRule != null
+                ? editingRule.getExpiresAtMs()
+                : PostFilterRule.EXPIRES_NEVER;
+        boolean hasExistingFuture = existingExpiresAtMs > dialogOpenMs;
+        Spinner expirationSpinner = buildExpirationSpinner(context, existingExpiresAtMs, dialogOpenMs);
+        form.addView(
+                buildSpinnerRow(context, "piko_newx_post_filtering_expiration", expirationSpinner),
+                new LinearLayout.LayoutParams(-1, -2)
+        );
+
+        EditText languageFilter = SettingsUi.textInput(
+                context,
+                StringRef.str("piko_newx_post_filtering_language_hint"),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        );
+        if (editingRule != null && !editingRule.getLanguageFilter().isEmpty()) {
+            languageFilter.setText(editingRule.getLanguageFilter());
+        }
+        LinearLayout.LayoutParams languageParams = new LinearLayout.LayoutParams(-1, -2);
+        languageParams.topMargin = Theme.dpToPx(context, 8f);
+        languageParams.bottomMargin = Theme.dpToPx(context, 4f);
+        form.addView(languageFilter, languageParams);
 
         SettingsUi.SwitchRow caseSensitive = scopeSwitch(
                 context,
@@ -423,6 +556,13 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
         );
         form.addView(matchUrls, new LinearLayout.LayoutParams(-1, -2));
 
+        SettingsUi.SwitchRow matchHashtags = scopeSwitch(
+                context,
+                "piko_newx_post_filtering_match_hashtags",
+                editingRule != null && editingRule.matchesHashtags()
+        );
+        form.addView(matchHashtags, new LinearLayout.LayoutParams(-1, -2));
+
         TextView validation = SettingsUi.summaryText(context);
         validation.setTextColor(Theme.error(context));
         validation.setPadding(0, Theme.dpToPx(context, 8f), 0, 0);
@@ -451,6 +591,15 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
         save.setOnClickListener(ignored -> {
             try {
                 PostFilterRule.MatchMode mode = selectedMatchMode(modeSpinner);
+                PostFilterRule.MediaFilter mediaFilter = selectedMediaFilter(mediaSpinner);
+                PostFilterRule.TimelineScope timelineScope = selectedTimelineScope(timelineSpinner);
+                long expiresAtMs = selectedExpirationMs(
+                        expirationSpinner,
+                        existingExpiresAtMs,
+                        hasExistingFuture,
+                        System.currentTimeMillis()
+                );
+                String lang = languageFilter.getText().toString();
                 if (editingRule == null) {
                     store.add(
                             phrase.getText().toString(),
@@ -458,8 +607,13 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
                             matchUsernames.isChecked(),
                             matchDisplayNames.isChecked(),
                             matchUrls.isChecked(),
+                            matchHashtags.isChecked(),
                             mode,
-                            caseSensitive.isChecked()
+                            caseSensitive.isChecked(),
+                            mediaFilter,
+                            timelineScope,
+                            lang,
+                            expiresAtMs
                     );
                 } else {
                     store.update(
@@ -469,8 +623,13 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
                             matchUsernames.isChecked(),
                             matchDisplayNames.isChecked(),
                             matchUrls.isChecked(),
+                            matchHashtags.isChecked(),
                             mode,
-                            caseSensitive.isChecked()
+                            caseSensitive.isChecked(),
+                            mediaFilter,
+                            timelineScope,
+                            lang,
+                            expiresAtMs
                     );
                 }
                 refreshRules();
@@ -502,7 +661,10 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
         Context context = requireContext();
         DialogView confirm = new DialogView(context)
                 .setTitle(StringRef.str("piko_newx_post_filtering_remove_confirm_title"))
-                .setSubtitle(StringRef.str("piko_newx_post_filtering_remove_confirm_message", rule.getPhrase()));
+                .setSubtitle(StringRef.str(
+                        "piko_newx_post_filtering_remove_confirm_message",
+                        PostFilterRuleAdapter.ruleDisplayTitle(rule)
+                ));
         confirm.getDialog().setCanceledOnTouchOutside(true);
 
         ButtonView cancel = new ButtonView(
@@ -537,6 +699,7 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
             return;
         }
         Context context = requireContext();
+        long dialogOpenMs = System.currentTimeMillis();
         LinearLayout form = new LinearLayout(context);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(
@@ -558,7 +721,38 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
         form.addView(lines, new LinearLayout.LayoutParams(-1, -2));
 
         Spinner modeSpinner = buildMatchModeSpinner(context, PostFilterRule.MatchMode.SUBSTRING);
-        form.addView(buildMatchModeRow(context, modeSpinner), new LinearLayout.LayoutParams(-1, -2));
+        form.addView(
+                buildSpinnerRow(context, "piko_newx_post_filtering_match_mode", modeSpinner),
+                new LinearLayout.LayoutParams(-1, -2)
+        );
+
+        Spinner mediaSpinner = buildMediaFilterSpinner(context, PostFilterRule.MediaFilter.ANY);
+        form.addView(
+                buildSpinnerRow(context, "piko_newx_post_filtering_media_filter", mediaSpinner),
+                new LinearLayout.LayoutParams(-1, -2)
+        );
+
+        Spinner timelineSpinner = buildTimelineScopeSpinner(context, PostFilterRule.TimelineScope.ALL);
+        form.addView(
+                buildSpinnerRow(context, "piko_newx_post_filtering_timeline_scope", timelineSpinner),
+                new LinearLayout.LayoutParams(-1, -2)
+        );
+
+        Spinner expirationSpinner = buildExpirationSpinner(context, PostFilterRule.EXPIRES_NEVER, dialogOpenMs);
+        form.addView(
+                buildSpinnerRow(context, "piko_newx_post_filtering_expiration", expirationSpinner),
+                new LinearLayout.LayoutParams(-1, -2)
+        );
+
+        EditText languageFilter = SettingsUi.textInput(
+                context,
+                StringRef.str("piko_newx_post_filtering_language_hint"),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        );
+        LinearLayout.LayoutParams languageParams = new LinearLayout.LayoutParams(-1, -2);
+        languageParams.topMargin = Theme.dpToPx(context, 8f);
+        languageParams.bottomMargin = Theme.dpToPx(context, 4f);
+        form.addView(languageFilter, languageParams);
 
         SettingsUi.SwitchRow caseSensitive = scopeSwitch(context, "piko_newx_post_filtering_case_sensitive", false);
         form.addView(caseSensitive, new LinearLayout.LayoutParams(-1, -2));
@@ -574,6 +768,9 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
 
         SettingsUi.SwitchRow matchUrls = scopeSwitch(context, "piko_newx_post_filtering_match_urls", false);
         form.addView(matchUrls, new LinearLayout.LayoutParams(-1, -2));
+
+        SettingsUi.SwitchRow matchHashtags = scopeSwitch(context, "piko_newx_post_filtering_match_hashtags", false);
+        form.addView(matchHashtags, new LinearLayout.LayoutParams(-1, -2));
 
         TextView validation = SettingsUi.summaryText(context);
         validation.setTextColor(Theme.error(context));
@@ -600,14 +797,25 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
         );
         save.setOnClickListener(ignored -> {
             try {
+                long expiresAtMs = selectedExpirationMs(
+                        expirationSpinner,
+                        PostFilterRule.EXPIRES_NEVER,
+                        false,
+                        System.currentTimeMillis()
+                );
                 PostFilterRuleStore.BulkAddResult result = store.bulkAdd(
                         lines.getText().toString(),
                         matchContent.isChecked(),
                         matchUsernames.isChecked(),
                         matchDisplayNames.isChecked(),
                         matchUrls.isChecked(),
+                        matchHashtags.isChecked(),
                         selectedMatchMode(modeSpinner),
-                        caseSensitive.isChecked()
+                        caseSensitive.isChecked(),
+                        selectedMediaFilter(mediaSpinner),
+                        selectedTimelineScope(timelineSpinner),
+                        languageFilter.getText().toString(),
+                        expiresAtMs
                 );
                 refreshRules();
                 dialog.dismiss();
@@ -662,6 +870,7 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
             case DUPLICATE_PHRASE -> StringRef.str("piko_newx_post_filtering_error_duplicate");
             case INVALID_REGEX -> StringRef.str("piko_newx_post_filtering_error_invalid_regex");
             case REGEX_TOO_LONG -> StringRef.str("piko_newx_post_filtering_error_regex_too_long");
+            case INVALID_LANGUAGE -> StringRef.str("piko_newx_post_filtering_error_invalid_language");
         };
     }
 

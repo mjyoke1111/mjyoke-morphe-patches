@@ -78,9 +78,10 @@ public final class NativeDownloadRouter {
         Context context = Utils.getContext();
         if (context == null) return false;
 
-        boolean exportAsGif = DownloadSettings.exportGifAsAnimatedGif()
-                && DownloadRemuxer.isGifSourceUrl(url);
-        String effectiveMime = exportAsGif ? "image/gif" : mimeType;
+        boolean isGifSource = DownloadRemuxer.isGifSourceUrl(url);
+        boolean exportAsGif = DownloadSettings.exportGifAsAnimatedGif() && isGifSource;
+        boolean exportAsWebp = !exportAsGif && DownloadSettings.isAnimatedWebpMode() && isGifSource;
+        String effectiveMime = exportAsGif ? "image/gif" : (exportAsWebp ? "image/webp" : mimeType);
 
         final NewXDownloadFolders.MediaKind kind;
         try {
@@ -96,7 +97,7 @@ public final class NativeDownloadRouter {
         Context applicationContext = context.getApplicationContext();
         Context safeContext = applicationContext != null ? applicationContext : context;
         ENQUEUE_EXECUTOR.execute(() ->
-                resolveAndEnqueue(safeContext, post, kind, url, effectiveMime, exportAsGif, contextual));
+                resolveAndEnqueue(safeContext, post, kind, url, effectiveMime, exportAsGif, exportAsWebp, contextual));
         return true;
     }
 
@@ -107,6 +108,7 @@ public final class NativeDownloadRouter {
             String url,
             String mimeType,
             boolean exportAsGif,
+            boolean exportAsWebp,
             boolean contextual
     ) {
         String postText = null;
@@ -140,7 +142,7 @@ public final class NativeDownloadRouter {
             NewXLogger.printException(
                     () -> "Failed to resolve the NewX native download media position", exception);
         }
-        String extension = exportAsGif ? "gif" : extensionFor(mimeType, url);
+        String extension = exportAsGif ? "gif" : (exportAsWebp ? "webp" : extensionFor(mimeType, url));
         String fileName = DownloadFileName.render(
                 template,
                 postContext,

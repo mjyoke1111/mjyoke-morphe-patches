@@ -8,6 +8,7 @@ import android.provider.DocumentsContract;
 
 import androidx.annotation.Nullable;
 
+import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -78,14 +79,28 @@ public final class DownloadRemuxer {
 
     static boolean isGifConversionTarget(@Nullable String sourceUrl, @Nullable String fileName,
                                          @Nullable String mimeType) {
-        boolean gif = "image/gif".equalsIgnoreCase(mimeType)
-                || (fileName != null && fileName.toLowerCase(Locale.ROOT).endsWith(".gif"));
-        return gif && isGifSourceUrl(sourceUrl);
+        return isAnimatedGifTarget(fileName, mimeType) && isGifSourceUrl(sourceUrl);
+    }
+
+    static boolean isWebpConversionTarget(@Nullable String sourceUrl, @Nullable String fileName,
+                                          @Nullable String mimeType) {
+        return isAnimatedWebpTarget(fileName, mimeType) && isGifSourceUrl(sourceUrl);
     }
 
     static boolean isAnimatedGifTarget(@Nullable String fileName, @Nullable String mimeType) {
         return "image/gif".equalsIgnoreCase(mimeType)
                 || (fileName != null && fileName.toLowerCase(Locale.ROOT).endsWith(".gif"));
+    }
+
+    static boolean isAnimatedWebpTarget(@Nullable String fileName, @Nullable String mimeType) {
+        return "image/webp".equalsIgnoreCase(mimeType)
+                || (fileName != null && fileName.toLowerCase(Locale.ROOT).endsWith(".webp"));
+    }
+
+    private enum RewriteMode {
+        REMUX_MP4,
+        ANIMATED_GIF,
+        ANIMATED_WEBP
     }
 
     TransferOutcome remux(Reservation reservation, BooleanSupplier cancelled) {
@@ -106,13 +121,20 @@ public final class DownloadRemuxer {
         }
 
         Uri documentUri = reservation.documentUri();
-        boolean toAnimatedGif = isAnimatedGifTarget(reservation.fileName(), reservation.mimeType());
+        RewriteMode mode;
+        if (isAnimatedGifTarget(reservation.fileName(), reservation.mimeType())) {
+            mode = RewriteMode.ANIMATED_GIF;
+        } else if (isAnimatedWebpTarget(reservation.fileName(), reservation.mimeType())) {
+            mode = RewriteMode.ANIMATED_WEBP;
+        } else {
+            mode = RewriteMode.REMUX_MP4;
+        }
         TransferOutcome outcome;
         if (documentUri == null) {
             if (report != null) report.append("status: remux skipped — the saved file has no document URI\n");
             outcome = TransferOutcome.saved();
         } else {
-            outcome = rewrite(documentUri, stagedSource, toAnimatedGif, report, cancelled, observer);
+            outcome = rewrite(documentUri, stagedSource, mode, report, cancelled, observer);
         }
         if (report != null) {
             synchronized (LOG_LOCK) {
@@ -125,11 +147,12 @@ public final class DownloadRemuxer {
     private TransferOutcome rewrite(
             Uri documentUri,
             @Nullable File stagedSource,
-            boolean toAnimatedGif,
+            RewriteMode mode,
             @Nullable StringBuilder report,
             BooleanSupplier cancelled,
             @Nullable TransferObserver observer
     ) {
+        boolean isAnimatedConversion = mode != RewriteMode.REMUX_MP4;
         long startedAt = System.currentTimeMillis();
         File temporary = null;
         boolean writeBackStarted = false;
@@ -143,20 +166,28 @@ public final class DownloadRemuxer {
                 }
             }
 
-            temporary = File.createTempFile(
-                    toAnimatedGif ? "piko-gif-" : "piko-remux-",
-                    toAnimatedGif ? ".gif" : ".mp4",
-                    context.getCacheDir()
-            );
-            if (toAnimatedGif) {
+            String tempPrefix = mode == RewriteMode.ANIMATED_GIF
+                    ? "piko-gif-"
+                    : (mode == RewriteMode.ANIMATED_WEBP ? "piko-webp-" : "piko-remux-");
+            String tempSuffix = mode == RewriteMode.ANIMATED_GIF
+                    ? ".gif"
+                    : (mode == RewriteMode.ANIMATED_WEBP ? ".webp" : ".mp4");
+            temporary = File.createTempFile(tempPrefix, tempSuffix, context.getCacheDir());
+            if (mode == RewriteMode.ANIMATED_GIF) {
                 NewXUtils.runOnUiThread(() -> NewXInAppNotification.tryShow("Converting GIF\u2026"));
                 convertToTemporaryGif(documentUri, stagedSource, temporary, report, cancelled, observer);
+            } else if (mode == RewriteMode.ANIMATED_WEBP) {
+                NewXUtils.runOnUiThread(() -> NewXInAppNotification.tryShow("Converting WebP\u2026"));
+                convertToTemporaryWebp(documentUri, stagedSource, temporary, report, cancelled, observer);
             } else {
                 muxToTemporaryFile(documentUri, stagedSource, temporary, report, cancelled);
             }
             long containerBytes = temporary.length();
             if (report != null) {
-                report.append(toAnimatedGif ? "gif-convert: wrote " : "remux: wrote ")
+                String label = mode == RewriteMode.ANIMATED_GIF
+                        ? "gif-convert: wrote "
+                        : (mode == RewriteMode.ANIMATED_WEBP ? "webp-convert: wrote " : "remux: wrote ");
+                report.append(label)
                         .append(containerBytes)
                         .append(" bytes into a temporary file\n");
             }
@@ -171,7 +202,12 @@ public final class DownloadRemuxer {
             Long sizeOnDevice = documentSize(documentUri);
             requireMatchingSize(containerBytes, sizeOnDevice);
             if (report != null) {
-                report.append(toAnimatedGif ? "status: converted to GIF in " : "status: remuxed in ")
+                String statusPrefix = mode == RewriteMode.ANIMATED_GIF
+                        ? "status: converted to GIF in "
+                        : (mode == RewriteMode.ANIMATED_WEBP
+                                ? "status: converted to animated WebP in "
+                                : "status: remuxed in ");
+                report.append(statusPrefix)
                         .append(System.currentTimeMillis() - startedAt)
                         .append(" ms — the saved file was replaced");
                 if (sizeOnDevice == null) {
@@ -186,9 +222,9 @@ public final class DownloadRemuxer {
             return TransferOutcome.cancelled();
         } catch (IOException | RuntimeException | OutOfMemoryError throwable) {
             // For MP4 remux with staged source, fall back to copying the original MP4 so the
-            // user still gets their download. Never write raw MP4 bytes into a .gif destination.
+            // user still gets their download. Never write raw MP4 bytes into a .gif or .webp destination.
             Throwable failure = throwable;
-            if (!toAnimatedGif && !writeBackStarted && stagedSource != null && stagedSource.length() > 0) {
+            if (!isAnimatedConversion && !writeBackStarted && stagedSource != null && stagedSource.length() > 0) {
                 try {
                     checkCancelled(cancelled);
                     try (InputStream input = new FileInputStream(stagedSource);
@@ -207,7 +243,7 @@ public final class DownloadRemuxer {
                     failure = copyFailure;
                 }
             }
-            boolean failTransfer = writeBackStarted || toAnimatedGif || stagedSource != null;
+            boolean failTransfer = writeBackStarted || isAnimatedConversion || stagedSource != null;
             if (report != null) {
                 report.append(failTransfer
                         ? "status: GIF post-processing failed — download engine will discard the document\n"
@@ -215,11 +251,41 @@ public final class DownloadRemuxer {
                 report.append("error: ").append(describe(failure)).append('\n');
             }
             Throwable logged = failure;
-            NewXLogger.printException(() -> toAnimatedGif ? "GIF conversion failed" : "Download remux failed", logged);
+            String errorMessage = mode == RewriteMode.ANIMATED_GIF
+                    ? "GIF conversion failed"
+                    : (mode == RewriteMode.ANIMATED_WEBP
+                            ? "Animated WebP conversion failed"
+                            : "Download remux failed");
+            NewXLogger.printException(() -> errorMessage, logged);
             return failTransfer ? TransferOutcome.failed(failure) : TransferOutcome.saved();
         } finally {
             if (temporary != null && !temporary.delete()) {
                 NewXLogger.printInfo(() -> "Could not delete the remux temporary file");
+            }
+        }
+    }
+
+    private void convertToTemporaryWebp(
+            Uri documentUri,
+            @Nullable File stagedSource,
+            File temporary,
+            @Nullable StringBuilder report,
+            BooleanSupplier cancelled,
+            @Nullable TransferObserver observer
+    ) throws IOException {
+        int qualityTier = AnimatedWebpEncoder.configuredQualityTierSafe();
+        AnimatedWebpEncoder.CancellationCheck cancelCheck = cancelled::getAsBoolean;
+        AnimatedWebpEncoder.ProgressCallback progress = observer == null
+                ? null
+                : (completed, total) -> observer.onProgress(completed, total);
+        File source = stagedSource != null
+                ? stagedSource
+                : copySourceToCache(documentUri, report, cancelled);
+        try (OutputStream out = new BufferedOutputStream(new FileOutputStream(temporary), COPY_BUFFER_SIZE)) {
+            AnimatedWebpEncoder.encodeFromMp4(source, out, qualityTier, cancelCheck, report, progress);
+        } finally {
+            if (stagedSource == null) {
+                deleteCachedSource(source);
             }
         }
     }
@@ -345,7 +411,15 @@ public final class DownloadRemuxer {
 
     static OutputStream openForRewrite(ContentResolver resolver, Uri documentUri)
             throws IOException {
-        OutputStream output = resolver.openOutputStream(documentUri, "wt");
+        OutputStream output;
+        try {
+            output = resolver.openOutputStream(documentUri, "wt");
+        } catch (IllegalArgumentException | FileNotFoundException primaryError) {
+            output = resolver.openOutputStream(documentUri, "w");
+        }
+        if (output == null) {
+            output = resolver.openOutputStream(documentUri, "w");
+        }
         if (output == null) {
             throw new FileNotFoundException("The provider did not open " + documentUri);
         }

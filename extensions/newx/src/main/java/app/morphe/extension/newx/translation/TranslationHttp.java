@@ -1,5 +1,6 @@
 package app.morphe.extension.newx.translation;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -12,6 +13,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * HTTP for the translation providers. Failures name only the host, so request URLs and
@@ -29,6 +31,8 @@ final class TranslationHttp {
     private static final int MAX_RESPONSE_CHARS = 2 * 1024 * 1024;
     private static final int ERROR_READ_CHARS = 1024;
     private static final int MAX_ERROR_CHARS = 200;
+    private static final Pattern QUERY_KEY_PATTERN =
+            Pattern.compile("([?&]key=)[^&\\s\"'<>]+", Pattern.CASE_INSENSITIVE);
 
     static final class HttpStatusException extends IOException {
         final int statusCode;
@@ -89,15 +93,26 @@ final class TranslationHttp {
     }
 
     static String postJson(String url, Map<String, String> headers, JSONObject body) throws IOException {
-        String payload = body.toString();
-        String bodyApiKey = optNonNullString(body, "api_key");
+        return postRawJson(url, headers, body.toString(), optNonNullString(body, "api_key"));
+    }
+
+    static String postJsonArray(String url, Map<String, String> headers, JSONArray body) throws IOException {
+        return postRawJson(url, headers, body.toString(), null);
+    }
+
+    static String postRawJson(
+            String url,
+            Map<String, String> headers,
+            String payload,
+            String extraSecret
+    ) throws IOException {
         return executeWithRetry(() -> post(
                 url,
                 headers,
                 "application/json; charset=UTF-8",
                 payload,
                 POST_READ_TIMEOUT_MILLIS,
-                bodyApiKey
+                extraSecret
         ));
     }
 
@@ -222,17 +237,29 @@ final class TranslationHttp {
         if (text == null || text.isEmpty()) return "";
         String redacted = text;
         if (headers != null) {
-            String authorization = headers.get("Authorization");
-            if (authorization != null) {
-                String credential = authorization.substring(authorization.lastIndexOf(' ') + 1);
-                if (!credential.isEmpty()) {
-                    redacted = redacted.replace(credential, "[redacted]");
+            for (Map.Entry<String, String> entry : headers.entrySet()) {
+                String key = entry.getKey();
+                String value = entry.getValue();
+                if (key == null || value == null) continue;
+                String trimmed = value.trim();
+                if (trimmed.isEmpty()) continue;
+                if ("authorization".equalsIgnoreCase(key)) {
+                    String credential = trimmed.substring(trimmed.lastIndexOf(' ') + 1);
+                    if (!credential.isEmpty()) {
+                        redacted = redacted.replace(credential, "[redacted]");
+                    }
+                    if (!trimmed.equals(credential)) {
+                        redacted = redacted.replace(trimmed, "[redacted]");
+                    }
+                } else if ("x-api-key".equalsIgnoreCase(key) || "x-goog-api-key".equalsIgnoreCase(key)) {
+                    redacted = redacted.replace(trimmed, "[redacted]");
                 }
             }
         }
         if (extraSecret != null && !extraSecret.isEmpty()) {
             redacted = redacted.replace(extraSecret, "[redacted]");
         }
+        redacted = QUERY_KEY_PATTERN.matcher(redacted).replaceAll("$1[redacted]");
         return redacted;
     }
 

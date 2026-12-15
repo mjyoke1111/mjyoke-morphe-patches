@@ -1,7 +1,9 @@
 package app.crimera.patches.newx.misc.crashlogs
 
+import app.crimera.patches.common.requireExactlyOne
 import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
+import app.crimera.patches.newx.misc.mount.newXMountComponentProxyPatch
 import app.morphe.patches.all.misc.extension.SHARED_UTILS_EXTENSION_CLASS
 import app.crimera.patches.newx.misc.postoptions.newXPostOption
 import app.crimera.patches.newx.settings.Categories
@@ -57,7 +59,7 @@ val newXCrashLogsPatch =
         unsupportedOnMount()
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
-        dependsOn(newXExtensionPatch, newXCrashLogsResourcePatch)
+        dependsOn(newXExtensionPatch, newXCrashLogsResourcePatch, newXMountComponentProxyPatch)
 
         newXSettings {
             category(Categories.ADVANCED) {
@@ -99,12 +101,15 @@ internal fun installNewXCrashHandler(methods: Iterable<MutableMethod>) {
     // Shared extension finalize prepends setContext ahead of every feature execute hook.
     // Install at its entry, before shared logging/settings initialization. This still cannot
     // capture verification or class-initialization failures that occur before method entry.
-    methods.single {
-        it.definingClass == SHARED_UTILS_EXTENSION_CLASS &&
-            it.name == "setContext" &&
-            it.parameterTypes == listOf("Landroid/content/Context;") &&
-            it.returnType == "V" && AccessFlags.STATIC.isSet(it.accessFlags)
-    }.apply {
+    requireExactlyOne(
+        "Shared Utils.setContext",
+        methods.filter {
+            it.definingClass == SHARED_UTILS_EXTENSION_CLASS &&
+                it.name == "setContext" &&
+                it.parameterTypes == listOf("Landroid/content/Context;") &&
+                it.returnType == "V" && AccessFlags.STATIC.isSet(it.accessFlags)
+        },
+    ).apply {
         insertHook(index = 0, relocateBranchTargets = false) {
             invokeStatic(
                 methodReference("$CRASH_HANDLER_DESCRIPTOR->install(Landroid/content/Context;)V"),

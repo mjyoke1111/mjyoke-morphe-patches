@@ -1024,4 +1024,115 @@
     <string name="piko_newx_feature_switch_file_picker_unavailable">No document picker app available</string>
     <string name="piko_newx_feature_switch_type_mismatch_badge">Type mismatch</string>
     <string name="piko_newx_feature_switch_type_mismatch_notice">A saved override uses type %s and is ignored. Save a new value or remove it.</string>
+
+    <!-- Post filtering v3: Media type, hashtags, language, timeline scope, rule expiration -->
+    <string name="piko_newx_post_filtering_match_hashtags">Hashtags</string>
+    <string name="piko_newx_post_filtering_scope_hashtags">Hashtags</string>
+    <string name="piko_newx_post_filtering_media_filter">Media type</string>
+    <string name="piko_newx_post_filtering_media_any">Any</string>
+    <string name="piko_newx_post_filtering_media_images">Images</string>
+    <string name="piko_newx_post_filtering_media_videos">Videos</string>
+    <string name="piko_newx_post_filtering_media_gifs">GIFs</string>
+    <string name="piko_newx_post_filtering_media_links_or_cards">Links &amp; Cards</string>
+    <string name="piko_newx_post_filtering_media_text_only">Text only</string>
+    <string name="piko_newx_post_filtering_media_has_any">Any media</string>
+    <string name="piko_newx_post_filtering_timeline_scope">Timeline scope</string>
+    <string name="piko_newx_post_filtering_timeline_all">All timelines</string>
+    <string name="piko_newx_post_filtering_timeline_for_you">For You</string>
+    <string name="piko_newx_post_filtering_timeline_following">Following</string>
+    <string name="piko_newx_post_filtering_timeline_replies">Replies</string>
+    <string name="piko_newx_post_filtering_timeline_search">Search</string>
+    <string name="piko_newx_post_filtering_expiration">Expiration</string>
+    <string name="piko_newx_post_filtering_expiration_permanent">Permanent</string>
+    <string name="piko_newx_post_filtering_expiration_24h">24 hours</string>
+    <string name="piko_newx_post_filtering_expiration_7d">7 days</string>
+    <string name="piko_newx_post_filtering_expiration_30d">30 days</string>
+    <string name="piko_newx_post_filtering_expiration_keep">Keep current (%1$s)</string>
+    <string name="piko_newx_post_filtering_language_hint">Language filter (e.g. ja, ko or !en)</string>
+    <string name="piko_newx_post_filtering_error_invalid_language">Enter valid ISO language codes separated by commas (e.g. ja, ko or !en).</string>
+    <string name="piko_newx_post_filtering_badge_lang">lang:%1$s</string>
+    <string name="piko_newx_post_filtering_badge_expires_days">Expires in %1$dd</string>
+    <string name="piko_newx_post_filtering_badge_expires_hours">Expires in %1$dh</string>
+    <string name="piko_newx_post_filtering_badge_expires_under_hour">Expires in &lt;1h</string>
+    <string name="piko_newx_post_filtering_badge_expired">Expired</string>
+
+    <!-- Native player for video website cards (PR #2569) -->
+    <string name="piko_newx_native_player_for_video_website_cards_title">Native player for video website cards</string>
+    <string name="piko_newx_native_player_for_video_website_cards_summary">Treats single-video unified cards as standard media tweets with normal embedded and fullscreen video controls</string>
+
+    <!-- Animated WebP GIF export option -->
+    <string name="piko_newx_inline_download_gif_format_webp">Animated WebP (.webp)</string>
+
+    <!-- Bypass withheld restrictions (PR #2466, hardened) -->
+    <string name="piko_newx_group_withheld_bypass_title">Withheld bypass</string>
+    <string name="piko_newx_group_withheld_bypass_summary">Unblock country-withheld posts and profiles without a system VPN</string>
+    <string name="piko_newx_withheld_bypass_enabled_title">Bypass withheld restrictions</string>
+    <string name="piko_newx_withheld_bypass_enabled_summary">Unblocks country-withheld posts and profiles via fallback lookups, an optional self-hosted serverless relay, or a per-app proxy. Restart app after changing.</string>
+    <string name="piko_newx_withheld_tutorial_title">Setup tutorial (Open guide)</string>
+    <string name="piko_newx_withheld_tutorial_summary">Beginner step-by-step guide to deploy your own free US relay on Cloudflare Workers, Deno Deploy, or AWS Lambda</string>
+    <string name="piko_newx_withheld_tutorial_open_failed">Could not open browser. Visit https://github.com/mjyoke1111/mjyoke-morphe-patches/blob/main/docs/withheld_bypass_relay.md</string>
+    <string name="piko_newx_withheld_relay_url_title">API relay URL</string>
+    <string name="piko_newx_withheld_relay_url_summary">Optional self-hosted HTTPS serverless relay URL (Cloudflare Workers, Deno Deploy, or AWS Lambda). Leave blank to disable. Restart app after changing.</string>
+    <string name="piko_newx_withheld_selective_relay_title">Selective on-demand relay</string>
+    <string name="piko_newx_withheld_selective_relay_summary">Routes normal X traffic directly and only uses your API relay when withheld content or a blocked Space is encountered, reducing relay requests by around 95 percent.</string>
+    <string name="piko_newx_withheld_proxy_url_title">Per-app proxy URL</string>
+    <string name="piko_newx_withheld_proxy_url_summary">Optional SOCKS5 or HTTP proxy for X API domains only (for example socks5://user:pass@host:1080 or http://host:8080). Leave blank to disable. Restart app after changing.</string>
+    <string name="piko_newx_withheld_fallback_url_title">Fallback API base URL</string>
+    <string name="piko_newx_withheld_fallback_url_summary">FxTwitter-compatible API base URL used when a post or profile bio is withheld. Leave blank to disable fallback lookups.</string>
+    <string name="piko_newx_withheld_url_invalid">Enter a valid http:// or https:// URL or leave blank</string>
+    <string name="piko_newx_withheld_proxy_url_invalid">Use socks5://, socks://, or http:// with host and port (1–65535), or leave blank</string>
+
+    <!-- Per-category settings reset -->
+    <string name="piko_newx_category_reset_defaults_title">Reset to defaults</string>
+    <string name="piko_newx_category_reset_defaults_summary">Restore all settings in this category to their default values</string>
+    <string name="piko_newx_category_reset_picker_title">Reset category settings</string>
+    <string name="piko_newx_category_reset_picker_summary">Restore any settings category to its default values</string>
+    <string name="piko_newx_category_reset_picker_empty">No settings categories available</string>
+    <string name="piko_newx_category_reset_confirm_title">Reset %s to defaults?</string>
+    <string name="piko_newx_category_reset_confirm_message">Restore all %s settings to their default values? Custom rules and overrides in this category will also be cleared.</string>
+    <string name="piko_newx_category_reset_confirm_action">Reset</string>
+    <string name="piko_newx_category_reset_done">Reset %1$d %2$s settings to defaults</string>
+    <string name="piko_newx_category_reset_done_single">Reset 1 %s setting to defaults</string>
+    <string name="piko_newx_category_reset_already_default">%s settings are already at defaults</string>
+    <string name="piko_newx_category_reset_failed">Could not reset category settings</string>
+
+    <!-- Customize Search tabs -->
+    <string name="piko_newx_hide_search_tabs_title">Hide Search tabs</string>
+    <string name="piko_newx_hide_search_tabs_summary">Choose which Search tabs to hide (at least one tab always stays visible)</string>
+    <string name="piko_newx_search_tab_top">Top</string>
+    <string name="piko_newx_search_tab_latest">Latest</string>
+    <string name="piko_newx_search_tab_people">People</string>
+    <string name="piko_newx_search_tab_media">Media</string>
+    <string name="piko_newx_search_tab_lists">Lists</string>
+
+    <!-- Video player v3 extras: overlay auto-hide, double-tap like, Force PiP -->
+    <string name="piko_newx_video_overlay_auto_hide_title">Video controls auto-hide timer</string>
+    <string name="piko_newx_video_overlay_auto_hide_summary">Customize how long video player controls stay visible before hiding automatically</string>
+    <string name="piko_newx_video_overlay_auto_hide_default">App default</string>
+    <string name="piko_newx_video_overlay_auto_hide_1s">1 second</string>
+    <string name="piko_newx_video_overlay_auto_hide_2s">2 seconds</string>
+    <string name="piko_newx_video_overlay_auto_hide_3s">3 seconds</string>
+    <string name="piko_newx_video_overlay_auto_hide_5s">5 seconds</string>
+    <string name="piko_newx_video_overlay_auto_hide_10s">10 seconds</string>
+    <string name="piko_newx_video_overlay_auto_hide_never">Never auto-hide</string>
+    <string name="piko_newx_video_disable_double_tap_like_title">Disable double-tap to like</string>
+    <string name="piko_newx_video_disable_double_tap_like_summary">Prevents double-tapping a video in the immersive player from liking the post</string>
+    <string name="piko_newx_video_force_pip_title">Force Picture-in-Picture</string>
+    <string name="piko_newx_video_force_pip_summary">Forces Picture-in-Picture mode when leaving the app while a video is active</string>
+
+    <!-- Translation v3: extra providers, DM auto-translate, quoted posts, per-article toggle -->
+    <string name="piko_newx_translation_dm_auto_title">Auto-translate Direct Messages</string>
+    <string name="piko_newx_translation_dm_auto_summary">Automatically translates Direct Message bubbles written in other languages using your selected translator.</string>
+    <string name="piko_newx_translator_bing_summary">Free · Microsoft Translator with native batching</string>
+    <string name="piko_newx_translator_lingva_summary">Free · privacy-friendly Google Translate proxy</string>
+    <string name="piko_newx_translator_anthropic_hint">Anthropic Messages API, e.g. https://api.anthropic.com (sends x-api-key header).</string>
+    <string name="piko_newx_translator_gemini_hint">Google Gemini REST API, e.g. https://generativelanguage.googleapis.com (sends x-goog-api-key header).</string>
+    <string name="piko_newx_translator_deeplx_hint">Self-hosted DeepLX endpoint, e.g. http://localhost:1188 or https://host/v1/translate.</string>
+    <string name="piko_newx_translator_lingva_hint">Self-hosted Lingva instance, e.g. https://lingva.ml.</string>
+    <string name="piko_newx_translation_quoted_auto_title">Auto-translate quoted posts</string>
+    <string name="piko_newx_translation_quoted_auto_summary">Automatically translates foreign quoted posts inline when auto-translate is enabled.</string>
+    <string name="piko_newx_translation_article_toggle_translate">Translate</string>
+    <string name="piko_newx_translation_article_toggle_original">Original</string>
+    <string name="piko_newx_translation_article_toggle_translating">Translating…</string>
+    <string name="piko_newx_translation_article_toggle_hidden">Article translation button hidden</string>
 </resources>

@@ -119,6 +119,112 @@ public final class TranslatorConfigTest {
         );
         assertEquals("http://127.0.0.1:5000", libre.url);
 
+        TranslatorConfig.CustomProvider anthropic = TranslatorConfig.validateCustom(
+                "a1",
+                TranslatorConfig.CustomType.ANTHROPIC,
+                " Claude Haiku ",
+                "https://api.anthropic.com/v1/messages///",
+                " claude-haiku-4-5 ",
+                " sk-ant-123 ",
+                " Translate into {target} "
+        );
+        assertEquals("Claude Haiku", anthropic.name);
+        assertEquals("https://api.anthropic.com", anthropic.url);
+        assertEquals("claude-haiku-4-5", anthropic.model);
+        assertEquals("sk-ant-123", anthropic.apiKey);
+        assertEquals("Translate into {target}", anthropic.systemPrompt);
+        assertTrue(TranslatorConfig.providerFor(anthropic) instanceof AnthropicProvider);
+
+        assertEquals(
+                "https://proxy.example.com/claude",
+                TranslatorConfig.normalizeCustomUrl(
+                        TranslatorConfig.CustomType.ANTHROPIC,
+                        "https://proxy.example.com/claude/v1/"
+                )
+        );
+        TranslatorConfig.CustomProvider localAnthropic = TranslatorConfig.validateCustom(
+                null,
+                TranslatorConfig.CustomType.ANTHROPIC,
+                "Local Claude Proxy",
+                "http://localhost:8080/v1/messages",
+                "claude-haiku-4-5",
+                ""
+        );
+        assertEquals("http://localhost:8080", localAnthropic.url);
+        assertEquals("", localAnthropic.apiKey);
+
+        TranslatorConfig.CustomProvider gemini = TranslatorConfig.validateCustom(
+                "g1",
+                TranslatorConfig.CustomType.GEMINI,
+                " Gemini Flash ",
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+                " gemini-2.5-flash ",
+                " AIza-test ",
+                " Translate from {source} to {target} "
+        );
+        assertEquals("Gemini Flash", gemini.name);
+        assertEquals("https://generativelanguage.googleapis.com", gemini.url);
+        assertEquals("gemini-2.5-flash", gemini.model);
+        assertEquals("AIza-test", gemini.apiKey);
+        assertEquals("Translate from {source} to {target}", gemini.systemPrompt);
+        assertTrue(TranslatorConfig.providerFor(gemini) instanceof GeminiProvider);
+
+        assertEquals(
+                "https://generativelanguage.googleapis.com",
+                TranslatorConfig.normalizeCustomUrl(
+                        TranslatorConfig.CustomType.GEMINI,
+                        "https://generativelanguage.googleapis.com/v1beta/"
+                )
+        );
+        TranslatorConfig.CustomProvider localGemini = TranslatorConfig.validateCustom(
+                null,
+                TranslatorConfig.CustomType.GEMINI,
+                "Local Gemini Proxy",
+                "http://127.0.0.1:9000/v1beta",
+                "gemini-2.5-flash-lite",
+                ""
+        );
+        assertEquals("http://127.0.0.1:9000", localGemini.url);
+
+        TranslatorConfig.CustomProvider deeplx = TranslatorConfig.validateCustom(
+                "dx1",
+                TranslatorConfig.CustomType.DEEPLX,
+                "My DeepLX",
+                "https://deeplx.example.com/v1/translate///",
+                "ignored-model",
+                "tok-123",
+                "ignored-prompt"
+        );
+        assertEquals("https://deeplx.example.com/v1/translate", deeplx.url);
+        assertEquals("", deeplx.model);
+        assertEquals("", deeplx.systemPrompt);
+        assertEquals("tok-123", deeplx.apiKey);
+        assertTrue(TranslatorConfig.providerFor(deeplx) instanceof DeepLxProvider);
+
+        TranslatorConfig.CustomProvider keylessDeeplx = TranslatorConfig.validateCustom(
+                null,
+                TranslatorConfig.CustomType.DEEPLX,
+                "Local DeepLX",
+                "http://localhost:1188",
+                "",
+                ""
+        );
+        assertEquals("http://localhost:1188", keylessDeeplx.url);
+
+        TranslatorConfig.CustomProvider lingva = TranslatorConfig.validateCustom(
+                "lv1",
+                TranslatorConfig.CustomType.LINGVA,
+                "Self-hosted Lingva",
+                "https://lingva.example.com/api/v1///",
+                "ignored-model",
+                "",
+                "ignored-prompt"
+        );
+        assertEquals("https://lingva.example.com", lingva.url);
+        assertEquals("", lingva.model);
+        assertEquals("", lingva.systemPrompt);
+        assertTrue(TranslatorConfig.providerFor(lingva) instanceof LingvaProvider);
+
         assertThrows(IllegalArgumentException.class, () -> TranslatorConfig.validateCustom(
                 null, TranslatorConfig.CustomType.OPENAI, "", "https://example.com", "m", "k"));
         assertThrows(IllegalArgumentException.class, () -> TranslatorConfig.validateCustom(
@@ -127,6 +233,18 @@ public final class TranslatorConfigTest {
                 null, TranslatorConfig.CustomType.OPENAI, "N", "https://example.com", "", "k"));
         assertThrows(IllegalArgumentException.class, () -> TranslatorConfig.validateCustom(
                 null, TranslatorConfig.CustomType.DEEPL, "N", "", "", ""));
+        assertThrows(IllegalArgumentException.class, () -> TranslatorConfig.validateCustom(
+                null, TranslatorConfig.CustomType.ANTHROPIC, "Claude", "https://api.anthropic.com", "", "sk-ant"));
+        assertThrows(IllegalArgumentException.class, () -> TranslatorConfig.validateCustom(
+                null, TranslatorConfig.CustomType.ANTHROPIC, "Claude", "https://api.anthropic.com", "claude-haiku-4-5", ""));
+        assertThrows(IllegalArgumentException.class, () -> TranslatorConfig.validateCustom(
+                null, TranslatorConfig.CustomType.GEMINI, "Gemini", "https://generativelanguage.googleapis.com", "", "AIza"));
+        assertThrows(IllegalArgumentException.class, () -> TranslatorConfig.validateCustom(
+                null, TranslatorConfig.CustomType.GEMINI, "Gemini", "https://generativelanguage.googleapis.com", "gemini-2.5-flash", ""));
+        assertThrows(IllegalArgumentException.class, () -> TranslatorConfig.validateCustom(
+                null, TranslatorConfig.CustomType.DEEPLX, "DeepLX", "not-a-url", "", ""));
+        assertThrows(IllegalArgumentException.class, () -> TranslatorConfig.validateCustom(
+                null, TranslatorConfig.CustomType.LINGVA, "Lingva", "ftp://lingva.ml", "", ""));
     }
 
     @Test
@@ -165,6 +283,32 @@ public final class TranslatorConfigTest {
                 "今日は東京の天気が良い", "en", Collections.singleton("zh-CN")));
         assertFalse(TranslatorConfig.hasDistinctForeignScript(
                 "今天天气真好", "en", Collections.singleton("zh-CN")));
+    }
+
+    @Test
+    public void mixedScriptDetectionTranslatesCjkWithLatinTokensAndRespectsExclusions() {
+        // Mixed Chinese + Latin tokens where Latin ties or exceeds Han character count.
+        assertTrue(TranslatorConfig.hasDistinctForeignScript("还要激活esim?", "en"));
+        assertTrue(TranslatorConfig.hasDistinctForeignScript("eSIM那步最容易卡吧", "en"));
+        assertTrue(TranslatorConfig.hasDistinctForeignScript("1u成本真低", "en"));
+        assertTrue(TranslatorConfig.hasDistinctForeignScript("iPhone 16 Pro 真的很好用", "en"));
+        assertTrue(TranslatorConfig.hasDistinctForeignScript("iPhone 16 Pro Max 真的很好用", "en"));
+
+        // Pure English and English with negligible stray symbols stay untranslated.
+        assertFalse(TranslatorConfig.hasDistinctForeignScript("Hello world", "en"));
+        assertFalse(TranslatorConfig.hasDistinctForeignScript("I love α particles", "en"));
+        assertFalse(TranslatorConfig.hasDistinctForeignScript(
+                "In Japanese people often say はい when agreeing with someone in conversation", "en"));
+
+        // Excluding Chinese suppresses mixed Chinese + Latin when target is English.
+        assertFalse(TranslatorConfig.hasDistinctForeignScript(
+                "还要激活esim?", "en", Collections.singleton("zh-CN")));
+        assertFalse(TranslatorConfig.hasDistinctForeignScript(
+                "iPhone 16 Pro 真的很好用", "en", Collections.singleton("zh-CN")));
+
+        // Excluding Russian prevents a mostly-Russian message with two CJK chars from translating.
+        assertFalse(TranslatorConfig.hasDistinctForeignScript(
+                "Это длинный русский текст про один термин 你好 сегодня", "en", Collections.singleton("ru")));
     }
 
     @Test

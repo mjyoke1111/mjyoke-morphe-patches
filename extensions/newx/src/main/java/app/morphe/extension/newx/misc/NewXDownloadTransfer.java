@@ -86,6 +86,8 @@ final class NewXDownloadTransfer implements TransferRunner {
             boolean isGifPostProcess = DownloadRemuxer.isGifMp4(
                     request.url(), reservation.fileName(), reservation.mimeType())
                     || DownloadRemuxer.isGifConversionTarget(
+                            request.url(), reservation.fileName(), reservation.mimeType())
+                    || DownloadRemuxer.isWebpConversionTarget(
                             request.url(), reservation.fileName(), reservation.mimeType());
             boolean isAudioExtract = audioProcessor != null
                     && MediaAudioExtractor.isAudioExtractTarget(
@@ -108,6 +110,26 @@ final class NewXDownloadTransfer implements TransferRunner {
                     NewXLogger.printException(() -> "Could not create staged temp file", exception);
                     return TransferOutcome.failed(exception);
                 }
+            }
+
+            if (HlsTransfer.isHlsUrl(request.url())) {
+                synchronized (state) {
+                    state.downloading = false;
+                }
+                if (isAudioExtract && stagedFile != null) {
+                    TransferOutcome hlsOutcome = HlsTransfer.download(
+                            context, transferTarget, request, id, observer, () -> state.cancelled);
+                    if (state.cancelled) return TransferOutcome.cancelled();
+                    if (hlsOutcome == null || hlsOutcome.kind() != TransferOutcome.Kind.SAVED) {
+                        return hlsOutcome;
+                    }
+                    TransferOutcome extracted = audioProcessor.process(
+                            context, reservation, stagedFile, () -> state.cancelled, observer);
+                    return state.cancelled ? TransferOutcome.cancelled() : extracted;
+                }
+                TransferOutcome hlsOutcome = HlsTransfer.download(
+                        context, reservation, request, id, observer, () -> state.cancelled);
+                return state.cancelled ? TransferOutcome.cancelled() : hlsOutcome;
             }
 
             TransferOutcome outcome = transfer.run(context, transferTarget, request, id, observer);

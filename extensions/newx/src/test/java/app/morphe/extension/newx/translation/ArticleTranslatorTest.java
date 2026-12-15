@@ -2,10 +2,18 @@ package app.morphe.extension.newx.translation;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -13,7 +21,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import app.morphe.extension.crimera.settings.SettingsRegistry;
+import app.morphe.extension.shared.settings.BooleanSetting;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 29, manifest = Config.NONE)
 public final class ArticleTranslatorTest {
+    @Before
+    public void setUp() throws ReflectiveOperationException {
+        TranslationCache.clear();
+        ArticleTranslator.clearArticleOverrides();
+        clearTestSettings();
+    }
+
+    @After
+    public void tearDown() throws ReflectiveOperationException {
+        ArticleTranslator.clearArticleOverrides();
+        clearTestSettings();
+    }
     @Test
     public void buildBatchesIsolatesParagraphBreaksAndSkipsAlreadyTranslated() {
         List<String> texts = Arrays.asList(
@@ -199,5 +224,180 @@ public final class ArticleTranslatorTest {
                 )
         );
         assertEquals(0, codeOnlyCalls.get());
+    }
+
+    @Test
+    public void perArticleOverrideTogglesIndependentlyOfGlobalSetting() throws ReflectiveOperationException {
+        // Global OFF: can force-translate a single article without affecting others.
+        putBooleanSetting(ArticleTranslator.ARTICLE_AUTO_SETTING, false);
+        assertFalse(ArticleTranslator.shouldTranslateArticle("art-1"));
+        assertFalse(ArticleTranslator.isArticleShowingTranslation("art-1"));
+
+        assertTrue(ArticleTranslator.toggleArticleTranslation("art-1"));
+        assertTrue(ArticleTranslator.shouldTranslateArticle("art-1"));
+        assertTrue(ArticleTranslator.isArticleShowingTranslation("art-1"));
+        assertFalse(ArticleTranslator.shouldTranslateArticle("art-2"));
+
+        assertFalse(ArticleTranslator.toggleArticleTranslation("art-1"));
+        assertFalse(ArticleTranslator.shouldTranslateArticle("art-1"));
+
+        // Global ON: can temporarily view original for one article without affecting others.
+        ArticleTranslator.clearArticleOverrides();
+        putBooleanSetting(ArticleTranslator.ARTICLE_AUTO_SETTING, true);
+        assertTrue(ArticleTranslator.shouldTranslateArticle("art-1"));
+        assertFalse(ArticleTranslator.toggleArticleTranslation("art-1"));
+        assertFalse(ArticleTranslator.shouldTranslateArticle("art-1"));
+        assertTrue(ArticleTranslator.shouldTranslateArticle("art-2"));
+
+        // Clearing overrides returns the article to following the global setting.
+        ArticleTranslator.clearArticleOverrides();
+        assertTrue(ArticleTranslator.shouldTranslateArticle("art-1"));
+    }
+
+    @Test
+    public void shouldAutoTranslatePreviewCardsFollowsArticleOrMainAutoToggle() throws ReflectiveOperationException {
+        assertFalse(ArticleTranslator.shouldAutoTranslatePreviewCards());
+
+        putBooleanSetting(ArticleTranslator.ARTICLE_AUTO_SETTING, true);
+        assertTrue(ArticleTranslator.shouldAutoTranslatePreviewCards());
+
+        putBooleanSetting(ArticleTranslator.ARTICLE_AUTO_SETTING, false);
+        putBooleanSetting(PostTranslator.AUTO_SETTING, true);
+        assertTrue(ArticleTranslator.shouldAutoTranslatePreviewCards());
+    }
+
+    @Test
+    public void translatePreviewCardFieldsTranslatesTitleAndPreviewAndPopulatesCache() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        TranslationProvider stub = stubProvider("stub-card", "ja", calls, text -> "EN:" + text);
+
+        ArticleTranslator.PreviewCardTranslation translated = ArticleTranslator.translatePreviewCardFields(
+                stub,
+                "日本語の記事タイトル",
+                "これは長い記事のプレビュー本文です。",
+                "en",
+                Collections.emptySet()
+        );
+
+        assertNotNull(translated);
+        assertEquals("EN:日本語の記事タイトル", translated.title);
+        assertEquals("EN:これは長い記事のプレビュー本文です。", translated.previewText);
+        assertEquals(2, calls.get());
+
+        // Synchronous cache lookup should hit immediately without making any network calls.
+        ArticleTranslator.PreviewCardTranslation cached = ArticleTranslator.buildCachedPreviewCardTranslation(
+                stub,
+                "日本語の記事タイトル",
+                "これは長い記事のプレビュー本文です。",
+                "en"
+        );
+        assertNotNull(cached);
+        assertEquals("EN:日本語の記事タイトル", cached.title);
+        assertEquals("EN:これは長い記事のプレビュー本文です。", cached.previewText);
+
+        ArticleTranslator.PreviewCardTranslation secondRun = ArticleTranslator.translatePreviewCardFields(
+                stub,
+                "日本語の記事タイトル",
+                "これは長い記事のプレビュー本文です。",
+                "en",
+                Collections.emptySet()
+        );
+        assertNotNull(secondRun);
+        assertEquals("EN:日本語の記事タイトル", secondRun.title);
+        assertEquals("EN:これは長い記事のプレビュー本文です。", secondRun.previewText);
+        assertEquals(2, calls.get());
+    }
+
+    @Test
+    public void translatePreviewCardFieldsSkipsTargetExcludedAndNonTranslatableCards() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        TranslationProvider englishStub = stubProvider("stub-en", "en", calls, text -> text);
+
+        assertNull(ArticleTranslator.translatePreviewCardFields(
+                englishStub,
+                "Already English",
+                "Preview text in English",
+                "en",
+                Collections.emptySet()
+        ));
+        assertEquals(1, calls.get());
+
+        AtomicInteger excludedCalls = new AtomicInteger();
+        TranslationProvider jaStub = stubProvider("stub-ja", "ja", excludedCalls, text -> "EN:" + text);
+        assertNull(ArticleTranslator.translatePreviewCardFields(
+                jaStub,
+                "日本語タイトル",
+                "日本語のプレビュー",
+                "en",
+                Collections.singleton("ja")
+        ));
+        assertEquals(1, excludedCalls.get());
+
+        AtomicInteger emptyCalls = new AtomicInteger();
+        TranslationProvider unusedStub = stubProvider("stub-empty", "ja", emptyCalls, text -> "EN:" + text);
+        assertNull(ArticleTranslator.translatePreviewCardFields(
+                unusedStub,
+                "   ",
+                "12345 !!!",
+                "en",
+                Collections.emptySet()
+        ));
+        assertEquals(0, emptyCalls.get());
+    }
+
+    private interface TextMapper {
+        String map(String input);
+    }
+
+    private static TranslationProvider stubProvider(
+            String id,
+            String detectedSource,
+            AtomicInteger calls,
+            TextMapper mapper
+    ) {
+        return new TranslationProvider() {
+            @Override
+            public String id() {
+                return id;
+            }
+
+            @Override
+            public String displayName() {
+                return id;
+            }
+
+            @Override
+            public boolean supportsText() {
+                return true;
+            }
+
+            @Override
+            public TranslationResult translateText(String text, String sourceHint, String targetLanguage) {
+                calls.incrementAndGet();
+                return new TranslationResult(mapper.map(text), detectedSource);
+            }
+
+            @Override
+            public TranslationResult translatePost(String postId, String postText, String targetLanguage) {
+                return translateText(postText, null, targetLanguage);
+            }
+        };
+    }
+
+    private static void putBooleanSetting(String key, boolean value) throws ReflectiveOperationException {
+        settings().put(key, new BooleanSetting(key, value, false));
+    }
+
+    private static void clearTestSettings() throws ReflectiveOperationException {
+        Map<String, Object> map = settings();
+        map.remove(ArticleTranslator.ARTICLE_AUTO_SETTING);
+        map.remove(PostTranslator.AUTO_SETTING);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> settings() throws ReflectiveOperationException {
+        Field field = SettingsRegistry.class.getDeclaredField("SETTINGS");
+        field.setAccessible(true);
+        return (Map<String, Object>) field.get(null);
     }
 }

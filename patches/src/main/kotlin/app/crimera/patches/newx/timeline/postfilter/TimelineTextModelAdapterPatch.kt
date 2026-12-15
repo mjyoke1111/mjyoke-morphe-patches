@@ -50,6 +50,7 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 private const val OBJECT_DESCRIPTOR = "Ljava/lang/Object;"
 private const val STRING_DESCRIPTOR = "Ljava/lang/String;"
 private const val LIST_DESCRIPTOR = "Ljava/util/List;"
+private const val ITERABLE_DESCRIPTOR = "Ljava/lang/Iterable;"
 private const val INTEGER_DESCRIPTOR = "I"
 private const val LONG_OBJECT_DESCRIPTOR = "Ljava/lang/Long;"
 private const val OBJECT_TO_STRING_DESCRIPTOR = "Ljava/lang/Object;->toString()Ljava/lang/String;"
@@ -77,6 +78,12 @@ private const val CANONICAL_POST_AUTHOR_FOLLOWED_BRIDGE = "isCanonicalPostAuthor
 private const val CANONICAL_POST_URLS_BRIDGE = "getCanonicalPostUrls"
 private const val URL_ENTITY_EXPANDED_URL_BRIDGE = "getUrlEntityExpandedUrl"
 private const val URL_ENTITY_DISPLAY_URL_BRIDGE = "getUrlEntityDisplayUrl"
+private const val CANONICAL_POST_MEDIA_BRIDGE = "getCanonicalPostMedia"
+private const val MEDIA_ITEM_KIND_BRIDGE = "getMediaItemKind"
+private const val CANONICAL_POST_LEGACY_CARD_BRIDGE = "hasCanonicalPostLegacyCard"
+private const val CANONICAL_POST_LANG_BRIDGE = "getCanonicalPostLang"
+private const val CANONICAL_POST_HASHTAGS_BRIDGE = "getCanonicalPostHashtags"
+private const val HASHTAG_ENTITY_TEXT_BRIDGE = "getHashtagEntityText"
 private const val IS_POST_REPOST_BRIDGE = "isPostRepost"
 private const val IS_POST_QUOTE_BRIDGE = "isPostQuote"
 private const val IS_POST_SOCIAL_PROOF_BRIDGE = "isPostSocialProof"
@@ -111,6 +118,9 @@ private const val CANONICAL_NULL_LABEL = "piko_newx_canonical_null"
 private const val CANONICAL_FALSE_LABEL = "piko_newx_canonical_false"
 private const val FLAG_FALSE_LABEL = "piko_newx_flag_false"
 private const val FLAG_TRUE_LABEL = "piko_newx_flag_true"
+private const val MEDIA_KIND_CHECK_VIDEO_LABEL = "piko_newx_media_kind_check_video"
+private const val MEDIA_KIND_CHECK_IMAGE_LABEL = "piko_newx_media_kind_check_image"
+private const val MEDIA_KIND_UNKNOWN_LABEL = "piko_newx_media_kind_unknown"
 
 private val IGET_OPCODES =
     setOf(
@@ -177,6 +187,38 @@ private object UrlEntityTextModelFingerprint : Fingerprint(
     returnType = STRING_DESCRIPTOR,
     parameters = emptyList(),
     filters = listOf(string("UrlEntity(displayUrl=")),
+)
+
+private object HashtagEntityModelFingerprint : Fingerprint(
+    definingClass = "Lcom/x/models/text/",
+    name = "toString",
+    returnType = STRING_DESCRIPTOR,
+    parameters = emptyList(),
+    filters = listOf(string("HashtagEntity(text=")),
+)
+
+private object MediaContentImageModelFingerprint : Fingerprint(
+    definingClass = "Lcom/x/models/",
+    name = "toString",
+    returnType = STRING_DESCRIPTOR,
+    parameters = emptyList(),
+    filters = listOf(string("MediaContentImage(mediaId=")),
+)
+
+private object MediaContentVideoModelFingerprint : Fingerprint(
+    definingClass = "Lcom/x/models/",
+    name = "toString",
+    returnType = STRING_DESCRIPTOR,
+    parameters = emptyList(),
+    filters = listOf(string("MediaContentVideo(mediaId=")),
+)
+
+private object MediaContentGifModelFingerprint : Fingerprint(
+    definingClass = "Lcom/x/models/",
+    name = "toString",
+    returnType = STRING_DESCRIPTOR,
+    parameters = emptyList(),
+    filters = listOf(string("MediaContentGif(mediaId=")),
 )
 
 private object MinimalUserModelFingerprint : Fingerprint(
@@ -250,6 +292,15 @@ private data class ResolvedPostTextModels(
     val authorFriendshipGetter: MethodReference?,
     val friendshipDescriptor: String?,
     val friendshipIsFollowedByMe: ModelFieldAccessor?,
+    val canonicalMediaAccessor: ModelFieldAccessor?,
+    val mediaImageDescriptor: String?,
+    val mediaVideoDescriptor: String?,
+    val mediaGifDescriptor: String?,
+    val canonicalLegacyCardAccessor: ModelFieldAccessor?,
+    val canonicalLangAccessor: ModelFieldAccessor?,
+    val hashtagsAccessor: ModelFieldAccessor?,
+    val hashtagEntityDescriptor: String?,
+    val hashtagEntityTextAccessor: ModelFieldAccessor?,
 )
 
 internal val newXTimelineTextModelAdapterPatch =
@@ -409,6 +460,49 @@ private fun resolvePostTextModels(
         }
     }
 
+    val canonicalMediaAccessor =
+        (canonicalPostMatch.originalMethod.fieldForToStringLabelViaBuilderHelper(", media=", ::classDefByOrNull)
+            ?: runCatching { canonicalPostMatch.fieldForToStringLabel(", media=") }.getOrNull())
+            ?.takeIf { it.type.startsWith("L") }
+            ?.let { field ->
+                runCatching {
+                    canonicalPostClass.resolveFieldAccessor(field, "canonical-post media")
+                }.getOrNull()
+            }
+    val mediaImageDescriptor =
+        requireAtMostOne(
+            "NewX media image model",
+            MediaContentImageModelFingerprint.scopedMatchAllOrNull().orEmpty(),
+        )?.originalClassDef?.type
+    val mediaVideoDescriptor =
+        requireAtMostOne(
+            "NewX media video model",
+            MediaContentVideoModelFingerprint.scopedMatchAllOrNull().orEmpty(),
+        )?.originalClassDef?.type
+    val mediaGifDescriptor =
+        requireAtMostOne(
+            "NewX media GIF model",
+            MediaContentGifModelFingerprint.scopedMatchAllOrNull().orEmpty(),
+        )?.originalClassDef?.type
+    val canonicalLegacyCardAccessor =
+        (canonicalPostMatch.originalMethod.fieldForToStringLabelViaBuilderHelper(", legacyCard=", ::classDefByOrNull)
+            ?: runCatching { canonicalPostMatch.fieldForToStringLabel(", legacyCard=") }.getOrNull())
+            ?.takeIf { it.type.startsWith("L") }
+            ?.let { field ->
+                runCatching {
+                    canonicalPostClass.resolveFieldAccessor(field, "canonical-post legacy card")
+                }.getOrNull()
+            }
+    val canonicalLangAccessor =
+        (canonicalPostMatch.originalMethod.fieldForToStringLabelViaBuilderHelper(", lang=", ::classDefByOrNull)
+            ?: runCatching { canonicalPostMatch.fieldForToStringLabel(", lang=") }.getOrNull())
+            ?.takeIf { it.type.startsWith("L") }
+            ?.let { field ->
+                runCatching {
+                    canonicalPostClass.resolveFieldAccessor(field, "canonical-post lang")
+                }.getOrNull()
+            }
+
     val entityListMatch =
         PostEntityListModelFingerprint.requireSingle("post-entity-list model")
     if (entityListMatch.originalClassDef.type != entityListField.type) {
@@ -470,6 +564,44 @@ private fun resolvePostTextModels(
                 urlEntityDescriptor = urlEntityMatch.originalClassDef.type
                 urlEntityExpandedUrlField = candidateExpanded
                 urlEntityDisplayUrlField = candidateDisplay
+            }
+        }
+    }
+
+    val hashtagsAccessor =
+        (entityListMatch.originalMethod.fieldForToStringLabelViaBuilderHelper(", hashtags=", ::classDefByOrNull)
+            ?: runCatching { entityListMatch.fieldForToStringLabel(", hashtags=") }.getOrNull())
+            ?.takeIf { it.type.startsWith("L") }
+            ?.let { field ->
+                runCatching {
+                    entityListFieldClass.resolveFieldAccessor(field, "post-entity-list hashtags")
+                }.getOrNull()
+            }
+
+    val hashtagEntityMatch =
+        requireAtMostOne(
+            "NewX hashtag entity model",
+            HashtagEntityModelFingerprint.scopedMatchAllOrNull().orEmpty(),
+        )
+    var hashtagEntityDescriptor: String? = null
+    var hashtagEntityTextAccessor: ModelFieldAccessor? = null
+    if (hashtagEntityMatch != null) {
+        val candidateText =
+            hashtagEntityMatch.originalMethod.fieldForToStringLabelViaBuilderHelper(
+                "HashtagEntity(text=",
+                ::classDefByOrNull,
+            ) ?: runCatching {
+                hashtagEntityMatch.fieldForToStringLabel("HashtagEntity(text=")
+            }.getOrNull()
+        if (candidateText != null && candidateText.type == STRING_DESCRIPTOR) {
+            val hashtagClass = mutableClassDefBy(hashtagEntityMatch.originalClassDef.type)
+            val accessor =
+                runCatching {
+                    hashtagClass.resolveFieldAccessor(candidateText, "hashtag entity text")
+                }.getOrNull()
+            if (accessor != null) {
+                hashtagEntityDescriptor = hashtagEntityMatch.originalClassDef.type
+                hashtagEntityTextAccessor = accessor
             }
         }
     }
@@ -597,6 +729,15 @@ private fun resolvePostTextModels(
         authorFriendshipGetter = authorFriendshipGetter,
         friendshipDescriptor = friendshipDescriptor,
         friendshipIsFollowedByMe = friendshipIsFollowedByMe,
+        canonicalMediaAccessor = canonicalMediaAccessor,
+        mediaImageDescriptor = mediaImageDescriptor,
+        mediaVideoDescriptor = mediaVideoDescriptor,
+        mediaGifDescriptor = mediaGifDescriptor,
+        canonicalLegacyCardAccessor = canonicalLegacyCardAccessor,
+        canonicalLangAccessor = canonicalLangAccessor,
+        hashtagsAccessor = hashtagsAccessor,
+        hashtagEntityDescriptor = hashtagEntityDescriptor,
+        hashtagEntityTextAccessor = hashtagEntityTextAccessor,
     )
 }
 
@@ -1687,6 +1828,183 @@ private fun patchPostTextBridges(
             label(CANONICAL_NULL_LABEL)
             constInt(reg, 0)
             returnObject(reg)
+        }
+    }
+
+    if (postTextModels.canonicalMediaAccessor != null) {
+        val canonicalMediaBridge =
+            resolveBridge(
+                CANONICAL_POST_MEDIA_BRIDGE,
+                OBJECT_DESCRIPTOR,
+                ITERABLE_DESCRIPTOR,
+                additionalRegisters = 2,
+                replaceBody = true,
+            )
+        canonicalMediaBridge.insertHook(0, relocateBranchTargets = false) {
+            val work = 0
+            val check = 1
+            move(work, canonicalMediaBridge.p0Register, OBJECT_DESCRIPTOR)
+            ifEqz(work, Target.Local(CANONICAL_NULL_LABEL))
+            checkCast(work, postTextModels.canonicalPostDescriptor)
+            readModelAccessor(postTextModels.canonicalMediaAccessor, work)
+            ifEqz(work, Target.Local(CANONICAL_NULL_LABEL))
+            instanceOf(check, work, ITERABLE_DESCRIPTOR)
+            ifEqz(check, Target.Local(CANONICAL_NULL_LABEL))
+            checkCast(work, ITERABLE_DESCRIPTOR)
+            returnObject(work)
+            label(CANONICAL_NULL_LABEL)
+            constInt(work, 0)
+            returnObject(work)
+        }
+    }
+
+    if (postTextModels.mediaImageDescriptor != null ||
+        postTextModels.mediaVideoDescriptor != null ||
+        postTextModels.mediaGifDescriptor != null
+    ) {
+        val mediaItemKindBridge =
+            resolveBridge(
+                MEDIA_ITEM_KIND_BRIDGE,
+                OBJECT_DESCRIPTOR,
+                INTEGER_DESCRIPTOR,
+                additionalRegisters = 2,
+                replaceBody = true,
+            )
+        mediaItemKindBridge.insertHook(0, relocateBranchTargets = false) {
+            val work = 0
+            val check = 1
+            move(work, mediaItemKindBridge.p0Register, OBJECT_DESCRIPTOR)
+            ifEqz(work, Target.Local(MEDIA_KIND_UNKNOWN_LABEL))
+            if (postTextModels.mediaGifDescriptor != null) {
+                instanceOf(check, work, postTextModels.mediaGifDescriptor)
+                ifEqz(check, Target.Local(MEDIA_KIND_CHECK_VIDEO_LABEL))
+                constInt(work, 3)
+                returnValue(work)
+                label(MEDIA_KIND_CHECK_VIDEO_LABEL)
+            }
+            if (postTextModels.mediaVideoDescriptor != null) {
+                instanceOf(check, work, postTextModels.mediaVideoDescriptor)
+                ifEqz(check, Target.Local(MEDIA_KIND_CHECK_IMAGE_LABEL))
+                constInt(work, 2)
+                returnValue(work)
+                label(MEDIA_KIND_CHECK_IMAGE_LABEL)
+            }
+            if (postTextModels.mediaImageDescriptor != null) {
+                instanceOf(check, work, postTextModels.mediaImageDescriptor)
+                ifEqz(check, Target.Local(MEDIA_KIND_UNKNOWN_LABEL))
+                constInt(work, 1)
+                returnValue(work)
+            }
+            label(MEDIA_KIND_UNKNOWN_LABEL)
+            constInt(work, 0)
+            returnValue(work)
+        }
+    }
+
+    if (postTextModels.canonicalLegacyCardAccessor != null) {
+        val legacyCardBridge =
+            resolveBridge(
+                CANONICAL_POST_LEGACY_CARD_BRIDGE,
+                OBJECT_DESCRIPTOR,
+                "Z",
+                additionalRegisters = 1,
+                replaceBody = true,
+            )
+        legacyCardBridge.insertHook(0, relocateBranchTargets = false) {
+            val work = 0
+            move(work, legacyCardBridge.p0Register, OBJECT_DESCRIPTOR)
+            ifEqz(work, Target.Local(CANONICAL_FALSE_LABEL))
+            checkCast(work, postTextModels.canonicalPostDescriptor)
+            readModelAccessor(postTextModels.canonicalLegacyCardAccessor, work)
+            ifEqz(work, Target.Local(CANONICAL_FALSE_LABEL))
+            constInt(work, 1)
+            returnValue(work)
+            label(CANONICAL_FALSE_LABEL)
+            constInt(work, 0)
+            returnValue(work)
+        }
+    }
+
+    if (postTextModels.canonicalLangAccessor != null) {
+        val canonicalLangBridge =
+            resolveBridge(
+                CANONICAL_POST_LANG_BRIDGE,
+                OBJECT_DESCRIPTOR,
+                STRING_DESCRIPTOR,
+                additionalRegisters = 1,
+                replaceBody = true,
+            )
+        canonicalLangBridge.insertHook(0, relocateBranchTargets = false) {
+            val work = 0
+            move(work, canonicalLangBridge.p0Register, OBJECT_DESCRIPTOR)
+            ifEqz(work, Target.Local(CANONICAL_NULL_LABEL))
+            checkCast(work, postTextModels.canonicalPostDescriptor)
+            readModelAccessor(postTextModels.canonicalLangAccessor, work)
+            if (postTextModels.canonicalLangAccessor.field.type == STRING_DESCRIPTOR) {
+                returnObject(work)
+            } else {
+                ifEqz(work, Target.Local(CANONICAL_NULL_LABEL))
+                invokeVirtual(methodReference(OBJECT_TO_STRING_DESCRIPTOR), work)
+                moveResult(work, STRING_DESCRIPTOR)
+                returnObject(work)
+            }
+            label(CANONICAL_NULL_LABEL)
+            constInt(work, 0)
+            returnObject(work)
+        }
+    }
+
+    if (postTextModels.hashtagsAccessor != null) {
+        val canonicalHashtagsBridge =
+            resolveBridge(
+                CANONICAL_POST_HASHTAGS_BRIDGE,
+                OBJECT_DESCRIPTOR,
+                LIST_DESCRIPTOR,
+                additionalRegisters = 2,
+                replaceBody = true,
+            )
+        canonicalHashtagsBridge.insertHook(0, relocateBranchTargets = false) {
+            val work = 0
+            val check = 1
+            move(work, canonicalHashtagsBridge.p0Register, OBJECT_DESCRIPTOR)
+            ifEqz(work, Target.Local(CANONICAL_NULL_LABEL))
+            checkCast(work, postTextModels.canonicalPostDescriptor)
+            iget(work, work, postTextModels.entityListField)
+            ifEqz(work, Target.Local(CANONICAL_NULL_LABEL))
+            checkCast(work, postTextModels.entityListField.type)
+            readModelAccessor(postTextModels.hashtagsAccessor, work)
+            ifEqz(work, Target.Local(CANONICAL_NULL_LABEL))
+            instanceOf(check, work, LIST_DESCRIPTOR)
+            ifEqz(check, Target.Local(CANONICAL_NULL_LABEL))
+            checkCast(work, LIST_DESCRIPTOR)
+            returnObject(work)
+            label(CANONICAL_NULL_LABEL)
+            constInt(work, 0)
+            returnObject(work)
+        }
+    }
+
+    if (postTextModels.hashtagEntityDescriptor != null &&
+        postTextModels.hashtagEntityTextAccessor != null
+    ) {
+        val hashtagEntityTextBridge =
+            resolveBridge(
+                HASHTAG_ENTITY_TEXT_BRIDGE,
+                OBJECT_DESCRIPTOR,
+                STRING_DESCRIPTOR,
+                additionalRegisters = 1,
+                replaceBody = true,
+            )
+        hashtagEntityTextBridge.insertHook(0, relocateBranchTargets = false) {
+            val work = 0
+            move(work, hashtagEntityTextBridge.p0Register, OBJECT_DESCRIPTOR)
+            ifEqz(work, Target.Local(CANONICAL_NULL_LABEL))
+            checkCast(work, postTextModels.hashtagEntityDescriptor)
+            readModelAccessor(postTextModels.hashtagEntityTextAccessor, work)
+            returnObject(work)
+            label(CANONICAL_NULL_LABEL)
+            constInt(work, 0)
+            returnObject(work)
         }
     }
 

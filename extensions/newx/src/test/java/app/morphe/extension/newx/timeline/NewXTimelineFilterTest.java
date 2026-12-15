@@ -1234,6 +1234,154 @@ public class NewXTimelineFilterTest {
         assertEquals("pure-v3", FilteredRepliesStore.shared().getReplies("555").get(0).getPostId());
     }
 
+    @Test
+    public void postFilterV3FiltersByMediaLanguageHashtagsAndTimelineScope() {
+        FakePost forYouVideo = post("check this clip");
+        forYouVideo.clientEventInfo = "ClientEventInfo(section=for_you, component=suggest_ranked_organic_tweet)";
+        forYouVideo.media = List.of("MediaContentVideo(mediaId=10)");
+        forYouVideo.lang = "en";
+
+        FakePost followingVideo = post("check this clip");
+        followingVideo.clientEventInfo = "ClientEventInfo(section=following)";
+        followingVideo.media = List.of("MediaContentVideo(mediaId=11)");
+        followingVideo.lang = "en";
+
+        FakePost japanesePost = post("おはようございます");
+        japanesePost.clientEventInfo = "ClientEventInfo(section=for_you)";
+        japanesePost.lang = "ja";
+
+        FakePost cardPost = post("read article");
+        cardPost.legacyCard = true;
+        cardPost.lang = "en";
+
+        FakePost hashtagPost = post("art drop today");
+        hashtagPost.hashtags = List.of("drawkun");
+        hashtagPost.lang = "en";
+
+        FakePost searchPost = post("spoiler alert");
+        searchPost.clientEventInfo = "ClientEventInfo(section=search, component=result)";
+
+        FakePost replySpoiler = post("spoiler in replies");
+        FakeModule replyModule = module("conversationthread-999", item(replySpoiler));
+
+        // 1. Standalone VIDEOS rule scoped to FOR_YOU hides only forYouVideo, keeps followingVideo.
+        PostFilterRule fyVideos = new PostFilterRule(
+                "v3-1", "", false, false, false, false, false,
+                PostFilterRule.MatchMode.SUBSTRING, false,
+                PostFilterRule.MediaFilter.VIDEOS, PostFilterRule.TimelineScope.FOR_YOU, "", 0L, true
+        );
+        assertEquals(
+                List.of(followingVideo),
+                NewXTimelineFilter.filterPostsByKeyword(
+                        items(forYouVideo, followingVideo),
+                        true,
+                        PostFilterRuleStore.snapshotOf(List.of(fyVideos)),
+                        MODELS
+                )
+        );
+
+        // 2. Standalone language rule ("ja") hides Japanese post, keeps English post.
+        PostFilterRule jaOnly = new PostFilterRule(
+                "v3-2", "", false, false, false, false, false,
+                PostFilterRule.MatchMode.SUBSTRING, false,
+                PostFilterRule.MediaFilter.ANY, PostFilterRule.TimelineScope.ALL, "ja", 0L, true
+        );
+        assertEquals(
+                List.of(followingVideo),
+                NewXTimelineFilter.filterPostsByKeyword(
+                        items(japanesePost, followingVideo),
+                        true,
+                        PostFilterRuleStore.snapshotOf(List.of(jaOnly)),
+                        MODELS
+                )
+        );
+
+        // 3. Standalone LINKS_OR_CARDS hides legacyCard post, keeps plain hashtagPost.
+        PostFilterRule cardsOnly = new PostFilterRule(
+                "v3-3", "", false, false, false, false, false,
+                PostFilterRule.MatchMode.SUBSTRING, false,
+                PostFilterRule.MediaFilter.LINKS_OR_CARDS, PostFilterRule.TimelineScope.ALL, "", 0L, true
+        );
+        assertEquals(
+                List.of(hashtagPost),
+                NewXTimelineFilter.filterPostsByKeyword(
+                        items(cardPost, hashtagPost),
+                        true,
+                        PostFilterRuleStore.snapshotOf(List.of(cardsOnly)),
+                        MODELS
+                )
+        );
+
+        // 4. Hashtag rule catches explicit HashtagEntity list with leading '#' stripped.
+        PostFilterRule hashtagRule = new PostFilterRule(
+                "v3-4", "#drawkun", false, false, false, false, true,
+                PostFilterRule.MatchMode.SUBSTRING, false,
+                PostFilterRule.MediaFilter.ANY, PostFilterRule.TimelineScope.ALL, "", 0L, true
+        );
+        assertEquals(
+                List.of(cardPost),
+                NewXTimelineFilter.filterPostsByKeyword(
+                        items(hashtagPost, cardPost),
+                        true,
+                        PostFilterRuleStore.snapshotOf(List.of(hashtagRule)),
+                        MODELS
+                )
+        );
+
+        // 5. Per-timeline SEARCH & REPLIES scopes match only their respective contexts.
+        PostFilterRule searchSpoiler = new PostFilterRule(
+                "v3-5", "spoiler", true, false, false, false, false,
+                PostFilterRule.MatchMode.SUBSTRING, false,
+                PostFilterRule.MediaFilter.ANY, PostFilterRule.TimelineScope.SEARCH, "", 0L, true
+        );
+        assertEquals(
+                List.of(replyModule),
+                NewXTimelineFilter.filterPostsByKeyword(
+                        items(searchPost, replyModule),
+                        true,
+                        PostFilterRuleStore.snapshotOf(List.of(searchSpoiler)),
+                        MODELS
+                )
+        );
+
+        PostFilterRule repliesSpoiler = new PostFilterRule(
+                "v3-6", "spoiler", true, false, false, false, false,
+                PostFilterRule.MatchMode.SUBSTRING, false,
+                PostFilterRule.MediaFilter.ANY, PostFilterRule.TimelineScope.REPLIES, "", 0L, true
+        );
+        assertEquals(
+                List.of(searchPost),
+                NewXTimelineFilter.filterPostsByKeyword(
+                        items(searchPost, replyModule),
+                        true,
+                        PostFilterRuleStore.snapshotOf(List.of(repliesSpoiler)),
+                        MODELS
+                )
+        );
+
+        // 6. Repost of a photo is NOT falsely hidden by TEXT_ONLY even when wrapper has no media.
+        FakePost photoPost = post("look at this photo");
+        photoPost.media = List.of("MediaContentImage(mediaId=42)");
+        FakePost rtWrapper = post("RT @alice: look at this photo");
+        photoPost.wrapperPost = rtWrapper;
+        FakePost pureText = post("just words");
+
+        PostFilterRule textOnlyRule = new PostFilterRule(
+                "v3-7", "", false, false, false, false, false,
+                PostFilterRule.MatchMode.SUBSTRING, false,
+                PostFilterRule.MediaFilter.TEXT_ONLY, PostFilterRule.TimelineScope.ALL, "", 0L, true
+        );
+        assertEquals(
+                List.of(photoPost),
+                NewXTimelineFilter.filterPostsByKeyword(
+                        items(photoPost, pureText),
+                        true,
+                        PostFilterRuleStore.snapshotOf(List.of(textOnlyRule)),
+                        MODELS
+                )
+        );
+    }
+
     @SuppressWarnings("unchecked")
     private static List<Object> filterDiscoverMore(Object... values) {
         return (List<Object>) NewXTimelineFilter.filterDiscoverMore(items(values), true, MODELS);
@@ -1372,6 +1520,10 @@ public class NewXTimelineFilterTest {
         private VerifiedType authorVerifiedType;
         private boolean authorFollowed;
         private List<String> urls;
+        private List<Object> media;
+        private boolean legacyCard;
+        private String lang;
+        private List<String> hashtags;
         private FakePost wrapperPost;
         private FakePost quotedPost;
         private boolean repost;
@@ -1558,6 +1710,18 @@ public class NewXTimelineFilterTest {
         }
         @Override List<?> getCanonicalPostUrls(Object canonicalPost) {
             return ((FakePost) canonicalPost).urls;
+        }
+        @Override Iterable<?> getCanonicalPostMedia(Object canonicalPost) {
+            return ((FakePost) canonicalPost).media;
+        }
+        @Override boolean hasCanonicalPostLegacyCard(Object canonicalPost) {
+            return ((FakePost) canonicalPost).legacyCard;
+        }
+        @Override String getCanonicalPostLang(Object canonicalPost) {
+            return ((FakePost) canonicalPost).lang;
+        }
+        @Override List<?> getCanonicalPostHashtags(Object canonicalPost) {
+            return ((FakePost) canonicalPost).hashtags;
         }
         @Override boolean isPostRepost(Object post) { return ((FakePost) post).repost; }
         @Override boolean isPostQuote(Object post) { return ((FakePost) post).quote; }

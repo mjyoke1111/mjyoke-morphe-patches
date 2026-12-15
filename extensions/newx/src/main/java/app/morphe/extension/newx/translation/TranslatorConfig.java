@@ -29,6 +29,8 @@ import app.morphe.extension.shared.settings.StringSetting;
 
 public final class TranslatorConfig {
     public static final String GOOGLE_ID = "google";
+    public static final String BING_ID = "bing";
+    public static final String LINGVA_ID = "lingva";
     public static final String FXTWITTER_ID = "fxtwitter";
 
     private static final String PROVIDER_KEY = "newx.translation.provider";
@@ -68,7 +70,13 @@ public final class TranslatorConfig {
     private static final Map<String, Set<Character.UnicodeScript>> LANGUAGE_SCRIPTS = buildLanguageScripts();
 
     public enum CustomType {
-        OPENAI("OpenAI-compatible"), DEEPL("DeepL"), LIBRETRANSLATE("LibreTranslate");
+        OPENAI("OpenAI-compatible"),
+        ANTHROPIC("Anthropic Claude"),
+        GEMINI("Google Gemini"),
+        DEEPL("DeepL"),
+        DEEPLX("DeepLX"),
+        LIBRETRANSLATE("LibreTranslate"),
+        LINGVA("Lingva (self-hosted)");
 
         public final String label;
 
@@ -117,6 +125,8 @@ public final class TranslatorConfig {
     private final StringSetting customProviderKeysSetting =
             new StringSetting(CUSTOM_PROVIDER_KEYS_KEY, "", false, false);
     private final TranslationProvider google = new GoogleProvider();
+    private final TranslationProvider bing = new BingProvider();
+    private final TranslationProvider lingva = new LingvaProvider();
     private final TranslationProvider fxTwitter = new FxTwitterProvider();
 
     private String cachedProvidersJson;
@@ -136,6 +146,8 @@ public final class TranslatorConfig {
     public List<TranslationProvider> providers() {
         List<TranslationProvider> providers = new ArrayList<>();
         providers.add(google);
+        providers.add(bing);
+        providers.add(lingva);
         providers.add(fxTwitter);
         for (CustomProvider custom : customProviders()) {
             providers.add(providerFor(custom));
@@ -143,11 +155,19 @@ public final class TranslatorConfig {
         return providers;
     }
 
-    public TranslationProvider selected() {
-        String id = selectedId();
+    public TranslationProvider byId(String id) {
+        if (id == null) return null;
+        if (GOOGLE_ID.equals(id)) return google;
+        if (BING_ID.equals(id)) return bing;
+        if (LINGVA_ID.equals(id)) return lingva;
         if (FXTWITTER_ID.equals(id)) return fxTwitter;
         CustomProvider custom = customProvider(id);
-        return custom == null ? google : providerFor(custom);
+        return custom == null ? null : providerFor(custom);
+    }
+
+    public TranslationProvider selected() {
+        TranslationProvider provider = byId(selectedId());
+        return provider == null ? google : provider;
     }
 
     public String selectedId() {
@@ -190,18 +210,51 @@ public final class TranslatorConfig {
         }
     }
 
+    static boolean usesLlmFields(CustomType type) {
+        return type == CustomType.OPENAI
+                || type == CustomType.ANTHROPIC
+                || type == CustomType.GEMINI;
+    }
+
     public static String normalizeCustomUrl(CustomType type, String url) {
         String cleanUrl = clean(url).replaceAll("/+$", "");
+        if (type == null) return cleanUrl;
+        String lower = cleanUrl.toLowerCase(Locale.ROOT);
         if (type == CustomType.OPENAI) {
-            String lower = cleanUrl.toLowerCase(Locale.ROOT);
             if (lower.endsWith("/chat/completions")) {
                 cleanUrl = cleanUrl.substring(0, cleanUrl.length() - "/chat/completions".length())
                         .replaceAll("/+$", "");
             }
+        } else if (type == CustomType.ANTHROPIC) {
+            if (lower.endsWith("/v1/messages")) {
+                cleanUrl = cleanUrl.substring(0, cleanUrl.length() - "/v1/messages".length())
+                        .replaceAll("/+$", "");
+            } else if (lower.endsWith("/messages")) {
+                cleanUrl = cleanUrl.substring(0, cleanUrl.length() - "/messages".length())
+                        .replaceAll("/+$", "");
+            } else if (lower.endsWith("/v1")) {
+                cleanUrl = cleanUrl.substring(0, cleanUrl.length() - "/v1".length())
+                        .replaceAll("/+$", "");
+            }
+        } else if (type == CustomType.GEMINI) {
+            int modelsIndex = lower.indexOf("/v1beta/models");
+            if (modelsIndex >= 0) {
+                cleanUrl = cleanUrl.substring(0, modelsIndex).replaceAll("/+$", "");
+            } else if (lower.endsWith("/v1beta")) {
+                cleanUrl = cleanUrl.substring(0, cleanUrl.length() - "/v1beta".length())
+                        .replaceAll("/+$", "");
+            } else if (lower.endsWith("/models")) {
+                cleanUrl = cleanUrl.substring(0, cleanUrl.length() - "/models".length())
+                        .replaceAll("/+$", "");
+            }
         } else if (type == CustomType.LIBRETRANSLATE) {
-            String lower = cleanUrl.toLowerCase(Locale.ROOT);
             if (lower.endsWith("/translate")) {
                 cleanUrl = cleanUrl.substring(0, cleanUrl.length() - "/translate".length())
+                        .replaceAll("/+$", "");
+            }
+        } else if (type == CustomType.LINGVA) {
+            if (lower.endsWith("/api/v1")) {
+                cleanUrl = cleanUrl.substring(0, cleanUrl.length() - "/api/v1".length())
                         .replaceAll("/+$", "");
             }
         }
@@ -269,8 +322,14 @@ public final class TranslatorConfig {
         if (type != CustomType.DEEPL && !cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://")) {
             throw new IllegalArgumentException("Enter a valid URL");
         }
-        if (type == CustomType.OPENAI && cleanModel.isEmpty()) throw new IllegalArgumentException("Enter a model");
+        boolean usesLlm = usesLlmFields(type);
+        if (usesLlm && cleanModel.isEmpty()) throw new IllegalArgumentException("Enter a model");
         if (type == CustomType.DEEPL && cleanKey.isEmpty()) {
+            throw new IllegalArgumentException("Enter an API key");
+        }
+        if ((type == CustomType.ANTHROPIC || type == CustomType.GEMINI)
+                && cleanKey.isEmpty()
+                && !isLocalUrl(cleanUrl)) {
             throw new IllegalArgumentException("Enter an API key");
         }
 
@@ -279,9 +338,9 @@ public final class TranslatorConfig {
                 type,
                 cleanName,
                 type == CustomType.DEEPL ? "" : cleanUrl,
-                type == CustomType.OPENAI ? cleanModel : "",
+                usesLlm ? cleanModel : "",
                 cleanKey,
-                type == CustomType.OPENAI ? cleanPrompt : ""
+                usesLlm ? cleanPrompt : ""
         );
     }
 
@@ -455,10 +514,18 @@ public final class TranslatorConfig {
         switch (provider.type) {
             case OPENAI:
                 return new OpenAiCompatibleProvider(provider);
+            case ANTHROPIC:
+                return new AnthropicProvider(provider);
+            case GEMINI:
+                return new GeminiProvider(provider);
             case DEEPL:
                 return new DeepLProvider(provider);
+            case DEEPLX:
+                return new DeepLxProvider(provider);
             case LIBRETRANSLATE:
                 return new LibreTranslateProvider(provider);
+            case LINGVA:
+                return new LingvaProvider(provider);
             default:
                 throw new IllegalArgumentException("Unknown translation provider type");
         }
@@ -570,38 +637,45 @@ public final class TranslatorConfig {
 
         boolean hasJapaneseKana = counts.containsKey(Character.UnicodeScript.HIRAGANA)
                 || counts.containsKey(Character.UnicodeScript.KATAKANA);
-        Character.UnicodeScript dominant = null;
-        int bestCount = 0;
-        for (Map.Entry<Character.UnicodeScript, Integer> entry : counts.entrySet()) {
-            if (entry.getValue() > bestCount) {
-                bestCount = entry.getValue();
-                dominant = entry.getKey();
-            }
-        }
-        if (dominant == null) return false;
 
         String targetPrimary = primaryLanguage(targetLanguage);
         Set<Character.UnicodeScript> targetScripts = LANGUAGE_SCRIPTS.get(targetPrimary);
         if (targetScripts == null) return false;
 
         // Japanese text containing Hiragana/Katakana is distinct from Chinese even if Han dominates.
-        if ("zh".equals(targetPrimary) && hasJapaneseKana) {
-            return !isJapaneseExcluded(excludedLanguages);
+        if ("zh".equals(targetPrimary) && hasJapaneseKana && !isJapaneseExcluded(excludedLanguages)) {
+            return true;
         }
-        if (targetScripts.contains(dominant)) return false;
 
+        Set<Character.UnicodeScript> excludedScripts = EnumSet.noneOf(Character.UnicodeScript.class);
         if (excludedLanguages != null && !excludedLanguages.isEmpty()) {
-            if (hasJapaneseKana && isJapaneseExcluded(excludedLanguages)) return false;
             for (String excluded : excludedLanguages) {
-                Set<Character.UnicodeScript> excludedScripts = LANGUAGE_SCRIPTS.get(primaryLanguage(excluded));
-                if (excludedScripts != null && excludedScripts.contains(dominant)) {
-                    // Do not let an excluded Chinese language suppress Japanese kana text.
-                    if ("zh".equals(primaryLanguage(excluded)) && hasJapaneseKana) continue;
-                    return false;
+                String excludedPrimary = primaryLanguage(excluded);
+                // Do not let an excluded Chinese language suppress Japanese kana text.
+                if ("zh".equals(excludedPrimary) && hasJapaneseKana) continue;
+                Set<Character.UnicodeScript> scripts = LANGUAGE_SCRIPTS.get(excludedPrimary);
+                if (scripts != null) {
+                    excludedScripts.addAll(scripts);
                 }
             }
         }
-        return true;
+
+        int targetScriptChars = 0;
+        int foreignNonExcludedChars = 0;
+        for (Map.Entry<Character.UnicodeScript, Integer> entry : counts.entrySet()) {
+            Character.UnicodeScript script = entry.getKey();
+            int count = entry.getValue();
+            if (targetScripts.contains(script)) {
+                targetScriptChars += count;
+            } else if (!excludedScripts.contains(script)) {
+                foreignNonExcludedChars += count;
+            }
+        }
+
+        int nonForeignChars = total - foreignNonExcludedChars;
+        return foreignNonExcludedChars >= 2
+                && (foreignNonExcludedChars * 4L >= total
+                || (nonForeignChars == targetScriptChars && foreignNonExcludedChars >= targetScriptChars));
     }
 
     private static boolean isJapaneseExcluded(Set<String> excludedLanguages) {

@@ -55,6 +55,9 @@ public final class VideoPlayerSettingsTest {
         map.remove(VideoPlayerSettings.DISABLE_ABR_CAP_SETTING);
         map.remove(VideoPlayerSettings.SUPPRESS_AUTOPLAY_SCROLL_SETTING);
         map.remove(VideoPlayerSettings.HIDE_SHORT_COUNTDOWN_SETTING);
+        map.remove(VideoPlayerSettings.OVERLAY_AUTO_HIDE_SETTING);
+        map.remove(VideoPlayerSettings.DISABLE_DOUBLE_TAP_LIKE_SETTING);
+        map.remove(VideoPlayerSettings.FORCE_PIP_SETTING);
     }
 
     @Test
@@ -169,6 +172,139 @@ public final class VideoPlayerSettingsTest {
         assertTrue(VideoPlayerSettings.resolveBooleanFlag("unrelated_flag", true));
         assertFalse(VideoPlayerSettings.resolveBooleanFlag("unrelated_flag", false));
         assertTrue(VideoPlayerSettings.resolveBooleanFlag(null, true));
+    }
+
+    @Test
+    public void resolvesOverlayAutoHideSecondsAndOverrides() throws ReflectiveOperationException {
+        // Default preserves the caller's native duration (3s for alpha fade, 5s for visibility state).
+        assertEquals(3, VideoPlayerSettings.resolveOverlayAutoHideSeconds(3, "default"));
+        assertEquals(5, VideoPlayerSettings.resolveOverlayAutoHideSeconds(5, "default"));
+        assertEquals(0, VideoPlayerSettings.resolveOverlayAutoHideOverrideSeconds(3, "default"));
+        assertEquals(0, VideoPlayerSettings.resolveOverlayAutoHideOverrideSeconds(5, "default"));
+
+        // Invalid / null / blank values safely fall back to the native duration.
+        assertEquals(3, VideoPlayerSettings.resolveOverlayAutoHideSeconds(3, null));
+        assertEquals(3, VideoPlayerSettings.resolveOverlayAutoHideSeconds(3, ""));
+        assertEquals(3, VideoPlayerSettings.resolveOverlayAutoHideSeconds(3, "0"));
+        assertEquals(3, VideoPlayerSettings.resolveOverlayAutoHideSeconds(3, "-1"));
+        assertEquals(5, VideoPlayerSettings.resolveOverlayAutoHideSeconds(5, "99"));
+        assertEquals(5, VideoPlayerSettings.resolveOverlayAutoHideSeconds(5, "invalid"));
+        assertEquals(0, VideoPlayerSettings.resolveOverlayAutoHideOverrideSeconds(5, "invalid"));
+
+        // Explicit positive durations (with whitespace tolerance).
+        assertEquals(1, VideoPlayerSettings.resolveOverlayAutoHideSeconds(3, "1"));
+        assertEquals(2, VideoPlayerSettings.resolveOverlayAutoHideSeconds(3, " 2 "));
+        assertEquals(3, VideoPlayerSettings.resolveOverlayAutoHideSeconds(5, "3"));
+        assertEquals(5, VideoPlayerSettings.resolveOverlayAutoHideSeconds(3, "5"));
+        assertEquals(10, VideoPlayerSettings.resolveOverlayAutoHideSeconds(3, "10"));
+
+        // Override returns 0 when the chosen duration already equals the native duration.
+        assertEquals(0, VideoPlayerSettings.resolveOverlayAutoHideOverrideSeconds(3, "3"));
+        assertEquals(0, VideoPlayerSettings.resolveOverlayAutoHideOverrideSeconds(5, "5"));
+        assertEquals(10, VideoPlayerSettings.resolveOverlayAutoHideOverrideSeconds(3, "10"));
+        assertEquals(1, VideoPlayerSettings.resolveOverlayAutoHideOverrideSeconds(5, "1"));
+
+        // "never" signals immediate coroutine abort (-1) regardless of native duration.
+        assertEquals(
+                VideoPlayerSettings.OVERLAY_AUTO_HIDE_ABORT,
+                VideoPlayerSettings.resolveOverlayAutoHideSeconds(3, "never")
+        );
+        assertEquals(
+                VideoPlayerSettings.OVERLAY_AUTO_HIDE_ABORT,
+                VideoPlayerSettings.resolveOverlayAutoHideSeconds(5, " never ")
+        );
+        assertEquals(
+                VideoPlayerSettings.OVERLAY_AUTO_HIDE_ABORT,
+                VideoPlayerSettings.resolveOverlayAutoHideOverrideSeconds(3, "never")
+        );
+        assertEquals(
+                VideoPlayerSettings.OVERLAY_AUTO_HIDE_ABORT,
+                VideoPlayerSettings.resolveOverlayAutoHideOverrideSeconds(5, "never")
+        );
+
+        // Registry-backed resolution via SettingsRegistry.
+        assertEquals(3, VideoPlayerSettings.resolveOverlayAutoHideSeconds(3));
+        assertEquals(0, VideoPlayerSettings.resolveOverlayAutoHideOverrideSeconds(3));
+
+        StringSetting autoHideSetting =
+                new StringSetting(VideoPlayerSettings.OVERLAY_AUTO_HIDE_SETTING, "default");
+        settings().put(VideoPlayerSettings.OVERLAY_AUTO_HIDE_SETTING, autoHideSetting);
+        autoHideSetting.save("10");
+        assertEquals(10, VideoPlayerSettings.resolveOverlayAutoHideSeconds(3));
+        assertEquals(10, VideoPlayerSettings.resolveOverlayAutoHideOverrideSeconds(3));
+
+        autoHideSetting.save("never");
+        assertEquals(
+                VideoPlayerSettings.OVERLAY_AUTO_HIDE_ABORT,
+                VideoPlayerSettings.resolveOverlayAutoHideSeconds(5)
+        );
+        assertEquals(
+                VideoPlayerSettings.OVERLAY_AUTO_HIDE_ABORT,
+                VideoPlayerSettings.resolveOverlayAutoHideOverrideSeconds(5)
+        );
+    }
+
+    @Test
+    public void gatesDoubleTapToLikeOnlyWhenDisabledSettingIsEnabled()
+            throws ReflectiveOperationException {
+        // Default is false -> double-tap-to-like works normally.
+        assertFalse(VideoPlayerSettings.isDisableDoubleTapLikeEnabled());
+        assertTrue(VideoPlayerSettings.shouldAllowDoubleTapLike(true));
+        assertFalse(VideoPlayerSettings.shouldAllowDoubleTapLike(false));
+        assertTrue(VideoPlayerSettings.shouldAllowDoubleTapLike(true, false));
+        assertFalse(VideoPlayerSettings.shouldAllowDoubleTapLike(false, false));
+
+        // Enabled -> suppresses double-tap-to-like handler & VideoDoubleTapLiked event.
+        enableBoolean(VideoPlayerSettings.DISABLE_DOUBLE_TAP_LIKE_SETTING);
+        assertTrue(VideoPlayerSettings.isDisableDoubleTapLikeEnabled());
+        assertFalse(VideoPlayerSettings.shouldAllowDoubleTapLike(true));
+        assertFalse(VideoPlayerSettings.shouldAllowDoubleTapLike(false));
+        assertFalse(VideoPlayerSettings.shouldAllowDoubleTapLike(true, true));
+        assertFalse(VideoPlayerSettings.shouldAllowDoubleTapLike(false, true));
+    }
+
+    @Test
+    public void forcePipAppliesOnlyWithActiveMediaAndWhenEnabled()
+            throws ReflectiveOperationException {
+        Object activePipModeParams = new Object();
+
+        // Default is false -> stock behavior preserved everywhere.
+        assertFalse(VideoPlayerSettings.isForcePipEnabled());
+        assertFalse(VideoPlayerSettings.resolveAutoEnterPip(false, activePipModeParams));
+        assertTrue(VideoPlayerSettings.resolveAutoEnterPip(true, activePipModeParams));
+        assertFalse(VideoPlayerSettings.resolveAutoEnterPip(false, null));
+        assertEquals(35, VideoPlayerSettings.resolvePipUserLeaveSdkInt(35));
+        assertEquals(31, VideoPlayerSettings.resolvePipUserLeaveSdkInt(31));
+        assertEquals(30, VideoPlayerSettings.resolvePipUserLeaveSdkInt(30));
+        assertFalse(
+                VideoPlayerSettings.resolveBooleanFlag(
+                        VideoPlayerSettings.FLAG_IMMERSIVE_PIP_EASIER_DROP,
+                        false
+                )
+        );
+
+        // Enabled -> forces auto-enter ONLY when PipModeParams is non-null (active video player),
+        // NEVER on text feeds where PipModeParams is null.
+        enableBoolean(VideoPlayerSettings.FORCE_PIP_SETTING);
+        assertTrue(VideoPlayerSettings.isForcePipEnabled());
+        assertTrue(VideoPlayerSettings.resolveAutoEnterPip(false, activePipModeParams));
+        assertTrue(VideoPlayerSettings.resolveAutoEnterPip(true, activePipModeParams));
+        assertFalse(VideoPlayerSettings.resolveAutoEnterPip(false, null));
+        assertTrue(VideoPlayerSettings.resolveAutoEnterPip(true, null));
+
+        // Caps API 31+ to 30 in onUserLeaveHint PiP entry (after active-media null check).
+        assertEquals(30, VideoPlayerSettings.resolvePipUserLeaveSdkInt(35));
+        assertEquals(30, VideoPlayerSettings.resolvePipUserLeaveSdkInt(31));
+        assertEquals(30, VideoPlayerSettings.resolvePipUserLeaveSdkInt(30));
+        assertEquals(29, VideoPlayerSettings.resolvePipUserLeaveSdkInt(29));
+
+        // Enables xlite_immersive_pip_easier_drop_enabled when Force PiP is enabled.
+        assertTrue(
+                VideoPlayerSettings.resolveBooleanFlag(
+                        VideoPlayerSettings.FLAG_IMMERSIVE_PIP_EASIER_DROP,
+                        false
+                )
+        );
     }
 
     private static void enableBoolean(String key) throws ReflectiveOperationException {

@@ -71,6 +71,8 @@ import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodRefere
 
 private const val POST_TRANSLATOR_DESCRIPTOR =
     "Lapp/morphe/extension/newx/translation/PostTranslator;"
+private const val POST_ENTITY_SPANNER_DESCRIPTOR =
+    "Lapp/morphe/extension/newx/translation/PostEntitySpanner;"
 private const val TRANSLATOR_FRAGMENT_DESCRIPTOR =
     "Lapp/morphe/extension/newx/translation/TranslatorFragment;"
 private const val OBJECT_DESCRIPTOR = "Ljava/lang/Object;"
@@ -156,6 +158,30 @@ private object UrlEntityFingerprint : Fingerprint(
     returnType = STRING_DESCRIPTOR,
     parameters = emptyList(),
     filters = listOf(string("UrlEntity(displayUrl=")),
+)
+
+private object MentionEntityFingerprint : Fingerprint(
+    definingClass = "Lcom/x/models/text/",
+    name = "toString",
+    returnType = STRING_DESCRIPTOR,
+    parameters = emptyList(),
+    filters = listOf(string("MentionEntity(userId=")),
+)
+
+private object HashtagEntityFingerprint : Fingerprint(
+    definingClass = "Lcom/x/models/text/",
+    name = "toString",
+    returnType = STRING_DESCRIPTOR,
+    parameters = emptyList(),
+    filters = listOf(string("HashtagEntity(text=")),
+)
+
+private object CashtagEntityFingerprint : Fingerprint(
+    definingClass = "Lcom/x/models/text/",
+    name = "toString",
+    returnType = STRING_DESCRIPTOR,
+    parameters = emptyList(),
+    filters = listOf(string("CashtagEntity(text=")),
 )
 
 private object NotePostFingerprint : Fingerprint(
@@ -257,8 +283,9 @@ private data class ResolvedTranslationPath(
 val newXTranslatorPatch =
     patch(
         name = "NewX: Translator",
-        description = "Adds a Translate post-menu option and optional inline translation with free or custom " +
-            "translators (Google, FxTwitter, OpenAI-compatible, DeepL, LibreTranslate).",
+        description = "Adds a Translate post-menu option and optional inline/auto translation across timelines, replies, " +
+            "quoted posts, X Articles, Community Notes, bios, and notifications with free or custom translators " +
+            "(Google, Bing, Lingva, FxTwitter, OpenAI-compatible, Anthropic, Gemini, DeepL, DeepLX, LibreTranslate).",
     ) {
         unsupportedOnMount()
         compatibleWith(COMPATIBILITY_NEW_X)
@@ -328,6 +355,12 @@ val newXTranslatorPatch =
                         order = 395,
                         defaultValue = false,
                     )
+                    toggle(
+                        id = "newx.translation.quoted_auto",
+                        strings = settingStrings("piko_newx_translation_quoted_auto"),
+                        order = 396,
+                        defaultValue = true,
+                    )
                     customScreen(
                         id = "newx.translation.translator",
                         strings = settingStrings("piko_newx_translation_translator"),
@@ -349,6 +382,7 @@ val newXTranslatorPatch =
             patchPostMenuBridges(timelineModels)
             patchDisplayTextBridges(timelineModels, resolvedNewXPostModels())
             val path = resolveTranslationPath()
+            patchEntitySpannerBridges()
             patchTranslationBridges(path)
             patchComposeStateBridges(path)
             patchInlineRequest(path)
@@ -357,6 +391,7 @@ val newXTranslatorPatch =
             val timelineComposeMethod = patchTimelineAutoTranslation(path)
             patchAutoTranslateSurfaces(timelineComposeMethod)
             patchArticleAutoTranslation()
+            patchQuotedPostAutoTranslation()
         }
     }
 
@@ -1154,15 +1189,414 @@ private fun patchTranslationBridges(path: ResolvedTranslationPath) {
     val completedBridge =
         extensionClass.requireBridge(
             "publishCompleted",
-            "$OBJECT_DESCRIPTOR$STRING_DESCRIPTOR$LIST_DESCRIPTOR$STRING_DESCRIPTOR",
+            "$OBJECT_DESCRIPTOR$STRING_DESCRIPTOR$OBJECT_DESCRIPTOR$LIST_DESCRIPTOR$STRING_DESCRIPTOR",
             "V",
         )
-    completedBridge.withLocals(extensionClass, 7).injectCompletedBridge(
-        path.postEntityListConstructor,
-        path.translatedPostConstructor,
-        path.completedConstructor,
-        methodReference("Ljava/util/Collections;->emptyList()Ljava/util/List;"),
+    patchCompletedBridge(extensionClass, completedBridge, path)
+}
+
+/**
+ * Patches `PostTranslator.publishCompleted(callback, translatedText, entityList, translatedPolls,
+ * localizedSource)` to deliver a translated post with re-spanned clickable entities.
+ */
+private fun patchCompletedBridge(
+    extensionClass: MutableClass,
+    bridge: MutableMethod,
+    path: ResolvedTranslationPath,
+) {
+    val entityListDescriptor = path.postEntityListConstructor.definingClass
+    val translatedPostDescriptor = path.translatedPostConstructor.definingClass
+    val completedDescriptor = path.completedConstructor.definingClass
+    val expanded = bridge.withLocals(extensionClass, 4)
+    expanded.patchBridge {
+        val callbackParam = expanded.p0Register
+        val textParam = callbackParam + 1
+        val entityListParam = callbackParam + 2
+        val pollsParam = callbackParam + 3
+        val sourceParam = callbackParam + 4
+
+        newInstance(0, translatedPostDescriptor)
+        move(1, textParam, STRING_DESCRIPTOR)
+        move(2, entityListParam, OBJECT_DESCRIPTOR)
+        checkCast(2, entityListDescriptor)
+        move(3, pollsParam, LIST_DESCRIPTOR)
+        invokeDirect(path.translatedPostConstructor, 0, 1, 2, 3)
+
+        newInstance(1, completedDescriptor)
+        move(2, sourceParam, STRING_DESCRIPTOR)
+        invokeDirect(path.completedConstructor, 1, 0, 2)
+
+        move(0, callbackParam, OBJECT_DESCRIPTOR)
+        checkCast(0, FUNCTION1_DESCRIPTOR)
+        invokeInterface(
+            methodReference("$FUNCTION1_DESCRIPTOR->invoke($OBJECT_DESCRIPTOR)$OBJECT_DESCRIPTOR"),
+            0,
+            1,
+        )
+        returnVoid()
+    }
+}
+
+/**
+ * Resolves X's text entity models (`PostEntityList`, `MentionEntity`, `HashtagEntity`,
+ * `CashtagEntity`, `UrlEntity`) semantically via their `toString()` tokens and constructor field
+ * writes, then patches `PostEntitySpanner`'s typed reader and constructor bridges.
+ */
+private fun patchEntitySpannerBridges() {
+    val entityListMatch = PostEntityListFingerprint.scopedMatchAllOrNull().orEmpty().let { matches ->
+        requireExactlyOne("NewX PostEntityList model for entity spanner", matches)
+    }
+    val mentionMatch = MentionEntityFingerprint.scopedMatchAllOrNull().orEmpty().let { matches ->
+        requireExactlyOne("NewX MentionEntity model", matches)
+    }
+    val hashtagMatch = HashtagEntityFingerprint.scopedMatchAllOrNull().orEmpty().let { matches ->
+        requireExactlyOne("NewX HashtagEntity model", matches)
+    }
+    val cashtagMatch = CashtagEntityFingerprint.scopedMatchAllOrNull().orEmpty().let { matches ->
+        requireExactlyOne("NewX CashtagEntity model", matches)
+    }
+    val urlMatch = UrlEntityFingerprint.scopedMatchAllOrNull().orEmpty().let { matches ->
+        requireExactlyOne("NewX UrlEntity model for entity spanner", matches)
+    }
+
+    val entityListClass = mutableClassDefBy(entityListMatch.originalClassDef.type)
+    val mentionClass = mutableClassDefBy(mentionMatch.originalClassDef.type)
+    val hashtagClass = mutableClassDefBy(hashtagMatch.originalClassDef.type)
+    val cashtagClass = mutableClassDefBy(cashtagMatch.originalClassDef.type)
+    val urlClass = mutableClassDefBy(urlMatch.originalClassDef.type)
+    listOf(entityListClass, mentionClass, hashtagClass, cashtagClass, urlClass)
+        .forEach { requirePublicClass(it.type) }
+
+    // 1. PostEntityList fields & 6-List primary constructor.
+    val entityListTokens = entityListMatch.originalMethod.flattenToStringTokens()
+    val mentionsListField = entityListTokens.requireFieldAfterLabel(
+        "PostEntityList(mentions=",
+        LIST_DESCRIPTOR,
+        "NewX PostEntityList mentions field",
     )
+    val urlsListField = entityListTokens.requireFieldAfterLabel(
+        ", urls=",
+        LIST_DESCRIPTOR,
+        "NewX PostEntityList urls field",
+    )
+    val hashtagsListField = entityListTokens.requireFieldAfterLabel(
+        ", hashtags=",
+        LIST_DESCRIPTOR,
+        "NewX PostEntityList hashtags field",
+    )
+    val cashtagsListField = entityListTokens.requireFieldAfterLabel(
+        ", cashtags=",
+        LIST_DESCRIPTOR,
+        "NewX PostEntityList cashtags field",
+    )
+    val entityListCtor = requireExactlyOne(
+        "NewX PostEntityList 6-list primary constructor",
+        entityListClass.methods.filter { method ->
+            method.name == "<init>" && method.parameterTypes.size == 6 &&
+                method.parameterTypes.all { it.toString() == LIST_DESCRIPTOR }
+        },
+    )
+    val entityListCtorFields = resolveConstructorParameterFields(entityListCtor, entityListClass.type)
+    listOf(mentionsListField, urlsListField, hashtagsListField, cashtagsListField).forEach { exposeField(it) }
+    exposeMethod(entityListCtor.toReference())
+
+    // 2. MentionEntity fields & primary constructor.
+    val mentionTokens = mentionMatch.originalMethod.flattenToStringTokens()
+    val mentionUserIdField = mentionTokens.requireAnyFieldAfterLabel(
+        "MentionEntity(userId=",
+        "NewX MentionEntity userId field",
+    )
+    val mentionStartField = mentionTokens.requireFieldAfterLabel(
+        ", startIdx=",
+        "I",
+        "NewX MentionEntity startIdx field",
+    )
+    val mentionEndField = mentionTokens.requireFieldAfterLabel(
+        ", endIdx=",
+        "I",
+        "NewX MentionEntity endIdx field",
+    )
+    val mentionScreenNameField = mentionTokens.requireFieldAfterLabel(
+        ", screenName=",
+        STRING_DESCRIPTOR,
+        "NewX MentionEntity screenName field",
+    )
+    val mentionCtor = requireExactlyOne(
+        "NewX MentionEntity primary constructor",
+        mentionClass.methods.filter { method ->
+            method.name == "<init>" && method.parameterTypes.size == 4 &&
+                method.parameterTypes.map(CharSequence::toString).contains(mentionUserIdField.type) &&
+                method.parameterTypes.map(CharSequence::toString).contains(STRING_DESCRIPTOR)
+        },
+    )
+    val mentionCtorFields = resolveConstructorParameterFields(mentionCtor, mentionClass.type)
+    requirePublicClass(mentionUserIdField.type)
+    listOf(mentionUserIdField, mentionStartField, mentionEndField, mentionScreenNameField).forEach { exposeField(it) }
+    exposeMethod(mentionCtor.toReference())
+
+    // 3. HashtagEntity fields & primary constructor.
+    val hashtagTokens = hashtagMatch.originalMethod.flattenToStringTokens()
+    val hashtagTextField = hashtagTokens.requireFieldAfterLabel(
+        "HashtagEntity(text=",
+        STRING_DESCRIPTOR,
+        "NewX HashtagEntity text field",
+    )
+    val hashtagStartField = hashtagTokens.requireFieldAfterLabel(
+        ", startIdx=",
+        "I",
+        "NewX HashtagEntity startIdx field",
+    )
+    val hashtagEndField = hashtagTokens.requireFieldAfterLabel(
+        ", endIdx=",
+        "I",
+        "NewX HashtagEntity endIdx field",
+    )
+    val hashtagCtor = requireExactlyOne(
+        "NewX HashtagEntity primary constructor",
+        hashtagClass.methods.filter { method ->
+            method.name == "<init>" && method.parameterTypes.size == 3 &&
+                method.parameterTypes.map(CharSequence::toString).contains(STRING_DESCRIPTOR)
+        },
+    )
+    val hashtagCtorFields = resolveConstructorParameterFields(hashtagCtor, hashtagClass.type)
+    listOf(hashtagTextField, hashtagStartField, hashtagEndField).forEach { exposeField(it) }
+    exposeMethod(hashtagCtor.toReference())
+
+    // 4. CashtagEntity fields & 4-arg primary constructor.
+    val cashtagTokens = cashtagMatch.originalMethod.flattenToStringTokens()
+    val cashtagTextField = cashtagTokens.requireFieldAfterLabel(
+        "CashtagEntity(text=",
+        STRING_DESCRIPTOR,
+        "NewX CashtagEntity text field",
+    )
+    val cashtagStartField = cashtagTokens.requireFieldAfterLabel(
+        ", startIdx=",
+        "I",
+        "NewX CashtagEntity startIdx field",
+    )
+    val cashtagEndField = cashtagTokens.requireFieldAfterLabel(
+        ", endIdx=",
+        "I",
+        "NewX CashtagEntity endIdx field",
+    )
+    val cashtagSmartDataField = cashtagTokens.requireAnyFieldAfterLabel(
+        ", smartTagData=",
+        "NewX CashtagEntity smartTagData field",
+    )
+    val cashtagCtor = requireExactlyOne(
+        "NewX CashtagEntity primary constructor",
+        cashtagClass.methods.filter { method ->
+            method.name == "<init>" && method.parameterTypes.size == 4 &&
+                method.parameterTypes.map(CharSequence::toString).contains(cashtagSmartDataField.type) &&
+                method.parameterTypes.map(CharSequence::toString).contains(STRING_DESCRIPTOR)
+        },
+    )
+    val cashtagCtorFields = resolveConstructorParameterFields(cashtagCtor, cashtagClass.type)
+    requirePublicClass(cashtagSmartDataField.type)
+    listOf(cashtagTextField, cashtagStartField, cashtagEndField, cashtagSmartDataField).forEach { exposeField(it) }
+    exposeMethod(cashtagCtor.toReference())
+
+    // 5. UrlEntity fields & 5-arg primary constructor.
+    val urlTokens = urlMatch.originalMethod.flattenToStringTokens()
+    val urlDisplayField = urlTokens.requireFieldAfterLabel(
+        "UrlEntity(displayUrl=",
+        STRING_DESCRIPTOR,
+        "NewX UrlEntity displayUrl field",
+    )
+    val urlExpandedField = urlTokens.requireFieldAfterLabel(
+        ", expandedUrl=",
+        STRING_DESCRIPTOR,
+        "NewX UrlEntity expandedUrl field",
+    )
+    val urlShortField = urlTokens.requireFieldAfterLabel(
+        ", url=",
+        STRING_DESCRIPTOR,
+        "NewX UrlEntity url field",
+    )
+    val urlStartField = urlTokens.requireFieldAfterLabel(
+        ", startIdx=",
+        "I",
+        "NewX UrlEntity startIdx field",
+    )
+    val urlEndField = urlTokens.requireFieldAfterLabel(
+        ", endIdx=",
+        "I",
+        "NewX UrlEntity endIdx field",
+    )
+    val urlCtor = requireExactlyOne(
+        "NewX UrlEntity primary constructor",
+        urlClass.methods.filter { method ->
+            method.name == "<init>" && method.parameterTypes.size == 5 &&
+                method.parameterTypes.count { it.toString() == STRING_DESCRIPTOR } == 3 &&
+                method.parameterTypes.count { it.toString() == "I" } == 2
+        },
+    )
+    val urlCtorFields = resolveConstructorParameterFields(urlCtor, urlClass.type)
+    listOf(urlDisplayField, urlExpandedField, urlShortField, urlStartField, urlEndField).forEach { exposeField(it) }
+    exposeMethod(urlCtor.toReference())
+
+    val spannerClass = mutableClassDefBy(POST_ENTITY_SPANNER_DESCRIPTOR)
+
+    fun readFieldBridge(name: String, owner: String, field: FieldReference, returnType: String) {
+        val bridge = spannerClass.requireBridge(name, OBJECT_DESCRIPTOR, returnType)
+        bridge.patchBridge {
+            val reg = bridge.p0Register
+            checkCast(reg, owner)
+            iget(reg, reg, field)
+            returnObject(reg)
+        }
+    }
+
+    readFieldBridge("readMentionEntities", entityListClass.type, mentionsListField, LIST_DESCRIPTOR)
+    readFieldBridge("readUrlEntities", entityListClass.type, urlsListField, LIST_DESCRIPTOR)
+    readFieldBridge("readCashtagEntities", entityListClass.type, cashtagsListField, LIST_DESCRIPTOR)
+    readFieldBridge("readMentionScreenName", mentionClass.type, mentionScreenNameField, STRING_DESCRIPTOR)
+    readFieldBridge("readMentionUserId", mentionClass.type, mentionUserIdField, OBJECT_DESCRIPTOR)
+    readFieldBridge("readUrlDisplayUrl", urlClass.type, urlDisplayField, STRING_DESCRIPTOR)
+    readFieldBridge("readUrlExpandedUrl", urlClass.type, urlExpandedField, STRING_DESCRIPTOR)
+    readFieldBridge("readUrlShortUrl", urlClass.type, urlShortField, STRING_DESCRIPTOR)
+    readFieldBridge("readCashtagText", cashtagClass.type, cashtagTextField, STRING_DESCRIPTOR)
+    readFieldBridge("readCashtagSmartTagData", cashtagClass.type, cashtagSmartDataField, OBJECT_DESCRIPTOR)
+
+    // createMentionEntity(userId, startIdx, endIdx, screenName) -> Object
+    val createMention = spannerClass.requireBridge(
+        "createMentionEntity",
+        "${OBJECT_DESCRIPTOR}II$STRING_DESCRIPTOR",
+        OBJECT_DESCRIPTOR,
+    ).withLocals(spannerClass, 5)
+    createMention.patchBridge {
+        val userIdParam = createMention.p0Register
+        val startParam = userIdParam + 1
+        val endParam = userIdParam + 2
+        val screenNameParam = userIdParam + 3
+        newInstance(0, mentionClass.type)
+        mentionCtorFields.forEachIndexed { idx, field ->
+            val reg = idx + 1
+            when (field.toString()) {
+                mentionUserIdField.toString() -> {
+                    move(reg, userIdParam, OBJECT_DESCRIPTOR)
+                    checkCast(reg, field.type)
+                }
+                mentionStartField.toString() -> move(reg, startParam, "I")
+                mentionEndField.toString() -> move(reg, endParam, "I")
+                mentionScreenNameField.toString() -> move(reg, screenNameParam, STRING_DESCRIPTOR)
+                else -> throw PatchException("Unexpected MentionEntity constructor field: $field")
+            }
+        }
+        invokeDirect(mentionCtor.toReference(), 0, 1, 2, 3, 4)
+        returnObject(0)
+    }
+
+    // createHashtagEntity(text, startIdx, endIdx) -> Object
+    val createHashtag = spannerClass.requireBridge(
+        "createHashtagEntity",
+        "${STRING_DESCRIPTOR}II",
+        OBJECT_DESCRIPTOR,
+    ).withLocals(spannerClass, 4)
+    createHashtag.patchBridge {
+        val textParam = createHashtag.p0Register
+        val startParam = textParam + 1
+        val endParam = textParam + 2
+        newInstance(0, hashtagClass.type)
+        hashtagCtorFields.forEachIndexed { idx, field ->
+            val reg = idx + 1
+            when (field.toString()) {
+                hashtagTextField.toString() -> move(reg, textParam, STRING_DESCRIPTOR)
+                hashtagStartField.toString() -> move(reg, startParam, "I")
+                hashtagEndField.toString() -> move(reg, endParam, "I")
+                else -> throw PatchException("Unexpected HashtagEntity constructor field: $field")
+            }
+        }
+        invokeDirect(hashtagCtor.toReference(), 0, 1, 2, 3)
+        returnObject(0)
+    }
+
+    // createCashtagEntity(text, startIdx, endIdx, smartTagData) -> Object
+    val createCashtag = spannerClass.requireBridge(
+        "createCashtagEntity",
+        "${STRING_DESCRIPTOR}II$OBJECT_DESCRIPTOR",
+        OBJECT_DESCRIPTOR,
+    ).withLocals(spannerClass, 5)
+    createCashtag.patchBridge {
+        val textParam = createCashtag.p0Register
+        val startParam = textParam + 1
+        val endParam = textParam + 2
+        val smartDataParam = textParam + 3
+        newInstance(0, cashtagClass.type)
+        cashtagCtorFields.forEachIndexed { idx, field ->
+            val reg = idx + 1
+            when (field.toString()) {
+                cashtagTextField.toString() -> move(reg, textParam, STRING_DESCRIPTOR)
+                cashtagStartField.toString() -> move(reg, startParam, "I")
+                cashtagEndField.toString() -> move(reg, endParam, "I")
+                cashtagSmartDataField.toString() -> {
+                    move(reg, smartDataParam, OBJECT_DESCRIPTOR)
+                    checkCast(reg, field.type)
+                }
+                else -> throw PatchException("Unexpected CashtagEntity constructor field: $field")
+            }
+        }
+        invokeDirect(cashtagCtor.toReference(), 0, 1, 2, 3, 4)
+        returnObject(0)
+    }
+
+    // createUrlEntity(displayUrl, expandedUrl, url, startIdx, endIdx) -> Object
+    val createUrl = spannerClass.requireBridge(
+        "createUrlEntity",
+        "$STRING_DESCRIPTOR$STRING_DESCRIPTOR${STRING_DESCRIPTOR}II",
+        OBJECT_DESCRIPTOR,
+    ).withLocals(spannerClass, 6)
+    createUrl.patchBridge {
+        val displayParam = createUrl.p0Register
+        val expandedParam = displayParam + 1
+        val shortParam = displayParam + 2
+        val startParam = displayParam + 3
+        val endParam = displayParam + 4
+        newInstance(0, urlClass.type)
+        urlCtorFields.forEachIndexed { idx, field ->
+            val reg = idx + 1
+            when (field.toString()) {
+                urlDisplayField.toString() -> move(reg, displayParam, STRING_DESCRIPTOR)
+                urlExpandedField.toString() -> move(reg, expandedParam, STRING_DESCRIPTOR)
+                urlShortField.toString() -> move(reg, shortParam, STRING_DESCRIPTOR)
+                urlStartField.toString() -> move(reg, startParam, "I")
+                urlEndField.toString() -> move(reg, endParam, "I")
+                else -> throw PatchException("Unexpected UrlEntity constructor field: $field")
+            }
+        }
+        invokeDirect(urlCtor.toReference(), 0, 1, 2, 3, 4, 5)
+        returnObject(0)
+    }
+
+    // createPostEntityList(mentions, urls, hashtags, cashtags) -> Object
+    val createEntityList = spannerClass.requireBridge(
+        "createPostEntityList",
+        "$LIST_DESCRIPTOR$LIST_DESCRIPTOR$LIST_DESCRIPTOR$LIST_DESCRIPTOR",
+        OBJECT_DESCRIPTOR,
+    ).withLocals(spannerClass, 8)
+    createEntityList.patchBridge {
+        val mentionsParam = createEntityList.p0Register
+        val urlsParam = mentionsParam + 1
+        val hashtagsParam = mentionsParam + 2
+        val cashtagsParam = mentionsParam + 3
+        val emptyListGetter = methodReference("Ljava/util/Collections;->emptyList()Ljava/util/List;")
+
+        invokeStatic(emptyListGetter)
+        moveResult(7, LIST_DESCRIPTOR)
+        newInstance(0, entityListClass.type)
+        entityListCtorFields.forEachIndexed { idx, field ->
+            val reg = idx + 1
+            when (field.toString()) {
+                mentionsListField.toString() -> move(reg, mentionsParam, LIST_DESCRIPTOR)
+                urlsListField.toString() -> move(reg, urlsParam, LIST_DESCRIPTOR)
+                hashtagsListField.toString() -> move(reg, hashtagsParam, LIST_DESCRIPTOR)
+                cashtagsListField.toString() -> move(reg, cashtagsParam, LIST_DESCRIPTOR)
+                else -> move(reg, 7, LIST_DESCRIPTOR)
+            }
+        }
+        invokeDirect(entityListCtor.toReference(), 0, 1, 2, 3, 4, 5, 6)
+        returnObject(0)
+    }
 }
 
 private fun Block.invokeGetter(getter: ResolvedGetter, receiver: Int) {
@@ -1514,24 +1948,22 @@ private fun patchTimelineAutoTranslation(path: ResolvedTranslationPath): Method 
 
     val createAvailable = extensionClass.requireBridge(
         "createAvailableTranslation",
-        "$STRING_DESCRIPTOR$LIST_DESCRIPTOR",
+        "$STRING_DESCRIPTOR$OBJECT_DESCRIPTOR$LIST_DESCRIPTOR",
         OBJECT_DESCRIPTOR,
-    ).withLocals(extensionClass, 9)
+    ).withLocals(extensionClass, 5)
     createAvailable.patchBridge {
         val translatedText = createAvailable.p0Register
-        val translatedPolls = translatedText + 1
-        val emptyListGetter = methodReference("Ljava/util/Collections;->emptyList()Ljava/util/List;")
+        val entityList = translatedText + 1
+        val translatedPolls = translatedText + 2
 
-        newInstance(0, entityListDescriptor)
-        invokeStatic(emptyListGetter)
-        moveResult(1, LIST_DESCRIPTOR)
-        (2..6).forEach { register -> move(register, 1, LIST_DESCRIPTOR) }
-        invokeDirect(path.postEntityListConstructor, 0, 1, 2, 3, 4, 5, 6)
-
-        newInstance(1, availableClass.type)
+        newInstance(0, availableClass.type)
+        move(1, translatedText, STRING_DESCRIPTOR)
         constInt(2, 0)
-        invokeDirect(availableCtor, 1, translatedText, 2, 0, translatedPolls)
-        returnObject(1)
+        move(3, entityList, OBJECT_DESCRIPTOR)
+        checkCast(3, entityListDescriptor)
+        move(4, translatedPolls, LIST_DESCRIPTOR)
+        invokeDirect(availableCtor, 0, 1, 2, 3, 4)
+        returnObject(0)
     }
 
     val timelineCompose = timelineComposeMatch.method
@@ -1934,7 +2366,7 @@ private fun MutableMethod.patchBooleanResult(result: BooleanResult, bridgeMethod
     }
 }
 
-private fun exposeField(reference: FieldReference) {
+internal fun exposeField(reference: FieldReference) {
     val owner = mutableClassDefBy(reference.definingClass)
     val field =
         requireExactlyOne(
@@ -1952,7 +2384,7 @@ private fun exposeGetter(getter: ResolvedGetter) {
     requirePublicClass(getter.reference.definingClass)
 }
 
-private fun exposeMethod(reference: MethodReference) {
+internal fun exposeMethod(reference: MethodReference) {
     val owner = mutableClassDefBy(reference.definingClass)
     val method =
         requireExactlyOne(
@@ -1969,7 +2401,7 @@ private fun exposeMethod(reference: MethodReference) {
     }
 }
 
-private fun requirePublicClass(descriptor: String) {
+internal fun requirePublicClass(descriptor: String) {
     if (!AccessFlags.PUBLIC.isSet(mutableClassDefBy(descriptor).accessFlags)) {
         throw PatchException("NewX translation model type is not public: $descriptor")
     }
