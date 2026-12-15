@@ -4,10 +4,10 @@
  */
 package app.morphe.patches.googlephotos.misc.extension
 
-import app.morphe.patches.googlephotos.misc.HomeActivityOnCreateFingerprint
-import app.morphe.patches.googlephotos.misc.PhotosApplicationOnCreateFingerprint
-import app.morphe.patches.shared_photos.misc.extension.ExtensionHook
-import app.morphe.patches.shared_photos.misc.extension.sharedExtensionPatch
+import app.morphe.patches.googlephotos.misc.gms.HomeActivityOnCreateFingerprint
+import app.morphe.patches.googlephotos.misc.gms.PhotosApplicationOnCreateFingerprint
+import app.morphe.patches.shared.misc.extension.ExtensionHook
+import app.morphe.patches.shared.misc.extension.sharedExtensionPatch
 import app.morphe.patcher.util.getReference
 import app.morphe.util.indexOfFirstInstructionOrThrow
 import com.android.tools.smali.dexlib2.Opcode
@@ -25,6 +25,17 @@ private val diagnosticSharingPatch = resourcePatch {
         document("AndroidManifest.xml").use { doc ->
             val manifest = doc.getElementsByTagName("manifest").item(0) as Element
             val application = doc.getElementsByTagName("application").item(0) as Element
+
+            fun ensurePermission(permissionName: String) {
+                val existing = manifest.getElementsByTagName("uses-permission")
+                for (i in 0 until existing.length) {
+                    val el = existing.item(i) as? Element ?: continue
+                    if (el.getAttribute("android:name") == permissionName) return
+                }
+                manifest.appendChild(doc.createElement("uses-permission").apply {
+                    setAttribute("android:name", permissionName)
+                })
+            }
 
             val provider = doc.createElement("provider")
             provider.setAttribute("android:name", "app.morphe.extension.shared.diagnostics.DiagnosticProvider")
@@ -62,6 +73,30 @@ private val diagnosticSharingPatch = resourcePatch {
                     manifest.appendChild(usesPerm)
                 }
             }
+
+            fun ensureService(serviceName: String, permission: String? = null, foregroundServiceType: String? = null) {
+                val existingServices = application.getElementsByTagName("service")
+                for (i in 0 until existingServices.length) {
+                    val el = existingServices.item(i) as? Element ?: continue
+                    if (el.getAttribute("android:name") == serviceName) return
+                }
+                val serviceEl = doc.createElement("service").apply {
+                    setAttribute("android:name", serviceName)
+                    setAttribute("android:exported", "false")
+                    if (permission != null) setAttribute("android:permission", permission)
+                    if (foregroundServiceType != null) setAttribute("android:foregroundServiceType", foregroundServiceType)
+                }
+                application.appendChild(serviceEl)
+            }
+
+            ensureService(
+                "app.morphe.extension.shared.patches.toolkit.ExportForegroundService",
+                foregroundServiceType = "dataSync",
+            )
+            ensureService(
+                "app.morphe.extension.shared.patches.toolkit.SafeOffloadJobService",
+                permission = "android.permission.BIND_JOB_SERVICE",
+            )
         }
     }
 }
