@@ -114,6 +114,7 @@ private const val TEXT_FALLBACK_CANONICAL_LABEL = "piko_newx_text_fallback_canon
 private const val TEXT_NULL_LABEL = "piko_newx_text_null"
 private const val POST_TEXT_FALLBACK_LABEL = "piko_newx_post_text_fallback"
 private const val POST_TEXT_RETURN_LABEL = "piko_newx_post_text_return"
+private const val POST_TEXT_NULL_LABEL = "piko_newx_post_text_null"
 private const val CANONICAL_NULL_LABEL = "piko_newx_canonical_null"
 private const val CANONICAL_FALSE_LABEL = "piko_newx_canonical_false"
 private const val FLAG_FALSE_LABEL = "piko_newx_flag_false"
@@ -1358,11 +1359,14 @@ private fun patchPostTextBridges(
         ifNez(workRegister, Target.Local(POST_TEXT_RETURN_LABEL))
         label(POST_TEXT_FALLBACK_LABEL)
         move(workRegister, postTextBridge.p0Register, OBJECT_DESCRIPTOR)
-        ifEqz(workRegister, Target.Local(POST_TEXT_RETURN_LABEL))
+        ifEqz(workRegister, Target.Local(POST_TEXT_NULL_LABEL))
         checkCast(workRegister, postDescriptor)
         invokeVirtual(textGetter, workRegister)
         moveResult(workRegister, STRING_DESCRIPTOR)
         label(POST_TEXT_RETURN_LABEL)
+        returnObject(workRegister)
+        label(POST_TEXT_NULL_LABEL)
+        constInt(workRegister, 0)
         returnObject(workRegister)
     }
 

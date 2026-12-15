@@ -1,5 +1,6 @@
 package app.crimera.patches.newx.ads
 
+import app.crimera.patches.newx.models.ModelFieldAccessor
 import app.crimera.patches.newx.models.fieldForToStringLabel
 import app.crimera.patches.newx.models.newXTimelineModelAdapterPatch
 import app.crimera.patches.newx.models.patchBridge
@@ -10,6 +11,7 @@ import app.crimera.patches.newx.models.requireSingle
 import app.crimera.patches.newx.models.resolveFieldAccessor
 import app.crimera.patches.newx.utils.Constants.TIMELINE_FILTER_DESCRIPTOR
 import app.crimera.bytecode.Target
+import app.crimera.bytecode.insertHook
 import app.crimera.patches.common.requireAtMostOne
 import app.crimera.patches.common.scopedMatchAll
 import app.crimera.patches.common.scopedMatchAllOrNull
@@ -19,6 +21,9 @@ import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.string
 import app.morphe.patcher.util.p0Register
+import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import app.morphe.util.cloneMutable
 
 private const val OBJECT_DESCRIPTOR = "Ljava/lang/Object;"
 private const val STRING_DESCRIPTOR = "Ljava/lang/String;"
@@ -332,74 +337,131 @@ private fun patchUserAndPromptModelBridges() {
                 )
             }
 
-        val isTimelinePrompt = filterClass.requireBridge("isTimelinePrompt", OBJECT_DESCRIPTOR, "Z")
-        isTimelinePrompt.patchBridge {
-            val receiver = isTimelinePrompt.p0Register
-            val check = scratchRegister()
-            if (msgClass != null) {
-                instanceOf(check, receiver, msgClass.type)
-                ifNez(check, Target.Local(PROMPT_TRUE_LABEL))
-            }
-            if (relClass != null) {
-                instanceOf(check, receiver, relClass.type)
-                ifNez(check, Target.Local(PROMPT_TRUE_LABEL))
-            }
-            constInt(check, 0)
-            returnValue(check)
-            label(PROMPT_TRUE_LABEL)
-            constInt(check, 1)
-            returnValue(check)
-        }
-
-        val getPromptEntryId =
-            filterClass.requireBridge("getPromptEntryId", OBJECT_DESCRIPTOR, STRING_DESCRIPTOR)
-        getPromptEntryId.patchBridge {
-            val receiver = getPromptEntryId.p0Register
-            val check = scratchRegister()
-            if (msgClass != null && msgEntryAccessor != null) {
-                instanceOf(check, receiver, msgClass.type)
-                ifEqz(check, Target.Local(PROMPT_CHECK_RELEVANCE_LABEL))
-                checkCast(receiver, msgClass.type)
-                readModelAccessor(msgEntryAccessor, receiver)
-                returnObject(receiver)
-                label(PROMPT_CHECK_RELEVANCE_LABEL)
-            }
-            if (relClass != null && relEntryAccessor != null) {
-                instanceOf(check, receiver, relClass.type)
-                ifEqz(check, Target.Local(NULL_RESULT_LABEL))
-                checkCast(receiver, relClass.type)
-                readModelAccessor(relEntryAccessor, receiver)
-                returnObject(receiver)
-            }
-            label(NULL_RESULT_LABEL)
-            constInt(receiver, 0)
-            returnObject(receiver)
-        }
-
-        val getPromptClientEventInfo =
-            filterClass.requireBridge("getPromptClientEventInfo", OBJECT_DESCRIPTOR, OBJECT_DESCRIPTOR)
-        getPromptClientEventInfo.patchBridge {
-            val receiver = getPromptClientEventInfo.p0Register
-            val check = scratchRegister()
-            if (msgClass != null && msgEventAccessor != null) {
-                instanceOf(check, receiver, msgClass.type)
-                ifEqz(check, Target.Local(PROMPT_CHECK_RELEVANCE_LABEL))
-                checkCast(receiver, msgClass.type)
-                readModelAccessor(msgEventAccessor, receiver)
-                returnObject(receiver)
-                label(PROMPT_CHECK_RELEVANCE_LABEL)
-            }
-            if (relClass != null && relEventAccessor != null) {
-                instanceOf(check, receiver, relClass.type)
-                ifEqz(check, Target.Local(NULL_RESULT_LABEL))
-                checkCast(receiver, relClass.type)
-                readModelAccessor(relEventAccessor, receiver)
-                returnObject(receiver)
-            }
-            label(NULL_RESULT_LABEL)
-            constInt(receiver, 0)
-            returnObject(receiver)
-        }
+        emitTimelinePromptBridges(
+            filterClass = filterClass,
+            msgClassType = msgClass?.type,
+            msgEntryAccessor = msgEntryAccessor,
+            msgEventAccessor = msgEventAccessor,
+            relClassType = relClass?.type,
+            relEntryAccessor = relEntryAccessor,
+            relEventAccessor = relEventAccessor,
+        )
     }
+}
+
+/**
+ * Replaces the prompt bridges using a dedicated local scratch register (v0) strictly below the
+ * incoming Object parameter (p0 >= 1) so instance-of never clobbers the reference parameter.
+ */
+internal fun emitTimelinePromptBridges(
+    filterClass: MutableClass,
+    msgClassType: String?,
+    msgEntryAccessor: ModelFieldAccessor?,
+    msgEventAccessor: ModelFieldAccessor?,
+    relClassType: String?,
+    relEntryAccessor: ModelFieldAccessor?,
+    relEventAccessor: ModelFieldAccessor?,
+) {
+    val isTimelinePrompt = filterClass.preparePromptBridge("isTimelinePrompt", "Z")
+    isTimelinePrompt.insertHook(index = 0, relocateBranchTargets = false) {
+        val check = 0
+        val receiver = isTimelinePrompt.p0Register
+        if (msgClassType != null) {
+            instanceOf(check, receiver, msgClassType)
+            ifNez(check, Target.Local(PROMPT_TRUE_LABEL))
+        }
+        if (relClassType != null) {
+            instanceOf(check, receiver, relClassType)
+            ifNez(check, Target.Local(PROMPT_TRUE_LABEL))
+        }
+        constInt(check, 0)
+        returnValue(check)
+        label(PROMPT_TRUE_LABEL)
+        constInt(check, 1)
+        returnValue(check)
+    }
+
+    val getPromptEntryId = filterClass.preparePromptBridge("getPromptEntryId", STRING_DESCRIPTOR)
+    getPromptEntryId.insertHook(index = 0, relocateBranchTargets = false) {
+        val work = 0
+        val receiver = getPromptEntryId.p0Register
+        if (msgClassType != null && msgEntryAccessor != null) {
+            instanceOf(work, receiver, msgClassType)
+            ifEqz(work, Target.Local(PROMPT_CHECK_RELEVANCE_LABEL))
+            move(work, receiver, OBJECT_DESCRIPTOR)
+            checkCast(work, msgClassType)
+            readModelAccessor(msgEntryAccessor, work)
+            if (msgEntryAccessor.field.type != STRING_DESCRIPTOR) {
+                checkCast(work, STRING_DESCRIPTOR)
+            }
+            returnObject(work)
+            label(PROMPT_CHECK_RELEVANCE_LABEL)
+        }
+        if (relClassType != null && relEntryAccessor != null) {
+            instanceOf(work, receiver, relClassType)
+            ifEqz(work, Target.Local(NULL_RESULT_LABEL))
+            move(work, receiver, OBJECT_DESCRIPTOR)
+            checkCast(work, relClassType)
+            readModelAccessor(relEntryAccessor, work)
+            if (relEntryAccessor.field.type != STRING_DESCRIPTOR) {
+                checkCast(work, STRING_DESCRIPTOR)
+            }
+            returnObject(work)
+        }
+        label(NULL_RESULT_LABEL)
+        constInt(work, 0)
+        returnObject(work)
+    }
+
+    val getPromptClientEventInfo =
+        filterClass.preparePromptBridge("getPromptClientEventInfo", OBJECT_DESCRIPTOR)
+    getPromptClientEventInfo.insertHook(index = 0, relocateBranchTargets = false) {
+        val work = 0
+        val receiver = getPromptClientEventInfo.p0Register
+        if (msgClassType != null && msgEventAccessor != null) {
+            instanceOf(work, receiver, msgClassType)
+            ifEqz(work, Target.Local(PROMPT_CHECK_RELEVANCE_LABEL))
+            move(work, receiver, OBJECT_DESCRIPTOR)
+            checkCast(work, msgClassType)
+            readModelAccessor(msgEventAccessor, work)
+            returnObject(work)
+            label(PROMPT_CHECK_RELEVANCE_LABEL)
+        }
+        if (relClassType != null && relEventAccessor != null) {
+            instanceOf(work, receiver, relClassType)
+            ifEqz(work, Target.Local(NULL_RESULT_LABEL))
+            move(work, receiver, OBJECT_DESCRIPTOR)
+            checkCast(work, relClassType)
+            readModelAccessor(relEventAccessor, work)
+            returnObject(work)
+        }
+        label(NULL_RESULT_LABEL)
+        constInt(work, 0)
+        returnObject(work)
+    }
+}
+
+private fun MutableClass.preparePromptBridge(
+    name: String,
+    returnType: String,
+): MutableMethod {
+    val original = requireBridge(name, OBJECT_DESCRIPTOR, returnType)
+    val currentLocals = original.p0Register
+    val target =
+        if (currentLocals >= 1) {
+            original
+        } else {
+            val cloned = original.cloneMutable(additionalRegisters = 1 - currentLocals)
+            methods.remove(original)
+            methods.add(cloned)
+            cloned
+        }
+    val implementation =
+        target.implementation
+            ?: throw PatchException("NewX timeline bridge $name has no implementation")
+    while (implementation.instructions.isNotEmpty()) {
+        implementation.removeInstruction(implementation.instructions.lastIndex)
+    }
+    return target
 }
 

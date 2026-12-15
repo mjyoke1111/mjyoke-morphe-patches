@@ -787,7 +787,7 @@
     <!-- Theme & custom accent color -->
     <string name="piko_newx_theme_amoled_black">AMOLED Pure Black (Static)</string>
     <string name="piko_newx_accent_color_title">Custom accent color</string>
-    <string name="piko_newx_accent_color_summary">Override the primary accent color across X and Piko settings</string>
+    <string name="piko_newx_accent_color_summary">Override the primary accent color across X and X Enhanced settings</string>
     <string name="piko_newx_accent_color_default">Default</string>
     <string name="piko_newx_accent_color_twitter_blue">Twitter Blue</string>
     <string name="piko_newx_accent_color_emerald">Emerald</string>
