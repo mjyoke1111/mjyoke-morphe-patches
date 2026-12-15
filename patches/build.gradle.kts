@@ -14,8 +14,8 @@ configurations.configureEach {
 
 patches {
     about {
-        name = "MJYOKE1111 Morphe Patches"
-        description = "Morphe patches for X (Twitter) — NewX and the legacy set — plus the full Google Photos suite (22 patches): stock-first, every tool opt-in and reversible."
+        name = "MJYOKE1111 Patches"
+        description = "Two patch sets in one Morphe source: X Enhanced for X (Twitter) and G Photos Ultimate for Google Photos. Stock-first, every extra opt-in and reversible."
         source = "https://github.com/mjyoke1111/mjyoke1111-morphe-patches.git"
         author = "mjyoke1111 and Piko contributors"
         contact = "https://github.com/mjyoke1111/mjyoke1111-morphe-patches/issues"
