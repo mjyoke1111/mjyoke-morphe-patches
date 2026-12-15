@@ -205,7 +205,7 @@ public final class NewXCrashHandler implements Thread.UncaughtExceptionHandler {
         }
         String timestamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.US)
                 .format(new Date());
-        File destination = new File(directory, "piko-crash-" + timestamp + ".txt");
+        File destination = new File(directory, "x-enhanced-crash-" + timestamp + ".txt");
         writeBytes(destination, report.getBytes(StandardCharsets.UTF_8));
         crashPrefs(context).edit().putString(KEY_PENDING_CRASH, destination.getAbsolutePath()).commit();
         return destination;
@@ -258,7 +258,7 @@ public final class NewXCrashHandler implements Thread.UncaughtExceptionHandler {
         String text = shareText(report);
         Intent share = new Intent(Intent.ACTION_SEND);
         share.setType("text/plain");
-        share.putExtra(Intent.EXTRA_SUBJECT, "Piko crash log: " + report.getName());
+        share.putExtra(Intent.EXTRA_SUBJECT, "X Enhanced crash log: " + report.getName());
         share.putExtra(Intent.EXTRA_TEXT, text != null ? text : report.getName());
         Intent chooser = Intent.createChooser(share, "Share crash log");
         return PendingIntent.getActivity(context, 1, chooser, pendingIntentFlags());
@@ -288,7 +288,7 @@ public final class NewXCrashHandler implements Thread.UncaughtExceptionHandler {
      * and reaches this handler as an uncaught throwable.
      */
     public static void testCrash(String source) {
-        throw new AssertionError("Piko requested test crash" + (source != null ? ": " + source : ""));
+        throw new AssertionError("X Enhanced requested test crash" + (source != null ? ": " + source : ""));
     }
 
     static void showToast(Context context, String message) {
@@ -314,7 +314,7 @@ public final class NewXCrashHandler implements Thread.UncaughtExceptionHandler {
         File pending = fileIfExists(prefs.getString(KEY_PENDING_CRASH, null));
         if (pending == null) return;
         prefs.edit().remove(KEY_PENDING_CRASH).apply();
-        showToast(context, "Piko crash detected, log saved: " + pending.getName());
+        showToast(context, "X Enhanced crash detected, log saved: " + pending.getName());
         try {
             showCrashNotification(context, pending);
         } catch (Throwable ignored) {
@@ -344,7 +344,7 @@ public final class NewXCrashHandler implements Thread.UncaughtExceptionHandler {
         }
         String preview = readSanitizedBounded(report, 512);
         builder.setSmallIcon(android.R.drawable.stat_notify_error)
-                .setContentTitle("Piko crash detected")
+                .setContentTitle("X Enhanced crash detected")
                 .setContentText("Crash log saved: " + report.getName())
                 .setStyle(new Notification.BigTextStyle().bigText(
                         preview != null ? preview : report.getName()))
@@ -389,7 +389,7 @@ public final class NewXCrashHandler implements Thread.UncaughtExceptionHandler {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         try {
             manager.createNotificationChannel(new NotificationChannel(
-                    CHANNEL_ID, "Piko crash logs", NotificationManager.IMPORTANCE_HIGH));
+                    CHANNEL_ID, "X Enhanced crash logs", NotificationManager.IMPORTANCE_HIGH));
         } catch (Throwable ignored) {
         }
     }

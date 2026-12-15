@@ -27,7 +27,7 @@ public final class NewXCrashCopyReceiver extends BroadcastReceiver {
             ClipboardManager clipboard =
                     (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
             if (clipboard == null) throw new IllegalStateException("No clipboard service");
-            clipboard.setPrimaryClip(ClipData.newPlainText("Piko crash log", text));
+            clipboard.setPrimaryClip(ClipData.newPlainText("X Enhanced crash log", text));
             NewXCrashHandler.showToast(context, "Crash log copied to clipboard");
         } catch (Throwable ignored) {
             NewXCrashHandler.showToast(context, "Could not copy crash log");

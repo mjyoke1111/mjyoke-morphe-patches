@@ -1,5 +1,20 @@
 # Verification
 
+## NewX v3.6.1 startup `VerifyError` hotfix & full ART type-flow verification (2026-12-16)
+
+- **Root causes fixed**:
+  1. `TimelineTextModelAdapterPatch` (`NewXTimelineFilter.getPostText`): `if-eqz` after `move-object work, p0` jumped directly to `return-object` without resetting `work` to `const/4 0`, causing ART to join `Reference: java.lang.Object` with `Reference: java.lang.String` on a `String`-returning method. Fixed via a dedicated `POST_TEXT_NULL_LABEL` emitting `const/4 work, 0; return-object work`.
+  2. `TimelineAdModelAdapterPatch` (`isTimelinePrompt`, `getPromptEntryId`, `getPromptClientEventInfo`): `patchBridge` called `scratchRegister()` on 1-register static stubs (`p0 = v0`), aliasing `check` onto `v0` so `instance-of v0, v0` clobbered the `Object` parameter before subsequent `instance-of`/`check-cast` instructions. Fixed via `preparePromptBridge` reserving dedicated local `v0` below `p0 >= 1`.
+  3. Rebranded remaining user-facing `"Piko crash..."` toast/notification/filename/clipboard strings (`NewXCrashHandler`, `NewXCrashCopyReceiver`, `BookmarkFoldersScreen`, `ServerLogExportAction`, `strings.xml`) to `"X Enhanced ..."`.
+- **Verification**:
+  - `:extensions:newx:testDebugUnitTest`: **569 / 569 passed** (71 classes, 0 failed).
+  - `:patches:test`: **150 / 150 passed** (17 classes, 0 failed, including new `TimelinePromptBridgeVerifierTest` regression suite).
+  - `:extensions:newx:lintRelease`, `:patches:animalsnifferMain`, `:patches:checkExtensionDescriptors` (301/301), `:patches:lintNewxResolvers` (0 findings), `buildAndroid`, `generatePatchesList`: **BUILD SUCCESSFUL**.
+  - **Real Morphe Patcher (`validate = true`) + ART-faithful Dalvik type-flow verifier** against stock X `12.51.0-prod.01` + `android.jar` (6,227 classes, 1,110 interfaces):
+    - `main`: **74 / 74 applied**, `failed = 0`, 18 DEX files, **1,175 modified + extension classes type-verified**, `regErrors = 0`, `artTypeErrors = 0`, `reachableUnpatched = 0`, **1,033 / 1,033** ARSC strings.
+    - `alt`: **2 / 2 applied**, `failed = 0`, 5 DEX files, `regErrors = 0`, `artTypeErrors = 0`, **1,033 / 1,033** ARSC strings.
+    - `mount`: **74 / 74 applied**, `failed = 0`, 18 DEX files, **1,175 classes type-verified**, `regErrors = 0`, `artTypeErrors = 0`, `reachableUnpatched = 0`, **1,033 / 1,033** ARSC strings.
+
 ## NewX v3.6.0 full-suite & 3-mode APK verification (2026-12-16)
 
 All compilation, static analysis, unit tests, bundle builds, and end-to-end real Morphe Patcher (`validate = true`) APK patching were executed on an x86_64 Linux build host (JDK 21, Android SDK 36, `aapt2` 36.0.0) against stock X `12.51.0-prod.01` (`stock-base.apk`, `versionCode 312510001`).

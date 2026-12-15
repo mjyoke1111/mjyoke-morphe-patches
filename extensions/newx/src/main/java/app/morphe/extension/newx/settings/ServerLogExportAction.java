@@ -13,8 +13,8 @@ import app.morphe.extension.shared.Utils;
 
 public final class ServerLogExportAction implements SettingsActionHandler {
     private static final LogExporter EXPORTER = new LogExporter(
-            "Piko NewX server logs",
-            "piko-server-logs.txt",
+            "X Enhanced server logs",
+            "x-enhanced-server-logs.txt",
             "(No server errors were captured.)"
     );
 
