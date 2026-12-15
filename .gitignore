@@ -139,3 +139,11 @@ bin/
 # Source packages may be named "build" (e.g. patches/all/misc/build).
 !patches/src/**/build/
 !patches/src/**/build/**
+
+# Rust build outputs and native binaries
+rust/*/target/
+*.node
+*.so
+*.dylib
+*.dll
+*.a

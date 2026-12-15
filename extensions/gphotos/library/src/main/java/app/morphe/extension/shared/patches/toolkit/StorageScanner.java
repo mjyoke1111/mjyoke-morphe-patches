@@ -4948,6 +4948,15 @@ public class StorageScanner {
         return successCount > 0 || localDeletedRows > 0;
     }
 
+    private static final Pattern FILENAME_DATETIME_PATTERN = Pattern.compile(
+            ".*?(20\\d{2}|19\\d{2})[-_]?([01]\\d)[-_]?([0-3]\\d)[_T -]?([0-2]\\d)[-_:.]?([0-5]\\d)[-_:.]?([0-5]\\d).*");
+    private static final Pattern FILENAME_DATE_PATTERN = Pattern.compile(
+            ".*?(20\\d{2}|19\\d{2})[-_]?([01]\\d)[-_]?([0-3]\\d).*");
+    private static final Pattern FILENAME_EPOCH_MILLIS_PATTERN = Pattern.compile(
+            ".*?(1[5-8]\\d{11})(?:\\D.*)?$");
+    private static final Pattern FILENAME_EPOCH_SECONDS_PATTERN = Pattern.compile(
+            ".*?(1[5-8]\\d{8})(?:\\D.*)?$");
+
     public static Long parseDateFromFilename(String filename) {
         if (filename == null || filename.trim().isEmpty()) return null;
         String baseName = new File(filename).getName();
@@ -4955,8 +4964,7 @@ public class StorageScanner {
         if (dot > 0) baseName = baseName.substring(0, dot);
 
         // Pattern 1: YYYYMMDD_HHMMSS or YYYYMMDD-HHMMSS or YYYYMMDDTHHMMSS
-        Pattern p1 = Pattern.compile(".*?(20\\d{2}|19\\d{2})[-_]?([01]\\d)[-_]?([0-3]\\d)[_T -]?([0-2]\\d)[-_:.]?([0-5]\\d)[-_:.]?([0-5]\\d).*");
-        Matcher m1 = p1.matcher(baseName);
+        Matcher m1 = FILENAME_DATETIME_PATTERN.matcher(baseName);
         if (m1.matches()) {
             try {
                 int y = Integer.parseInt(m1.group(1));
@@ -4975,8 +4983,7 @@ public class StorageScanner {
         }
 
         // Pattern 2: YYYYMMDD or YYYY-MM-DD or YYYY_MM_DD
-        Pattern p2 = Pattern.compile(".*?(20\\d{2}|19\\d{2})[-_]?([01]\\d)[-_]?([0-3]\\d).*");
-        Matcher m2 = p2.matcher(baseName);
+        Matcher m2 = FILENAME_DATE_PATTERN.matcher(baseName);
         if (m2.matches()) {
             try {
                 int y = Integer.parseInt(m2.group(1));
@@ -4992,8 +4999,7 @@ public class StorageScanner {
         }
 
         // Pattern 3: Unix epoch timestamp in milliseconds (13 digits: 15xxxxxxxxxxx to 18xxxxxxxxxxx)
-        Pattern p3 = Pattern.compile(".*?(1[5-8]\\d{11})(?:\\D.*)?$");
-        Matcher m3 = p3.matcher(baseName);
+        Matcher m3 = FILENAME_EPOCH_MILLIS_PATTERN.matcher(baseName);
         if (m3.matches()) {
             try {
                 long epochMillis = Long.parseLong(m3.group(1));
@@ -5004,8 +5010,7 @@ public class StorageScanner {
         }
 
         // Pattern 4: Unix epoch timestamp in seconds (10 digits: 1500000000 to 1899999999)
-        Pattern p4 = Pattern.compile(".*?(1[5-8]\\d{8})(?:\\D.*)?$");
-        Matcher m4 = p4.matcher(baseName);
+        Matcher m4 = FILENAME_EPOCH_SECONDS_PATTERN.matcher(baseName);
         if (m4.matches()) {
             try {
                 long epochSec = Long.parseLong(m4.group(1));
@@ -5879,24 +5884,39 @@ public class StorageScanner {
         return app.morphe.extension.shared.requests.ExportSafety.csvCell(val);
     }
 
-    private static final Map<String, Boolean> TABLE_EXISTS_CACHE = new ConcurrentHashMap<>();
-    private static final Map<String, Set<String>> TABLE_COLUMN_CACHE = new ConcurrentHashMap<>();
-    private static final Map<String, Pattern> PATTERN_CACHE = new ConcurrentHashMap<>();
+    private static final int MAX_SCHEMA_CACHE_ENTRIES = 512;
+    private static final int MAX_PATTERN_CACHE_ENTRIES = 256;
+
+    private static <K, V> Map<K, V> createBoundedLruMap(int maxEntries) {
+        return Collections.synchronizedMap(new LinkedHashMap<K, V>(32, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+                return size() > maxEntries;
+            }
+        });
+    }
+
+    private static final Map<String, Boolean> TABLE_EXISTS_CACHE = createBoundedLruMap(MAX_SCHEMA_CACHE_ENTRIES);
+    private static final Map<String, Set<String>> TABLE_COLUMN_CACHE = createBoundedLruMap(MAX_SCHEMA_CACHE_ENTRIES);
+    private static final Map<String, Pattern> PATTERN_CACHE = createBoundedLruMap(MAX_PATTERN_CACHE_ENTRIES);
 
     public static void clearSchemaCache() {
         TABLE_EXISTS_CACHE.clear();
         TABLE_COLUMN_CACHE.clear();
+        PATTERN_CACHE.clear();
     }
 
     public static Pattern getCachedPattern(String regex) {
         if (regex == null || regex.isEmpty()) return null;
-        return PATTERN_CACHE.computeIfAbsent(regex, r -> {
-            try {
-                return Pattern.compile(r, Pattern.CASE_INSENSITIVE);
-            } catch (Throwable t) {
-                return null;
-            }
-        });
+        Pattern cached = PATTERN_CACHE.get(regex);
+        if (cached != null) return cached;
+        try {
+            Pattern compiled = Pattern.compile(regex, Pattern.CASE_INSENSITIVE);
+            PATTERN_CACHE.put(regex, compiled);
+            return compiled;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static boolean hasTable(SQLiteDatabase db, String tableName) {

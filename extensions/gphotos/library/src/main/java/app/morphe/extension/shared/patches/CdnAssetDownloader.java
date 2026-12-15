@@ -91,6 +91,19 @@ public final class CdnAssetDownloader {
      * Calculates the SHA-1 hexadecimal hash of a given file.
      * Returns null if file is null, does not exist, or is empty.
      */
+    private static final char[] HEX_CHARS = "0123456789abcdef".toCharArray();
+
+    public static String bytesToHex(byte[] bytes) {
+        if (bytes == null) return null;
+        char[] hex = new char[bytes.length * 2];
+        for (int i = 0; i < bytes.length; i++) {
+            int v = bytes[i] & 0xFF;
+            hex[i * 2] = HEX_CHARS[v >>> 4];
+            hex[i * 2 + 1] = HEX_CHARS[v & 0x0F];
+        }
+        return new String(hex);
+    }
+
     public static String calculateSha1(File file) {
         if (file == null || !file.exists() || file.length() <= 0) return null;
         try (InputStream is = new BufferedInputStream(new java.io.FileInputStream(file))) {
@@ -100,12 +113,7 @@ public final class CdnAssetDownloader {
             while ((read = is.read(buffer)) != -1) {
                 digest.update(buffer, 0, read);
             }
-            byte[] hash = digest.digest();
-            StringBuilder sb = new StringBuilder(hash.length * 2);
-            for (byte b : hash) {
-                sb.append(String.format("%02x", b & 0xff));
-            }
-            return sb.toString();
+            return bytesToHex(digest.digest());
         } catch (Throwable t) {
             return null;
         }

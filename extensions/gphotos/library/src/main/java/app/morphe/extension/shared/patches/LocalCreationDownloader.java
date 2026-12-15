@@ -85,12 +85,28 @@ public class LocalCreationDownloader {
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final Set<String> sSavedKeys = Collections.synchronizedSet(new HashSet<>());
     private static final Set<String> sSavingKeys = Collections.synchronizedSet(new HashSet<>());
-    private static final Map<String, Object> sCardMediaMap = new ConcurrentHashMap<>();
-    private static final Map<Object, Object> sWsfMediaMap = new ConcurrentHashMap<>();
-    private static final Map<String, Object> sIdMediaMap = new ConcurrentHashMap<>();
-    private static final Map<String, String> sIdCardMap = new ConcurrentHashMap<>();
-    private static final Map<Object, String> sWsfCardMap = new ConcurrentHashMap<>();
-    private static final Map<String, Object> sCardWsfMap = new ConcurrentHashMap<>();
+    private static final int MAX_TRACKED_CREATIONS = 256;
+    private static final Pattern ID_VALUE_PATTERN = Pattern.compile("idValue=(\\d+)");
+    private static final Pattern MEDIA_KEY_SHORT_PATTERN = Pattern.compile("(?:mediaKey='|dedupKey='|itm:)([A-Za-z0-9_-]{10,})");
+    private static final Pattern FIFE_URL_PATTERN = Pattern.compile("https?://[a-zA-Z0-9.-]*googleusercontent\\.com/[^'\"\\s,\\]\\}]+");
+    private static final Pattern GENERAL_URL_PATTERN = Pattern.compile("https?://[^'\"\\s,\\]\\}]+");
+    private static final Pattern MEDIA_KEY_LONG_PATTERN = Pattern.compile("(?:mediaKey='|itm:)([A-Za-z0-9_-]{20,})");
+
+    private static <K, V> Map<K, V> createBoundedLruMap(int maxEntries) {
+        return Collections.synchronizedMap(new java.util.LinkedHashMap<K, V>(32, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
+                return size() > maxEntries;
+            }
+        });
+    }
+
+    private static final Map<String, Object> sCardMediaMap = createBoundedLruMap(MAX_TRACKED_CREATIONS);
+    private static final Map<Object, Object> sWsfMediaMap = Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final Map<String, Object> sIdMediaMap = createBoundedLruMap(MAX_TRACKED_CREATIONS);
+    private static final Map<String, String> sIdCardMap = createBoundedLruMap(MAX_TRACKED_CREATIONS);
+    private static final Map<Object, String> sWsfCardMap = Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final Map<String, Object> sCardWsfMap = createBoundedLruMap(MAX_TRACKED_CREATIONS);
     private static volatile boolean sReceiverRegistered = false;
     private static volatile Context sAppContext = null;
     private static volatile java.lang.ref.WeakReference<Object> sCurrentMfyMixin = null;
@@ -119,7 +135,11 @@ public class LocalCreationDownloader {
         }
 
         sSavedKeys.removeIf(k -> k.startsWith("card_"));
-        for (String id : sCardMediaMap.keySet()) {
+        java.util.List<String> cardKeys;
+        synchronized (sCardMediaMap) {
+            cardKeys = new java.util.ArrayList<>(sCardMediaMap.keySet());
+        }
+        for (String id : cardKeys) {
             sSavedKeys.remove(id);
         }
         sCardMediaMap.clear();
@@ -1133,8 +1153,7 @@ public class LocalCreationDownloader {
             // 2. If mediaItem still not found, match by idValue (e.g. idValue=2948)
             if (mediaItem == null || targetCardId == null) {
                 try {
-                    Pattern idPat = Pattern.compile("idValue=(\\d+)");
-                    Matcher m = idPat.matcher(wsf.toString());
+                    Matcher m = ID_VALUE_PATTERN.matcher(wsf.toString());
                     if (m.find()) {
                         String idVal = m.group(1);
                         if (mediaItem == null) {
@@ -1495,8 +1514,7 @@ public class LocalCreationDownloader {
         try {
             String str = mediaItem.toString();
             if (str != null) {
-                Pattern p = Pattern.compile("(?:mediaKey='|dedupKey='|itm:)([A-Za-z0-9_-]{10,})");
-                Matcher m = p.matcher(str);
+                Matcher m = MEDIA_KEY_SHORT_PATTERN.matcher(str);
                 if (m.find()) {
                     return "key_" + m.group(1);
                 }
@@ -2359,23 +2377,20 @@ public class LocalCreationDownloader {
         // Attempt 4: Direct regex extraction of Fife URL from mediaItem.toString()
         try {
             String str = mediaItem.toString();
-            Pattern fifePattern = Pattern.compile("https?://[a-zA-Z0-9.-]*googleusercontent\\.com/[^'\"\\s,\\]\\}]+");
-            Matcher fm = fifePattern.matcher(str);
+            Matcher fm = FIFE_URL_PATTERN.matcher(str);
             if (fm.find()) {
                 String url = fm.group();
                 SafeLog.d(TAG, "Extracted Fife URL from mediaItem");
                 return Uri.parse(url);
             }
-            Pattern generalUrlPattern = Pattern.compile("https?://[^'\"\\s,\\]\\}]+");
-            Matcher gm = generalUrlPattern.matcher(str);
+            Matcher gm = GENERAL_URL_PATTERN.matcher(str);
             if (gm.find()) {
                 String url = gm.group();
                 SafeLog.d(TAG, "Extracted URL from mediaItem");
                 return Uri.parse(url);
             }
             // Check for mediaKey in toString
-            Pattern keyPattern = Pattern.compile("(?:mediaKey='|itm:)([A-Za-z0-9_-]{20,})");
-            Matcher km = keyPattern.matcher(str);
+            Matcher km = MEDIA_KEY_LONG_PATTERN.matcher(str);
             if (km.find()) {
                 String key = km.group(1);
                 String fifeUrl = "https://lh3.googleusercontent.com/" + key + "=d";
@@ -2427,8 +2442,7 @@ public class LocalCreationDownloader {
         try {
             String str = obj.toString();
             if (str != null && str.contains("googleusercontent.com")) {
-                Pattern fifePattern = Pattern.compile("https?://[a-zA-Z0-9.-]*googleusercontent\\.com/[^'\"\\s,\\]\\}]+");
-                Matcher fm = fifePattern.matcher(str);
+                Matcher fm = FIFE_URL_PATTERN.matcher(str);
                 if (fm.find()) {
                     return fm.group();
                 }
