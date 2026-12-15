@@ -1,3 +1,5 @@
+## [3.4.1](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.4.0...v3.4.1) (2026-12-15)
+
 ## [3.4.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.3.0...v3.4.0) (2026-12-15)
 
 ### ✨ New Features
