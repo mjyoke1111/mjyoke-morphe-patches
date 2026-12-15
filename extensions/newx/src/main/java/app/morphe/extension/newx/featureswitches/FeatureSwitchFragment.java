@@ -302,7 +302,7 @@ public final class FeatureSwitchFragment extends CustomScreenFragment implements
                     ButtonView.ButtonStyle.TEXT,
                     StringRef.str("piko_newx_feature_switch_remove")
             );
-            remove.setTextColor(Color.rgb(244, 33, 46));
+            remove.setTextColor(Theme.error(context));
             remove.setOnClickListener(ignored -> {
                 store.removeOverride(featureKey);
                 refresh();
@@ -346,7 +346,7 @@ public final class FeatureSwitchFragment extends CustomScreenFragment implements
 
     private TextView validationText(Context context) {
         TextView validation = SettingsUi.summaryText(context);
-        validation.setTextColor(Color.rgb(244, 33, 46));
+        validation.setTextColor(Theme.error(context));
         validation.setPadding(0, Theme.dpToPx(context, 8f), 0, 0);
         validation.setVisibility(View.GONE);
         return validation;

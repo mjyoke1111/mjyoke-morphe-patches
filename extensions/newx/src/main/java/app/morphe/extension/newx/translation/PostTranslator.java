@@ -211,7 +211,7 @@ public final class PostTranslator {
             if (!isIdleAutoState(readAutoTranslateState(state))) return;
             String source = normalizeLanguage(readSourceLanguage(presenter));
             String target = normalizeLanguage(resolveTargetLanguage());
-            if (source == null || source.equals(target)) return;
+            if (source == null || TranslatorConfig.sameTranslationLanguage(source, target)) return;
             Object handler = readAutoEventHandler(state);
             if (handler == null || !AUTO_TRANSLATION_STARTED.add(handler)) return;
             MAIN_HANDLER.post(() -> {
@@ -286,6 +286,19 @@ public final class PostTranslator {
         return Collections.unmodifiableList(choices);
     }
 
+    private static TranslationResult translateTextCached(
+            TranslationProvider provider,
+            String text,
+            String sourceLanguage,
+            String targetLanguage
+    ) throws java.io.IOException {
+        TranslationResult cached = TranslationCache.get(provider, sourceLanguage, targetLanguage, text);
+        if (cached != null) return cached;
+        TranslationResult result = provider.translateText(text, sourceLanguage, targetLanguage);
+        TranslationCache.put(provider, sourceLanguage, targetLanguage, text, result);
+        return result;
+    }
+
     private static void translateRequest(
             Object presenter,
             Object callback,
@@ -301,13 +314,13 @@ public final class PostTranslator {
             // knows for this post; without it short text is echoed back untranslated.
             TranslationResult postResult = text.trim().isEmpty()
                     ? new TranslationResult("", null)
-                    : provider.translateText(text, sourceLanguage, targetLanguage);
+                    : translateTextCached(provider, text, sourceLanguage, targetLanguage);
             String translatedText = postResult.text;
             List<String> translatedPolls = new ArrayList<>(pollChoices.size());
             String detectedSource = postResult.sourceLanguage;
             for (String choice : pollChoices) {
                 String sourceHint = sourceLanguage == null ? detectedSource : sourceLanguage;
-                TranslationResult pollResult = provider.translateText(choice, sourceHint, targetLanguage);
+                TranslationResult pollResult = translateTextCached(provider, choice, sourceHint, targetLanguage);
                 translatedPolls.add(pollResult.text);
                 if (detectedSource == null) detectedSource = pollResult.sourceLanguage;
             }
@@ -494,7 +507,7 @@ public final class PostTranslator {
             EXECUTOR.execute(() -> {
                 try {
                     TranslationResult result = provider.supportsText()
-                            ? provider.translateText(text, null, target)
+                            ? translateTextCached(provider, text, null, target)
                             : provider.translatePost(postId, text, target);
                     NewXUtils.runOnUiThread(() -> {
                         if (!sheet.isShowing()) return;

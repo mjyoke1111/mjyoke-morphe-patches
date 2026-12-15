@@ -1,6 +1,7 @@
 package app.morphe.extension.newx.translation;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -152,7 +153,29 @@ public final class TranslatorFragment extends CustomScreenFragment {
             });
             options.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
+        ButtonView custom = SettingsUi.sheetButton(context, "Custom language tag…");
+        custom.setOnClickListener(ignored -> showCustomLanguageDialog());
+        tray.addButton(custom);
         tray.show();
+    }
+
+    private void showCustomLanguageDialog() {
+        Context context = requireContext();
+        EditText input = SettingsUi.textInput(context, "Language tag (e.g. bn, fa, sv)", InputType.TYPE_CLASS_TEXT);
+        new AlertDialog.Builder(context)
+                .setTitle("Custom translation language")
+                .setView(input)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    String normalized = TranslatorConfig.normalizeLanguage(input.getText().toString());
+                    if (normalized == null) {
+                        Utils.showToastShort("Enter a valid language tag such as bn or pt-BR");
+                        return;
+                    }
+                    config.setTargetLanguage(normalized);
+                    refresh();
+                })
+                .show();
     }
 
     private void showProviderTray(@Nullable TranslatorConfig.CustomProvider editing) {
@@ -191,7 +214,7 @@ public final class TranslatorFragment extends CustomScreenFragment {
 
         if (editing != null) {
             ButtonView delete = SettingsUi.dialogButton(context, "Delete");
-            delete.setTextColor(Color.rgb(244, 33, 46));
+            delete.setTextColor(Theme.error(context));
             delete.setOnClickListener(ignored -> {
                 config.removeCustom(editing.id);
                 tray.dismiss();

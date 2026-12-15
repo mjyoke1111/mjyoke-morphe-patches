@@ -172,18 +172,23 @@ public final class ProfileTabsEditorFragment extends CustomScreenFragment {
         row.titleView.setOnTouchListener(touchRecorder);
         row.titleView.setOnLongClickListener(dragListener);
 
-        SettingsUi.SwitchRow shown = SettingsUi.switchRow(
-                context,
-                "",
-                null,
-                !ProfileTabsConfig.shared().isHidden(tabId)
-        );
+        SettingsUi.SwitchControl shown = new SettingsUi.SwitchControl(context);
+        shown.setInteractive(true);
+        shown.setChecked(!ProfileTabsConfig.shared().isHidden(tabId), false);
+        shown.setContentDescription(tabTitle(context, tabId));
         shown.setOnCheckedChangeListener(checked -> {
             ProfileTabsConfig.shared().setHidden(tabId, !checked);
             markChanged();
         });
+        root.setOnClickListener(ignored -> shown.toggle(true));
         row.shown = shown;
-        root.addView(row.shown, new LinearLayout.LayoutParams(-2, -2));
+        root.addView(
+                shown,
+                new LinearLayout.LayoutParams(
+                        Theme.dpToPx(context, 52f),
+                        Theme.dpToPx(context, 32f)
+                )
+        );
 
         SettingsUi.applyRippleBackground(root);
         return row;
@@ -441,7 +446,7 @@ public final class ProfileTabsEditorFragment extends CustomScreenFragment {
         LinearLayout root;
         TextView handle;
         TextView titleView;
-        SettingsUi.SwitchRow shown;
+        SettingsUi.SwitchControl shown;
         int dragTouchX = -1;
         int dragTouchY = -1;
 

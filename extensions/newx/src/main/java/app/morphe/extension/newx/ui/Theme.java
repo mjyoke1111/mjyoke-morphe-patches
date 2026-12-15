@@ -179,8 +179,13 @@ public final class Theme {
         return dynamicColor(context, "on_surface", fallback);
     }
 
+    /** Destructive/error text color with sufficient contrast in both themes. */
+    public static int error(Context context) {
+        return isDark(context) ? Color.rgb(255, 92, 106) : Color.rgb(201, 0, 22);
+    }
+
     public static int secondaryText(Context context) {
-        int fallback = isDark(context) ? Color.rgb(124, 131, 138) : Color.rgb(83, 100, 113);
+        int fallback = isDark(context) ? Color.rgb(139, 152, 165) : Color.rgb(83, 100, 113);
         return dynamicColor(context, "on_surface_variant", fallback);
     }
 
@@ -376,7 +381,7 @@ public final class Theme {
 
         public int secondaryText(Context context) {
             int fallback = Theme.isDark(context)
-                    ? Color.rgb(124, 131, 138)
+                    ? Color.rgb(139, 152, 165)
                     : Color.rgb(83, 100, 113);
             return dynamicColor(context, "on_surface_variant", fallback);
         }

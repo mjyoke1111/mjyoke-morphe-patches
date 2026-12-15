@@ -42,8 +42,8 @@ G Photos Ultimate also ships on its own with the same code. This source installs
 
 **X Enhanced** — timeline cleanup, media downloads, in-app translation (Google, FxTwitter, DeepL,
 LibreTranslate or your own OpenAI-compatible endpoint) with automatic translation of timeline
-posts, reply threads and post details, drawer editor, bookmark folders, vanity and
-feature-flag tools, and a dedicated settings screen inside X.
+posts, reply threads and post details, translation caching, and custom target languages, drawer editor, bookmark folders, vanity and
+feature-flag tools, a Web search action in the native text selection menu, and a dedicated settings screen inside X.
 
 **G Photos Ultimate** — unlimited backup with Pixel spoofing, DCIM/folder backup control, timeline
 filter, Phenotype flag manager with snapshots, USB media scanner, Full-Speed background network,

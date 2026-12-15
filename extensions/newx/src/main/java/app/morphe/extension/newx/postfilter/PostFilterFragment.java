@@ -162,7 +162,7 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
         form.addView(matchUsernames, new LinearLayout.LayoutParams(-1, -2));
 
         TextView validation = SettingsUi.summaryText(context);
-        validation.setTextColor(Color.rgb(244, 33, 46));
+        validation.setTextColor(Theme.error(context));
         validation.setPadding(0, Theme.dpToPx(context, 8f), 0, 0);
         validation.setVisibility(View.GONE);
         form.addView(validation, new LinearLayout.LayoutParams(-1, -2));
@@ -217,7 +217,7 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
                     ButtonView.ButtonStyle.TEXT,
                     StringRef.str("piko_newx_post_filtering_remove")
             );
-            remove.setTextColor(Color.rgb(244, 33, 46));
+            remove.setTextColor(Theme.error(context));
             remove.setOnClickListener(ignored -> {
                 store.remove(editingRule.getId());
                 refreshRules();
