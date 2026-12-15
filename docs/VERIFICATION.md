@@ -27,6 +27,17 @@ The comment-card timeline presenter uses X's server-backed translation path rath
 
 Verification: patch/extension JVM compilation and the 131-test unified suite passed; the request still needs one Android launch to confirm translation in reply lists and post detail. No launch success was observed here.
 
+### Translation and settings enhancements
+
+- Auto-translate now compares language subtags correctly: en vs en-AU and pt vs pt-BR are treated as the same language, while Simplified and Traditional Chinese remain distinct.
+- Translation results are cached in memory across providers and surfaces, with the cache cleared when provider/language settings change.
+- The OpenAI-compatible prompt now includes the detected source language when available.
+- Translator settings include a custom BCP-47 target-language entry (for example bn, fa or sv).
+- Native text selection adds a Web search action using Android's ACTION_WEB_SEARCH.
+- Settings polish: profile tab switches use the shared SwitchControl without double row padding and have an accessibility label; destructive/error text uses theme-aware accessible colors.
+
+Verification: JVM tests and NewX Java compilation; on-device visual confirmation still required.
+
 ## Historical checks
 
 The following records concern `v3.13.0-dev.3` and stock X `12.51.0-prod.01`.

@@ -116,6 +116,7 @@ public final class TranslatorConfig {
 
     public void select(String providerId) {
         providerSetting.save(providerId);
+        TranslationCache.clear();
     }
 
     public List<CustomProvider> customProviders() {
@@ -198,10 +199,12 @@ public final class TranslatorConfig {
             keys.put(saved.id, saved.apiKey);
         }
         writeKeys(keys);
+        TranslationCache.clear();
         return saved;
     }
 
     public void removeCustom(String id) {
+        TranslationCache.clear();
         List<CustomProvider> providers = new ArrayList<>(customProviders());
         providers.removeIf(provider -> provider.id.equals(id));
         writeCustomProviders(providers);
@@ -246,6 +249,35 @@ public final class TranslatorConfig {
     /** Lowercase primary language subtag, such as "pt" for "pt-BR". */
     static String primaryLanguage(String languageTag) {
         return Locale.forLanguageTag(languageTag).getLanguage();
+    }
+
+    /**
+     * True when source and target are the same language for auto-translate purposes. Regional
+     * variants such as en/en-AU and pt/pt-BR count as the same language, while simplified and
+     * traditional Chinese remain distinct so zh-Hans/zh-Hant still translate when needed.
+     */
+    static boolean sameTranslationLanguage(String source, String target) {
+        String normalizedSource = normalizeLanguage(source);
+        String normalizedTarget = normalizeLanguage(target);
+        if (normalizedSource == null || normalizedTarget == null) return false;
+        Locale src = Locale.forLanguageTag(normalizedSource);
+        Locale dst = Locale.forLanguageTag(normalizedTarget);
+        if (!src.getLanguage().equals(dst.getLanguage())) return false;
+        if (!"zh".equals(src.getLanguage())) return true;
+        String srcScript = src.getScript();
+        String dstScript = dst.getScript();
+        if (!srcScript.isEmpty() || !dstScript.isEmpty()) {
+            if (srcScript.isEmpty()) srcScript = chineseScript(src.getCountry());
+            if (dstScript.isEmpty()) dstScript = chineseScript(dst.getCountry());
+            return srcScript.equals(dstScript);
+        }
+        return true;
+    }
+
+    private static String chineseScript(String country) {
+        if ("TW".equalsIgnoreCase(country) || "HK".equalsIgnoreCase(country)
+                || "MO".equalsIgnoreCase(country)) return "Hant";
+        return "Hans";
     }
 
     /** BCP-47 tag for a language reported by a provider, or null when it is missing or unknown. */

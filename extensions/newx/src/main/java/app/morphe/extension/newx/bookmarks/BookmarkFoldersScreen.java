@@ -954,7 +954,7 @@ final class BookmarkFoldersScreen {
         cancel.setOnClickListener(ignored -> d.dismiss());
 
         ButtonView delete = SettingsUi.dialogButton(activity, BookmarkFolderSheet.str("piko_newx_bookmark_folders_delete"));
-        delete.setTextColor(Color.rgb(244, 33, 46));
+        delete.setTextColor(Theme.error(activity));
         delete.setOnClickListener(ignored -> {
             BookmarkFolderStore.shared().deleteFolder(activity, folder.getId());
             if (routeKind == ROUTE_FOLDER && folder.getId().equals(activeFolderId)) {

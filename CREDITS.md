@@ -37,3 +37,7 @@ and must be retained in all distributions.
 
 X, Twitter, and the X logo are trademarks of X Corp. This project is an independent community
 project and is not affiliated with, endorsed by, or sponsored by X Corp. or the Piko maintainers.
+
+### Community features consulted
+
+- **Web search in text selection menu** inspired by [AugusDogus/twitter-web-search](https://github.com/AugusDogus/twitter-web-search) (GPL-3.0). This integration uses Android `ACTION_WEB_SEARCH` and the patch's existing text-selection hook.

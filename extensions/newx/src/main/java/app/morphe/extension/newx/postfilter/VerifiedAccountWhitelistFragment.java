@@ -140,7 +140,7 @@ public final class VerifiedAccountWhitelistFragment extends CustomScreenFragment
         form.addView(account, new LinearLayout.LayoutParams(-1, -2));
 
         TextView validation = SettingsUi.summaryText(context);
-        validation.setTextColor(Color.rgb(244, 33, 46));
+        validation.setTextColor(Theme.error(context));
         validation.setPadding(0, Theme.dpToPx(context, 8f), 0, 0);
         validation.setVisibility(View.GONE);
         form.addView(validation, new LinearLayout.LayoutParams(-1, -2));

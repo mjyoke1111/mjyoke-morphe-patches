@@ -42,6 +42,12 @@ public final class OpenAiCompatibleProvider implements TranslationProvider {
         String system = "You are a translation engine. Translate the user's message into " + languageName +
                 ". Output only the translation. Preserve line breaks, emoji, URLs, @mentions and #hashtags " +
                 "unchanged. If it is already in " + languageName + ", return it unchanged.";
+        if (sourceHint != null && !sourceHint.trim().isEmpty()) {
+            String sourceName = Locale.forLanguageTag(sourceHint).getDisplayName(Locale.ENGLISH);
+            if (sourceName != null && !sourceName.isEmpty()) {
+                system += " The source language is " + sourceName + ".";
+            }
+        }
         try {
             JSONObject body = new JSONObject()
                     .put("model", provider.model)

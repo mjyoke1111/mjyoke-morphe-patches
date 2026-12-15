@@ -7,6 +7,7 @@
 package app.morphe.extension.newx.misc;
 
 import android.app.Activity;
+import android.app.SearchManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
@@ -49,6 +50,8 @@ public final class NativeTextSelectionMenu {
             "newx.post_actions_media.native_text_selection_menu";
     private static final String TEXT_PLAIN_MIME_TYPE = "text/plain";
     private static final int MENU_ITEM_ORDER_SHARE = 5;
+    private static final int MENU_ITEM_ID_WEB_SEARCH = 0x57454253;
+    private static final int MENU_ITEM_ORDER_WEB_SEARCH = 6;
     private static final int MENU_ITEM_ORDER_SAMSUNG_TRANSLATE = 16;
     private static final int MENU_ITEM_ORDER_PROCESS_TEXT_START = 100;
     private static final int MENU_ITEM_ORDER_MANAGE_APPS = 1000;
@@ -127,6 +130,7 @@ public final class NativeTextSelectionMenu {
             PackageManager pm = context.getPackageManager();
             boolean samsungManageApps = pm != null && isSamsungManageAppsSupported(pm);
             addShareMenuItem(context, mode, menu, snapshot.selectedText);
+            addWebSearchMenuItem(context, mode, menu, snapshot.selectedText);
             if (pm != null) {
                 addProcessTextMenuItems(
                         context,
@@ -218,6 +222,30 @@ public final class NativeTextSelectionMenu {
                     .setType(TEXT_PLAIN_MIME_TYPE)
                     .putExtra(Intent.EXTRA_TEXT, selectedText);
             startActivitySafely(context, Intent.createChooser(shareIntent, null));
+            mode.finish();
+            return true;
+        });
+    }
+
+    private static void addWebSearchMenuItem(
+            Context context,
+            ActionMode mode,
+            Menu menu,
+            String selectedText
+    ) {
+        if (menu.findItem(MENU_ITEM_ID_WEB_SEARCH) != null) return;
+        CharSequence title = resolveSystemString(context, "websearch", "Web search");
+        MenuItem item = menu.add(
+                Menu.NONE,
+                MENU_ITEM_ID_WEB_SEARCH,
+                MENU_ITEM_ORDER_WEB_SEARCH,
+                title
+        );
+        item.setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+        item.setOnMenuItemClickListener(clicked -> {
+            Intent search = new Intent(Intent.ACTION_WEB_SEARCH)
+                    .putExtra(SearchManager.QUERY, selectedText);
+            startActivitySafely(context, search);
             mode.finish();
             return true;
         });

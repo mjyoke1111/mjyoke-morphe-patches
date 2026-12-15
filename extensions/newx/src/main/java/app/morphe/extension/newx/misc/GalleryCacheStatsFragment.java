@@ -263,7 +263,7 @@ public final class GalleryCacheStatsFragment extends CustomScreenFragment {
                 ButtonView.ButtonStyle.TEXT,
                 StringRef.str("piko_newx_gallery_cache_clear")
         );
-        clear.setTextColor(Color.rgb(244, 33, 46));
+        clear.setTextColor(Theme.error(activity));
         clear.setOnClickListener(ignored -> {
             dialog.dismiss();
             clearCache();
