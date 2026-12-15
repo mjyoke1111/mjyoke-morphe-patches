@@ -12,21 +12,21 @@
 Stock-first. Every extra is opt-in, live, and reversible.
 
 <p>
-  <a href="https://github.com/mjyoke1111/mjyoke1111-morphe-patches/releases/latest"><img src="https://img.shields.io/github/v/release/mjyoke1111/mjyoke1111-morphe-patches?style=for-the-badge&label=release&color=22D3EE" alt="Latest release" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke1111-morphe-patches/releases"><img src="https://img.shields.io/github/downloads/mjyoke1111/mjyoke1111-morphe-patches/total?style=for-the-badge&label=downloads&color=34D399" alt="Total downloads" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/latest"><img src="https://img.shields.io/github/v/release/mjyoke1111/mjyoke-morphe-patches?style=for-the-badge&label=release&color=22D3EE" alt="Latest release" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases"><img src="https://img.shields.io/github/downloads/mjyoke1111/mjyoke-morphe-patches/total?style=for-the-badge&label=downloads&color=34D399" alt="Total downloads" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-A78BFA?style=for-the-badge" alt="GPL-3.0" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke1111-morphe-patches/stargazers"><img src="https://img.shields.io/github/stars/mjyoke1111/mjyoke1111-morphe-patches?style=for-the-badge&color=FBBF24" alt="Stars" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/stargazers"><img src="https://img.shields.io/github/stars/mjyoke1111/mjyoke-morphe-patches?style=for-the-badge&color=FBBF24" alt="Stars" /></a>
 </p>
 
 <p>
-  <a href="https://morphe.software/add-source?github=mjyoke1111/mjyoke1111-morphe-patches&name=MJYOKE1111%20Patches">
+  <a href="https://morphe.software/add-source?github=mjyoke1111/mjyoke-morphe-patches&name=MJYOKE1111%20Patches">
     <img src="docs/brand/add-to-morphe.png" alt="Add MJYOKE1111 Patches to Morphe Manager" height="56" />
   </a>
 </p>
 
 <p>
   <a href="https://buymeacoffee.com/mjyoke1111"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke1111-morphe-patches/issues"><img src="https://img.shields.io/badge/report%20a%20bug-ef4444?style=for-the-badge&logo=github&logoColor=white" alt="Report a bug" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/issues"><img src="https://img.shields.io/badge/report%20a%20bug-ef4444?style=for-the-badge&logo=github&logoColor=white" alt="Report a bug" /></a>
 </p>
 
 </div>
@@ -53,7 +53,7 @@ Backup Health, EXIF scrubbing, telemetry removal and AMOLED theming.
 Tap **Add to Morphe** above on the phone, or paste this into **Morphe Manager → Sources → Add remote**:
 
 ```
-github.com/mjyoke1111/mjyoke1111-morphe-patches
+github.com/mjyoke1111/mjyoke-morphe-patches
 ```
 
 Pick the complete stock APKM, enable what you want, patch, install. Full steps in
@@ -76,7 +76,7 @@ Pick the complete stock APKM, enable what you want, patch, install. Full steps i
 Generated from [`patches-list.json`](patches-list.json) on every release.
 
 <!-- PATCHES_START -->
-> **[v3.2.3](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/releases/tag/v3.2.3)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;156 patches total
+> **[v3.2.3](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v3.2.3)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;156 patches total
 <details>
 <summary>📦 NewX&nbsp;&nbsp;•&nbsp;&nbsp;57 patches</summary>
 <br>

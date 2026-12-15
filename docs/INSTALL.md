@@ -8,7 +8,7 @@
 
 ## Morphe Manager
 
-1. Add [the patch source](https://morphe.software/add-source?github=mjyoke1111/mjyoke1111-morphe-patches).
+1. Add [the patch source](https://morphe.software/add-source?github=mjyoke1111/mjyoke-morphe-patches).
 2. Select the complete stock APKM. Do not extract and select `base.apk` alone.
 3. Enable the patches you want. Use only one branding patch.
 4. Patch and install the complete output. For split output, install the base and its matching splits together; every APK must use the same signing certificate.

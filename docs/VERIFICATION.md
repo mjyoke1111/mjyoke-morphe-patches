@@ -48,7 +48,7 @@ Signer #1 certificate SHA-256 digest: 9c5a0219a3379de6081b1d2a68aee0bc517134f47d
 ## Bundle resolution
 
 ```
-morphe-cli list-patches --patches https://github.com/mjyoke1111/mjyoke1111-morphe-patches
+morphe-cli list-patches --patches https://github.com/mjyoke1111/mjyoke-morphe-patches
 → bundle (main) → v3.13.0-dev.3
 → Resolved patches (v3.13.0-dev.3)
 ```

@@ -16,10 +16,10 @@ patches {
     about {
         name = "MJYOKE1111 Patches"
         description = "Two patch sets in one Morphe source: X Enhanced for X (Twitter) and G Photos Ultimate for Google Photos. Stock-first, every extra opt-in and reversible."
-        source = "https://github.com/mjyoke1111/mjyoke1111-morphe-patches.git"
+        source = "https://github.com/mjyoke1111/mjyoke-morphe-patches.git"
         author = "mjyoke1111 and Piko contributors"
-        contact = "https://github.com/mjyoke1111/mjyoke1111-morphe-patches/issues"
-        website = "https://github.com/mjyoke1111/mjyoke1111-morphe-patches"
+        contact = "https://github.com/mjyoke1111/mjyoke-morphe-patches/issues"
+        website = "https://github.com/mjyoke1111/mjyoke-morphe-patches"
         license = "GNU General Public License v3.0"
     }
 }
