@@ -83,7 +83,7 @@ full provenance in [`CREDITS.md`](CREDITS.md) and [NOTICE](NOTICE).
 Generated from [`patches-list.json`](patches-list.json) on every release.
 
 <!-- PATCHES_START -->
-> **[v3.2.4](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v3.2.4)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;156 patches total
+> **[v3.2.5](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v3.2.5)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;156 patches total
 <details>
 <summary>📦 NewX&nbsp;&nbsp;•&nbsp;&nbsp;57 patches</summary>
 <br>
