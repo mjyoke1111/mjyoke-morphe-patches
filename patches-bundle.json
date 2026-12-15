@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-15T07:45:53",
-  "description": "## [3.2.2](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.2.1...v3.2.2) (2026-12-15)\n\n### 🐛 Bug Fixes\n\n* **newx:** merge default strings despite incomplete translations ([9b8ec48](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/9b8ec4866d49e438d198c766383ec7910fb78bae))",
-  "download_url": "https://github.com/mjyoke1111/mjyoke1111-morphe-patches/releases/download/v3.2.2/patches-3.2.2.mpp",
+  "created_at": "2026-12-15T09:37:40",
+  "description": "## [3.2.3](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.2.2...v3.2.3) (2026-12-15)\n\n### 🐛 Bug Fixes\n\n* name the source after its two patch sets and simplify the README ([ec4761c](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/ec4761cf645441aa2dc442f469ad8855cc6a1466))",
+  "download_url": "https://github.com/mjyoke1111/mjyoke1111-morphe-patches/releases/download/v3.2.3/patches-3.2.3.mpp",
   "signature_download_url": "",
-  "version": "3.2.2"
+  "version": "3.2.3"
 }
