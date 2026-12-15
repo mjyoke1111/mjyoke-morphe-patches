@@ -1,4 +1,4 @@
-rootProject.name = "mjyoke1111-morphe-patches"
+rootProject.name = "mjyoke-morphe-patches"
 
 buildCache {
     local {
