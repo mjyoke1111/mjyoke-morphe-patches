@@ -19,6 +19,12 @@ The saved older `X-12.51.0-prod.01-patched.apk` had SHA-256 `52830d698cc8873a5b4
 
 Repatch the complete stock APKM with the updated bundle and launch on Android to verify end-to-end startup. Build, signing, resource compilation, and JVM tests do not establish launch success.
 
+### Auto-translate on replies and detail views
+
+X exposes two Grok translation presenter paths, and the native `grok_translations_post_auto_translation_is_enabled` switch only filled the translation UI state on the focused post/reply presenter; it did not start a request there. `grok_translations_post_auto_translation_is_enabled` and the presenter eligibility gate are still hooked, and the shared presenter compose path now also calls `PostTranslator.maybeAutoTranslate(presenter, state)`. When auto-translate is on, the post language differs from the target language, and the translation state is idle, the extension posts the same `RequestTranslation` event the translate button sends, so reply threads and post details use the selected provider automatically. Requests are guarded per post handler so recomposition does not repeat them.
+
+Verification: patch/extension JVM compilation and the 131-test unified suite passed; the request still needs one Android launch to confirm translation in reply lists and post detail. No launch success was observed here.
+
 ## Historical checks
 
 The following records concern `v3.13.0-dev.3` and stock X `12.51.0-prod.01`.

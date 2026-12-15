@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -53,6 +54,8 @@ public final class PostTranslator {
     private static final AtomicLong NEXT_GENERATION = new AtomicLong();
     private static final Map<Object, Long> LATEST_GENERATION =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Set<Object> AUTO_TRANSLATION_STARTED =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final ThreadPoolExecutor EXECUTOR = new ThreadPoolExecutor(
             2,
             2,
@@ -186,6 +189,52 @@ public final class PostTranslator {
     /** True when the user asked for every non-target-language post to be translated automatically. */
     public static boolean autoTranslateEnabled() {
         return SettingsRegistry.getBooleanOrDefault(AUTO_SETTING, false);
+    }
+
+    /**
+     * Starts a translation for an idle post whenever auto-translate is on and the post language
+     * differs from the target. Called from X's shared translation UI on every post surface, including
+     * reply threads and the focused post screen. The request is posted so Compose state is not
+     * mutated during composition.
+     */
+    public static void maybeAutoTranslate(Object presenter, Object state) {
+        if (!autoTranslateEnabled() || presenter == null || state == null) return;
+        try {
+            if (!isIdleAutoState(readAutoTranslateState(state))) return;
+            String source = normalizeLanguage(readSourceLanguage(presenter));
+            String target = normalizeLanguage(resolveTargetLanguage());
+            if (source == null || source.equals(target)) return;
+            Object handler = readAutoEventHandler(state);
+            if (handler == null || !AUTO_TRANSLATION_STARTED.add(handler)) return;
+            MAIN_HANDLER.post(() -> {
+                try {
+                    Object event = autoTranslationRequestEvent(state);
+                    handler.getClass().getMethod("invoke", Object.class).invoke(handler, event);
+                } catch (Throwable exception) {
+                    AUTO_TRANSLATION_STARTED.remove(handler);
+                    NewXLogger.printException(() -> "NewX automatic translation could not start", exception);
+                }
+            });
+        } catch (Exception exception) {
+            NewXLogger.printException(() -> "NewX automatic translation state was unreadable", exception);
+        }
+    }
+
+    // Replaced at patch time with typed reads from X's translation state holder.
+    private static Object readAutoTranslateState(Object state) {
+        throw new IllegalStateException("Unpatched auto-translation bridge");
+    }
+
+    private static Object readAutoEventHandler(Object state) {
+        throw new IllegalStateException("Unpatched auto-translation bridge");
+    }
+
+    private static Object autoTranslationRequestEvent(Object state) {
+        throw new IllegalStateException("Unpatched auto-translation bridge");
+    }
+
+    private static boolean isIdleAutoState(Object translationState) {
+        throw new IllegalStateException("Unpatched auto-translation bridge");
     }
 
     /** Resolves ordered poll labels from NewX's stable card-binding map through patch-time accessors. */

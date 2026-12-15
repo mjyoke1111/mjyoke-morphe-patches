@@ -290,6 +290,7 @@ val newXTranslatorPatch =
             patchTranslationBridges(path)
             patchInlineRequest(path)
             patchVisibility(path)
+            patchAutoTranslation(path)
         }
     }
 
@@ -1072,6 +1073,98 @@ private fun MutableClass.injectStateBridge(bridge: MutableMethod, singleton: Fie
             stateLocal,
         )
         returnVoid()
+    }
+}
+
+
+/**
+ * Wires the shared post translation UI's auto-translate state to our translator. X's own
+ * `grok_translations_post_auto_translation_is_enabled` flag only populates the UI state; it does
+ * not start a request on the focused post/reply surfaces. When the setting is enabled, the post
+ * language differs from the target language and the translation state is idle, posting the same
+ * RequestTranslation event that the translate button sends starts our provider-backed request.
+ */
+private fun patchAutoTranslation(path: ResolvedTranslationPath) {
+    val extensionClass = mutableClassDefBy(POST_TRANSLATOR_DESCRIPTOR)
+    val stateInterface = resolveTranslationStateInterface()
+    val stateClass = mutableClassDefBy(path.presenterComposeMethod.returnType)
+    val stateField =
+        requireExactlyOne(
+            "NewX translation state field",
+            stateClass.fields.filter { field ->
+                !AccessFlags.STATIC.isSet(field.accessFlags) && field.type == stateInterface
+            },
+        )
+    val handlerField =
+        requireExactlyOne(
+            "NewX translation event sink field",
+            stateClass.fields.filter { field ->
+                !AccessFlags.STATIC.isSet(field.accessFlags) && field.type == FUNCTION1_DESCRIPTOR
+            },
+        )
+    val eventMatch =
+        Fingerprint(
+            definingClass = GROK_PACKAGE,
+            name = "toString",
+            returnType = STRING_DESCRIPTOR,
+            parameters = emptyList(),
+            filters = listOf(string("RequestTranslation")),
+        ).scopedMatchAllOrNull().orEmpty().let { matches ->
+            requireExactlyOne("NewX RequestTranslation event class", matches)
+        }
+    val eventClass = eventMatch.originalClassDef
+    val eventSingleton = requireExactlyOne(
+        "NewX RequestTranslation event singleton",
+        eventClass.fields.filter { field ->
+            AccessFlags.STATIC.isSet(field.accessFlags) && field.type == eventClass.type
+        },
+    )
+    val idleClass = resolveStateClass("Idle", stateInterface)
+
+    val readState = extensionClass.requireBridge("readAutoTranslateState", OBJECT_DESCRIPTOR, OBJECT_DESCRIPTOR)
+    readState.patchBridge {
+        val value = readState.p0Register
+        checkCast(value, stateClass.type)
+        iget(value, value, stateField)
+        returnObject(value)
+    }
+    val readHandler = extensionClass.requireBridge("readAutoEventHandler", OBJECT_DESCRIPTOR, OBJECT_DESCRIPTOR)
+    readHandler.patchBridge {
+        val value = readHandler.p0Register
+        checkCast(value, stateClass.type)
+        iget(value, value, handlerField)
+        returnObject(value)
+    }
+    val requestEvent = extensionClass.requireBridge("autoTranslationRequestEvent", OBJECT_DESCRIPTOR, OBJECT_DESCRIPTOR)
+    requestEvent.patchBridge {
+        val value = requestEvent.p0Register
+        sget(value, eventSingleton)
+        returnObject(value)
+    }
+    val isIdle = extensionClass.requireBridge("isIdleAutoState", OBJECT_DESCRIPTOR, "Z")
+    isIdle.patchBridge {
+        val value = isIdle.p0Register
+        instanceOf(value, value, idleClass.type)
+        returnValue(value)
+    }
+
+    val composeMethod = path.presenterComposeMethod
+    val instructions = composeMethod.instructions.toList()
+    val returnIndex = instructions.indexOfLast { it.opcode == Opcode.RETURN_OBJECT }
+    if (returnIndex < 0) throw PatchException("NewX translation presenter has no object return: $composeMethod")
+    val stateRegister = (instructions[returnIndex] as OneRegisterInstruction).registerA
+    composeMethod.insertHook(index = returnIndex, relocateBranchTargets = true) {
+        val presenter = scratchRegister(RegisterLimit.FOUR_BIT)
+        val state = scratchRegister(RegisterLimit.FOUR_BIT)
+        move(presenter, composeMethod.p0Register, OBJECT_DESCRIPTOR)
+        move(state, stateRegister, OBJECT_DESCRIPTOR)
+        invokeStatic(
+            methodReference(
+                "$POST_TRANSLATOR_DESCRIPTOR->maybeAutoTranslate($OBJECT_DESCRIPTOR$OBJECT_DESCRIPTOR)V",
+            ),
+            presenter,
+            state,
+        )
     }
 }
 
