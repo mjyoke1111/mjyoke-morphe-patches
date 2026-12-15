@@ -1,5 +1,41 @@
 # Verification
 
+## NewX v3.6.0 full-suite & 3-mode APK verification (2026-12-16)
+
+All compilation, static analysis, unit tests, bundle builds, and end-to-end real Morphe Patcher (`validate = true`) APK patching were executed on an x86_64 Linux build host (JDK 21, Android SDK 36, `aapt2` 36.0.0) against stock X `12.51.0-prod.01` (`stock-base.apk`, `versionCode 312510001`).
+
+### Summary of v3.6.0 changes verified
+
+- **Comments/replies auto-translation & Translation v3**:
+  - Fixed short mixed-script reply auto-translation (`hasDistinctForeignScript` ratio/accounting overhaul + `shouldAutoTranslate` mis-tagged server language override + `effectiveSourceHint` auto-detect clearing + `shouldCreateTimelineTranslator` notifications fast-path + Compose invalidation epoch + higher thread/queue/LRU capacity).
+  - Added 5 translation providers: **Bing** (Edge JWT with 8-min cache & native batching), **Lingva** (free default + self-hosted), **Anthropic Claude** (Messages API), **Google Gemini** (REST API with `x-goog-api-key` header), and **DeepLX** (self-hosted), plus hardened `TranslationHttp` credential redaction.
+  - Added `PostEntitySpanner` (code-point-accurate clickable `@mentions`, `#hashtags`, `$cashtags`, and URLs on translated posts), per-article floating `Translate` / `Original` pill bound to Essenty `Lifecycle`, Article preview-card auto-translate (timeline & chat cards), inline Quoted-post auto-translate (`newx.translation.quoted_auto`), and standalone **`NewX: DM translator`** (`newx.translation.dm_auto`).
+- **Root Mount support & Bypass Withheld**:
+  - Added `MountComponentProxy` / `MountComponentProxyPatch` and `requiresPackageChange` availability gating (`NewX: Clone` unavailable on `InstallerType.MOUNT`, all other 74 NewX patches mount-compatible).
+  - Added opt-in **`NewX: Bypass withheld restrictions`** (`defaultValue = false`, empty default relay URL, OkHttp relay/proxy interceptor, setup guide + worker templates).
+- **Downloads, Video Player & Media**:
+  - Added gallery-viewer Save redirect (handling R8-outlined `SuspendLambda` helpers), Live/HLS replay downloads (`"wt"`→`"w"` SAF hardening), **`NewX: Native player for video website cards`**, and pure-Java **Animated WebP** export (`AnimatedWebpEncoder`, `gif_format=webp`).
+  - Added Video Player overlay auto-hide timer (`1s`/`2s`/`3s`/`5s`/`10s`/`never`), disable double-tap-to-like (primary gesture lambda + `instance-of` guard), and Force PiP (direct & outlined `setAutoEnterEnabled` + API 31+ `onUserLeaveHint` SDK cap).
+- **Navigation, Privacy, Filtering & Settings**:
+  - Added cold-start NavBar replacement dispatch before drawer opens (`c0.<init>` capture + `c0->l` singleton dispatch), Search tabs hiding (`Top`/`Latest`/`People`/`Media`/`Lists` with initial hidden-tab resolution), and `ScribesWorker.doWork` + periodic-flush bytecode telemetry blocking.
+  - Upgraded Post Filter v3 (7 media modes, hashtags, language filter, timeline scopes, rule expiration), added `NewXSettingsSearchEnhancer` (sub-screen keyword indexing), and added **`NewX: Per-category settings reset`**.
+
+### Verification evidence
+
+- `:extensions:newx:testDebugUnitTest`: **569 / 569 passed** (71 test classes, 0 failures, 0 errors, 0 skipped).
+- `:patches:test`: **148 / 148 passed** (16 test classes, 0 failures, 0 errors, including `SettingsAggregateValidationTest`).
+- `:extensions:newx:lintRelease`: **PASSED** (0 errors, `NewApi` minSdk 29 gate).
+- `:patches:animalsnifferMain`: **PASSED**.
+- `:patches:checkExtensionDescriptors`: **PASSED** (**301 / 301 references validated** against 7,134 classes / 41,010 methods across 5 `.mpe` files).
+- `:patches:lintNewxResolvers`: **PASSED** (**0 gating findings, 0 advisory findings** across all of `patches/src/main/kotlin/app/crimera/patches/newx`).
+- `:patches:build`, `buildAndroid`, and `generatePatchesList`: **BUILD SUCCESSFUL** (176 total patches loaded: 76 `NewX:*` + 2 shared/branding + 76 legacy Twitter + 22 Google Photos; `.mpp` = 15,909,737 bytes).
+- **Real Morphe Patcher (`validate = true`) against stock X `12.51.0-prod.01` (`stock-base.apk`) in 3 modes**:
+  - **Main mode**: **74 / 74 NewX patches applied**, `failed = 0`, 18 DEX files written, **`regErrors = 0`**, **`reachableUnpatched = 0`**, all 17/17 v3.6.0 bytecode hook signals confirmed present.
+  - **Alt mode (`NewX: Restore Twitter branding` + `NewX: Clone`)**: **2 / 2 applied**, `failed = 0`, 5 DEX files written, **`regErrors = 0`**, **`reachableUnpatched = 0`**, package renamed to `com.twitter.android.piko`.
+  - **Mount mode (`InstallerType.MOUNT`, `NewX: Clone` unavailable)**: **74 / 74 applied**, `failed = 0`, 18 DEX files written, **`regErrors = 0`**, **`reachableUnpatched = 0`**.
+  - **Compiled `resources.arsc` & Manifest audit**: **1,033 / 1,033** NewX string keys present (`missing = 0`) across all 3 modes; `CustomDeepLinksPatch` intent filters verified in `main` & `mount`.
+- On-device Android UI rendering, live external translation provider calls, video playback/PiP, and animated WebP/GIF playback remain to be exercised after updating the patch source and reinstalling on Android.
+
 ## NewX mega-upgrade & X `12.51.0-prod.01` full-suite verification (2026-12-16)
 
 All compilation, static analysis, unit tests, bundle builds, and end-to-end real Morphe Patcher APK patching were executed on an x86_64 Linux build host (JDK 21, Android SDK 36, `aapt2` 36.0.0) against stock X `12.51.0-prod.01` (`stock-base.apk`, `versionCode 312510001`).

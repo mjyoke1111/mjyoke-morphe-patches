@@ -20,9 +20,11 @@ import app.morphe.extension.newx.filteredreplies.FilteredRepliesStore;
 import app.morphe.extension.newx.settings.NewXLogger;
 import app.morphe.extension.crimera.settings.SettingsRegistry;
 import app.morphe.extension.newx.postfilter.PostFilterMatcher;
+import app.morphe.extension.newx.postfilter.PostFilterRule;
 import app.morphe.extension.newx.postfilter.PostFilterRuleStore;
 import app.morphe.extension.newx.postfilter.VerifiedAccountWhitelistStore;
 import app.morphe.extension.newx.utils.NewXUtils;
+import app.morphe.extension.newx.utils.ToStringParser;
 
 public final class NewXTimelineFilter {
 
@@ -174,6 +176,24 @@ public final class NewXTimelineFilter {
         }
         @Override String getUrlEntityDisplayUrl(Object urlEntity) {
             return NewXTimelineFilter.getUrlEntityDisplayUrl(urlEntity);
+        }
+        @Override Iterable<?> getCanonicalPostMedia(Object canonicalPost) {
+            return NewXTimelineFilter.getCanonicalPostMedia(canonicalPost);
+        }
+        @Override int getMediaItemKind(Object mediaItem) {
+            return NewXTimelineFilter.getMediaItemKind(mediaItem);
+        }
+        @Override boolean hasCanonicalPostLegacyCard(Object canonicalPost) {
+            return NewXTimelineFilter.hasCanonicalPostLegacyCard(canonicalPost);
+        }
+        @Override String getCanonicalPostLang(Object canonicalPost) {
+            return NewXTimelineFilter.getCanonicalPostLang(canonicalPost);
+        }
+        @Override List<?> getCanonicalPostHashtags(Object canonicalPost) {
+            return NewXTimelineFilter.getCanonicalPostHashtags(canonicalPost);
+        }
+        @Override String getHashtagEntityText(Object hashtagEntity) {
+            return NewXTimelineFilter.getHashtagEntityText(hashtagEntity);
         }
         @Override boolean isPostRepost(Object post) { return NewXTimelineFilter.isPostRepost(post); }
         @Override boolean isPostQuote(Object post) { return NewXTimelineFilter.isPostQuote(post); }
@@ -1223,6 +1243,7 @@ public final class NewXTimelineFilter {
                     config,
                     config.filterTimeline,
                     false,
+                    false,
                     false
             );
         } catch (RuntimeException exception) {
@@ -1240,6 +1261,7 @@ public final class NewXTimelineFilter {
                 config,
                 config.filterTimeline,
                 false,
+                false,
                 false
         );
         if (result.remove) return result;
@@ -1256,7 +1278,8 @@ public final class NewXTimelineFilter {
             FilterConfig config,
             boolean filterVerified,
             boolean authorshipAlreadyRecorded,
-            boolean insideNonConversationModule
+            boolean insideNonConversationModule,
+            boolean insideConversationModule
     ) {
         if (item == null) return FilterResult.keep(null);
         TimelineModelAccess modelAccess = config.modelAccess;
@@ -1285,12 +1308,13 @@ public final class NewXTimelineFilter {
                 return FilterResult.remove();
             }
 
-            // 2. Keyword / username / display name / URL rules run BEFORE verified checks and
-            // FilteredRepliesStore writes, and inspect effective, repost wrapper, and quoted posts.
+            // 2. Keyword / username / display name / URL / hashtag / media / language / timeline-scoped
+            // rules run BEFORE verified checks and FilteredRepliesStore writes, and inspect effective,
+            // repost wrapper, and quoted posts.
             PostFilterRuleStore.Snapshot ruleSnapshot = config.ruleSnapshot;
             if (ruleSnapshot != null && ruleSnapshot.hasEnabledRules()) {
                 try {
-                    if (matchesPostFilterRules(item, ruleSnapshot, modelAccess)) {
+                    if (matchesPostFilterRules(item, insideConversationModule, ruleSnapshot, modelAccess)) {
                         return FilterResult.remove();
                     }
                 } catch (RuntimeException exception) {
@@ -1387,26 +1411,122 @@ public final class NewXTimelineFilter {
                 || info.contains("home");
     }
 
+    static PostFilterRule.TimelineScope resolveTimelineScope(
+            Object post,
+            boolean insideConversationModule,
+            TimelineModelAccess modelAccess
+    ) {
+        String entryId = modelAccess.getPostEntryId(post);
+        String lowerEntry = entryId == null ? "" : entryId.toLowerCase(Locale.ROOT);
+        Object eventInfo = modelAccess.getPostClientEventInfo(post);
+        String info = eventInfo == null ? "" : eventInfo.toString().toLowerCase(Locale.ROOT);
+
+        if (lowerEntry.startsWith("search-")
+                || lowerEntry.startsWith("tweet-search-")
+                || info.contains("search")) {
+            return PostFilterRule.TimelineScope.SEARCH;
+        }
+
+        if (insideConversationModule
+                || lowerEntry.startsWith("conversationthread-")
+                || lowerEntry.startsWith("conversation-")
+                || info.contains("tweet_detail")
+                || info.contains("tweetdetail")
+                || info.contains("conversation")
+                || info.contains("replies")) {
+            return PostFilterRule.TimelineScope.REPLIES;
+        }
+
+        if (lowerEntry.startsWith("profile-")
+                || lowerEntry.startsWith("list-")
+                || info.contains("profile")
+                || info.contains("bookmark")
+                || info.contains("list")) {
+            return null;
+        }
+
+        if (info.contains("following")
+                || info.contains("latest")
+                || info.contains("chronological")) {
+            return PostFilterRule.TimelineScope.FOLLOWING;
+        }
+
+        if (info.contains("for_you")
+                || info.contains("foryou")
+                || info.contains("suggest_")
+                || info.contains("home")) {
+            return PostFilterRule.TimelineScope.FOR_YOU;
+        }
+
+        if (modelAccess.getPostRepliedPostId(post) != null) {
+            return PostFilterRule.TimelineScope.REPLIES;
+        }
+
+        return null;
+    }
+
     private static boolean matchesPostFilterRules(
             Object post,
+            boolean insideConversationModule,
             PostFilterRuleStore.Snapshot ruleSnapshot,
             TimelineModelAccess modelAccess
     ) {
+        if (!ruleSnapshot.hasEnabledRules()) return false;
         boolean needContent = ruleSnapshot.hasContentRules();
         boolean needUsername = ruleSnapshot.hasUsernameRules();
         boolean needDisplayName = ruleSnapshot.hasDisplayNameRules();
         boolean needUrl = ruleSnapshot.hasUrlRules();
-        if (!needContent && !needUsername && !needDisplayName && !needUrl) return false;
+        boolean needHashtags = ruleSnapshot.hasHashtagRules();
+        boolean needMedia = ruleSnapshot.hasMediaFilterRules();
+        boolean needLanguage = ruleSnapshot.hasLanguageFilterRules();
+        boolean needTimelineScope = ruleSnapshot.hasTimelineScopeRules();
 
-        String textForFilter = (needContent || needUrl) ? modelAccess.getPostTextForFilter(post) : null;
+        long nowMs = 0L;
+        if (ruleSnapshot.hasExpiringRules()) {
+            markUncacheable();
+            nowMs = System.currentTimeMillis();
+        }
+
+        PostFilterRule.TimelineScope activeScope = needTimelineScope
+                ? resolveTimelineScope(post, insideConversationModule, modelAccess)
+                : null;
+
+        String textForFilter = (needContent || needUrl || needHashtags || needMedia)
+                ? modelAccess.getPostTextForFilter(post)
+                : null;
         String authorScreenName = needUsername ? modelAccess.getPostAuthorScreenName(post) : null;
         String authorDisplayName = needDisplayName ? modelAccess.getPostAuthorName(post) : null;
-        List<String> urls = needUrl ? modelAccess.getPostUrls(post) : null;
+        List<String> urls = (needUrl || needMedia) ? modelAccess.getPostUrls(post) : null;
+        List<String> hashtags = needHashtags ? modelAccess.getPostHashtags(post) : null;
+        String postLang = needLanguage ? modelAccess.postLang(post) : null;
+
+        Object quoted = null;
+        boolean quotedLoaded = false;
+        int mediaFlags = PostFilterMatcher.MEDIA_NONE;
+        if (needMedia) {
+            Object effective = modelAccess.getEffectiveCanonicalPost(post);
+            mediaFlags = effective != null
+                    ? modelAccess.getCanonicalPostMediaFlags(effective, urls, textForFilter)
+                    : PostFilterMatcher.computeMediaFlags(null, urls, textForFilter, false);
+            quoted = modelAccess.getQuotedCanonicalPost(post);
+            quotedLoaded = true;
+            if (quoted != null) {
+                List<String> quotedUrls = modelAccess.extractCanonicalPostUrls(quoted);
+                String quotedText = modelAccess.getCanonicalPostText(quoted);
+                mediaFlags |= modelAccess.getCanonicalPostMediaFlags(quoted, quotedUrls, quotedText);
+            }
+        }
+
         if (PostFilterMatcher.findMatchReason(
                 textForFilter,
                 authorScreenName,
                 authorDisplayName,
                 urls,
+                hashtags,
+                mediaFlags,
+                postLang,
+                activeScope,
+                nowMs,
                 ruleSnapshot
         ) != null) {
             return true;
@@ -1420,19 +1540,40 @@ public final class NewXTimelineFilter {
                 needUsername,
                 needDisplayName,
                 needUrl,
+                needHashtags,
+                mediaFlags,
+                postLang,
+                activeScope,
+                nowMs,
                 ruleSnapshot,
                 modelAccess
         )) {
             return true;
         }
 
-        Object quoted = modelAccess.getQuotedCanonicalPost(post);
-        return quoted != null && matchesCanonicalPost(
+        if (!quotedLoaded) {
+            quoted = modelAccess.getQuotedCanonicalPost(post);
+        }
+        if (quoted == null) return false;
+
+        String quotedLang = postLang;
+        if (needLanguage) {
+            String directQuotedLang = modelAccess.getCanonicalPostLang(quoted);
+            if (directQuotedLang != null && !directQuotedLang.isEmpty()) {
+                quotedLang = directQuotedLang;
+            }
+        }
+        return matchesCanonicalPost(
                 quoted,
                 needContent,
                 needUsername,
                 needDisplayName,
                 needUrl,
+                needHashtags,
+                mediaFlags,
+                quotedLang,
+                activeScope,
+                nowMs,
                 ruleSnapshot,
                 modelAccess
         );
@@ -1444,14 +1585,33 @@ public final class NewXTimelineFilter {
             boolean needUsername,
             boolean needDisplayName,
             boolean needUrl,
+            boolean needHashtags,
+            int mediaFlags,
+            String lang,
+            PostFilterRule.TimelineScope activeScope,
+            long nowMs,
             PostFilterRuleStore.Snapshot ruleSnapshot,
             TimelineModelAccess modelAccess
     ) {
-        String text = (needContent || needUrl) ? modelAccess.getCanonicalPostText(canonicalPost) : null;
+        String text = (needContent || needUrl || needHashtags)
+                ? modelAccess.getCanonicalPostText(canonicalPost)
+                : null;
         String screenName = needUsername ? modelAccess.getCanonicalPostAuthorScreenName(canonicalPost) : null;
         String displayName = needDisplayName ? modelAccess.getCanonicalPostAuthorName(canonicalPost) : null;
         List<String> urls = needUrl ? modelAccess.extractCanonicalPostUrls(canonicalPost) : null;
-        return PostFilterMatcher.findMatchReason(text, screenName, displayName, urls, ruleSnapshot) != null;
+        List<String> hashtags = needHashtags ? modelAccess.extractCanonicalPostHashtags(canonicalPost) : null;
+        return PostFilterMatcher.findMatchReason(
+                text,
+                screenName,
+                displayName,
+                urls,
+                hashtags,
+                mediaFlags,
+                lang,
+                activeScope,
+                nowMs,
+                ruleSnapshot
+        ) != null;
     }
 
     private static boolean isVerifiedAuthorToHide(
@@ -1618,7 +1778,8 @@ public final class NewXTimelineFilter {
                 || config.hideDiscoverMore
                 || config.hideVideosForYou
                 || !config.hiddenRecommendationModules.isEmpty()
-                || ((config.filterTimeline || config.filterThread) && !config.verifiedTypesToHide.isEmpty());
+                || ((config.filterTimeline || config.filterThread) && !config.verifiedTypesToHide.isEmpty())
+                || (config.ruleSnapshot != null && config.ruleSnapshot.hasTimelineScopeRules());
         String entryId = needEntryId ? modelAccess.getModuleEntryId(module) : null;
         if (config.hideWhoToFollow && isWhoToFollowEntryId(entryId)) {
             return FilterResult.remove();
@@ -1665,7 +1826,8 @@ public final class NewXTimelineFilter {
                         config,
                         filterVerified,
                         authorshipPrepassComplete,
-                        conversationRootId == null
+                        conversationRootId == null,
+                        conversationRootId != null
                 );
             } catch (RuntimeException exception) {
                 markUncacheable();
@@ -2258,6 +2420,38 @@ public final class NewXTimelineFilter {
     }
 
     private static String getUrlEntityDisplayUrl(Object urlEntity) {
+        return null;
+    }
+
+    private static Iterable<?> getCanonicalPostMedia(Object canonicalPost) {
+        return null;
+    }
+
+    private static int getMediaItemKind(Object mediaItem) {
+        return 0;
+    }
+
+    private static boolean hasCanonicalPostLegacyCard(Object canonicalPost) {
+        return false;
+    }
+
+    private static String getCanonicalPostLang(Object canonicalPost) {
+        return parseLangFromToString(canonicalPost);
+    }
+
+    private static String parseLangFromToString(Object canonicalPost) {
+        if (canonicalPost == null) return null;
+        String repr = canonicalPost.toString();
+        if (repr == null || !repr.contains(", lang=")) return null;
+        String value = ToStringParser.fieldValue(repr, "lang");
+        return PostFilterRule.isValidLanguageCode(value) ? value : null;
+    }
+
+    private static List<?> getCanonicalPostHashtags(Object canonicalPost) {
+        return null;
+    }
+
+    private static String getHashtagEntityText(Object hashtagEntity) {
         return null;
     }
 

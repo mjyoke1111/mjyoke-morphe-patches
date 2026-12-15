@@ -57,6 +57,7 @@ import app.morphe.patcher.InstructionLocation.MatchAfterImmediately
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.newInstance
 import app.crimera.patches.downloader.downloaderManifestPatch
+import app.crimera.patches.newx.misc.mount.newXMountComponentProxyPatch
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.classDefByOrNull
 import app.morphe.patcher.patch.mutableClassDefBy
@@ -95,6 +96,7 @@ private const val NO_CONTEXTUAL_POST_LABEL = "no_contextual_post"
 private const val QUOTED_POST_HELPER = "getQuotedPost"
 private const val NO_QUOTED_POST_LABEL = "no_quoted_post"
 private const val POST_MEDIA_HELPER = "getPostMedia"
+private const val POST_LEGACY_CARD_HELPER = "getPostLegacyCard"
 private const val COMPOSITION_MEDIA_HELPER = "isCompositionDownloadableMedia"
 private const val REPOSTED_POST_HELPER = "getRepostedPost"
 private const val REPOSTED_CANONICAL_POST_HELPER = "getRepostedCanonicalPost"
@@ -127,6 +129,7 @@ val newXInlineDownloadButtonPatch =
             newXThumbnailCachePatch,
             newXInAppNotificationPatch,
             downloaderManifestPatch,
+            newXMountComponentProxyPatch,
             newXExtensionPatch,
         )
 
@@ -237,6 +240,7 @@ val newXInlineDownloadButtonPatch =
                             listOf(
                                 choice("mp4", "piko_newx_inline_download_gif_format_mp4"),
                                 choice("gif", "piko_newx_inline_download_gif_format_gif"),
+                                choice("webp", "piko_newx_inline_download_gif_format_webp"),
                             ),
                     )
                     singleChoice(
@@ -1031,6 +1035,7 @@ private fun patchPostModelBridges(
     val contextualRepostedPostField = postModels.contextualRepostedPostField
     val repostedCanonicalPostField = postModels.repostedCanonicalPostField
     val canonicalPostMediaField = mediaModels.canonicalPostMediaField
+    val canonicalPostLegacyCardField = mediaModels.canonicalPostLegacyCardField
 
     val presenterClass = mutableClassDefBy(barModels.inlineActionBarDescriptor)
     val presenterPostField = requireExactlyOne(
@@ -1062,6 +1067,12 @@ private fun patchPostModelBridges(
         listOf(OBJECT_DESCRIPTOR),
         postModels.canonicalPostDescriptor,
         canonicalPostMediaField,
+    )
+    extensionClass.portHelperBody(
+        POST_LEGACY_CARD_HELPER,
+        listOf(OBJECT_DESCRIPTOR),
+        postModels.canonicalPostDescriptor,
+        canonicalPostLegacyCardField,
     )
     val compositionMediaStub = extensionClass.requireBooleanHelper(
         COMPOSITION_MEDIA_HELPER,

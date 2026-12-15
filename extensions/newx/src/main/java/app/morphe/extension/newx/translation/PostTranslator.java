@@ -10,6 +10,8 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.annotation.Nullable;
+
 import java.io.IOException;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
@@ -69,9 +71,11 @@ public final class PostTranslator {
     private static final String ANDROID_BIO_AUTO_FLAG =
             "grok_translations_android_bio_auto_translation_is_enabled";
     private static final int MAX_POLL_CHOICES = 4;
-    private static final int TIMELINE_QUEUE_CAPACITY = 64;
+    private static final int TIMELINE_QUEUE_CAPACITY = 128;
 
     private static volatile Handler mainHandler;
+    private static volatile Object timelineEpochState;
+    private static final AtomicLong TIMELINE_EPOCH = new AtomicLong();
     private static final AtomicLong NEXT_GENERATION = new AtomicLong();
     private static final Map<Object, Long> LATEST_GENERATION =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -83,10 +87,10 @@ public final class PostTranslator {
     private static final ConcurrentHashMap<IdentityWeakRef, String> PIKO_AVAILABLE_PROVIDERS =
             new ConcurrentHashMap<>();
     private static final LinkedHashMap<String, Object> TIMELINE_STATES =
-            new LinkedHashMap<String, Object>(64, 0.75f, true) {
+            new LinkedHashMap<String, Object>(128, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, Object> eldest) {
-                    return size() > 256;
+                    return size() > 512;
                 }
             };
     private static final Set<String> TIMELINE_IN_FLIGHT = ConcurrentHashMap.newKeySet();
@@ -103,8 +107,8 @@ public final class PostTranslator {
 
     // Bounded LIFO executor for background timeline scrolling; drops oldest queued items cleanly.
     private static final ThreadPoolExecutor TIMELINE_EXECUTOR = new ThreadPoolExecutor(
-            3,
-            3,
+            4,
+            4,
             30L,
             TimeUnit.SECONDS,
             new BoundedLifoBlockingQueue(TIMELINE_QUEUE_CAPACITY),
@@ -142,9 +146,42 @@ public final class PostTranslator {
         }
         TIMELINE_IN_FLIGHT.clear();
         AUTO_TRANSLATION_STARTED.clear();
+        long nextEpoch = TIMELINE_EPOCH.incrementAndGet();
+        Object epochHolder = timelineEpochState;
+        if (epochHolder != null) {
+            postWriteComposeState(epochHolder, nextEpoch);
+        }
         if (!holders.isEmpty()) {
             postResetComposeStates(holders);
         }
+    }
+
+    static void postWriteComposeState(Object holder, @Nullable Object value) {
+        if (holder == null) return;
+        try {
+            mainHandler().post(() -> {
+                try {
+                    writeComposeState(holder, value);
+                } catch (RuntimeException ignored) {
+                }
+            });
+        } catch (RuntimeException | LinkageError ignored) {
+            // Pure-JVM unit tests have no Android Looper; live holders only exist on device.
+        }
+    }
+
+    private static void subscribeTimelineEpoch() {
+        Object holder = timelineEpochState;
+        if (holder == null) {
+            synchronized (TIMELINE_EPOCH) {
+                holder = timelineEpochState;
+                if (holder == null) {
+                    holder = createComposeState(TIMELINE_EPOCH.get());
+                    timelineEpochState = holder;
+                }
+            }
+        }
+        readComposeState(holder);
     }
 
     static void postResetComposeStates(List<Object> holders) {
@@ -248,7 +285,8 @@ public final class PostTranslator {
         try {
             publishLoading(callback);
 
-            String text = visibleText(readPostModel(presenter), readText(presenter));
+            Object postModel = readPostModel(presenter);
+            String text = visibleText(postModel, readText(presenter));
             String sourceLanguage = normalizeLanguage(readSourceLanguage(presenter));
             List<String> pollChoices = safeSnapshotPollChoices(readPollChoicesOrEmpty(presenter));
             if ((text == null || text.trim().isEmpty()) && pollChoices.isEmpty()) {
@@ -258,13 +296,21 @@ public final class PostTranslator {
             final TranslationProvider provider = inlineTextProvider();
             final String postText = text == null ? "" : text;
             final String target = resolveTargetLanguage();
-            final String source = sourceLanguage;
+            final String source = effectiveSourceHint(
+                    sourceLanguage,
+                    postText,
+                    pollChoices,
+                    target,
+                    Collections.emptySet()
+            );
             final List<String> choices = pollChoices;
+            final Object originalPostModel = postModel;
             MANUAL_EXECUTOR.execute(() -> translateRequest(
                     presenter,
                     callback,
                     generation,
                     provider,
+                    originalPostModel,
                     postText,
                     choices,
                     target,
@@ -303,7 +349,7 @@ public final class PostTranslator {
 
     /** Ensures X 12.51's off-composition timeline fast-path still creates grok/c when auto-translate is on. */
     public static boolean shouldCreateTimelineTranslator(boolean original) {
-        return original || autoTranslateEnabled();
+        return original || autoTranslateEnabled() || notificationsAutoTranslateEnabled();
     }
 
     /** Prevents grok/r from locking into server Grok's pre-translated Available when inline/auto is active. */
@@ -376,8 +422,20 @@ public final class PostTranslator {
         if (timelinePresenter == null) return originalTranslation;
         boolean active = autoTranslateEnabled()
                 || (notificationsAutoTranslateEnabled() && NOTIFICATION_PRESENTERS.contains(timelinePresenter));
-        if (!active) return originalTranslation;
+        if (!active) {
+            // If this presenter previously subscribed to timeline epochs, stay subscribed so toggling
+            // auto-translate back on or off invalidates cleanly.
+            Object existingEpoch = timelineEpochState;
+            if (existingEpoch != null) {
+                try {
+                    readComposeState(existingEpoch);
+                } catch (RuntimeException ignored) {
+                }
+            }
+            return originalTranslation;
+        }
         try {
+            subscribeTimelineEpoch();
             Object post = readTimelinePostModel(timelinePresenter);
             if (post == null) return originalTranslation;
 
@@ -394,6 +452,7 @@ public final class PostTranslator {
             if (!shouldAutoTranslate(source, postText, pollChoices, target, excluded)) {
                 return originalTranslation;
             }
+            String sourceHint = effectiveSourceHint(source, postText, pollChoices, target, excluded);
 
             TranslationProvider provider = inlineTextProvider();
             boolean bilingual = bilingualEnabled();
@@ -411,9 +470,10 @@ public final class PostTranslator {
 
             Object cachedAvailable = buildCachedTimelineAvailable(
                     provider,
+                    post,
                     postText,
                     pollChoices,
-                    source,
+                    sourceHint,
                     target,
                     bilingual
             );
@@ -426,9 +486,10 @@ public final class PostTranslator {
                         stateKey,
                         stateHolder,
                         provider,
+                        post,
                         postText,
                         pollChoices,
-                        source,
+                        sourceHint,
                         target,
                         bilingual
                 )));
@@ -462,11 +523,40 @@ public final class PostTranslator {
     ) {
         if (target == null || target.isEmpty()) return false;
         if (source != null) {
-            if (TranslatorConfig.sameTranslationLanguage(source, target)) return false;
+            if (TranslatorConfig.sameTranslationLanguage(source, target)) {
+                // X frequently mis-tags short mixed-script replies (e.g., "eSIM那步最容易卡吧",
+                // "还要激活esim?", "1u成本真低") with the target language. Override when a
+                // distinct non-target foreign script is clearly present.
+                String combined = combinePostAndPolls(text, pollChoices);
+                return TranslatorConfig.hasDistinctForeignScript(combined, target, excluded);
+            }
             return !TranslatorConfig.isLanguageExcluded(source, excluded);
         }
         String combined = combinePostAndPolls(text, pollChoices);
         return TranslatorConfig.hasDistinctForeignScript(combined, target, excluded);
+    }
+
+    /**
+     * Returns {@code null} (auto-detect) when X's declared source language matches the target
+     * language despite the post containing a distinct foreign script, so translation providers are
+     * never misled by X's mis-tagged language code.
+     */
+    @Nullable
+    static String effectiveSourceHint(
+            @Nullable String source,
+            @Nullable String text,
+            @Nullable List<String> pollChoices,
+            @Nullable String target,
+            Set<String> excluded
+    ) {
+        if (source == null || target == null || target.isEmpty()) return source;
+        if (TranslatorConfig.sameTranslationLanguage(source, target)) {
+            String combined = combinePostAndPolls(text, pollChoices);
+            if (TranslatorConfig.hasDistinctForeignScript(combined, target, excluded)) {
+                return null;
+            }
+        }
+        return source;
     }
 
     private static String combinePostAndPolls(String text, List<String> pollChoices) {
@@ -505,10 +595,12 @@ public final class PostTranslator {
 
     private static Object createTrackedAvailableTranslation(
             String translatedText,
+            @Nullable Object originalPost,
             List<String> translatedPolls,
             String providerName
     ) {
-        Object available = createAvailableTranslation(translatedText, translatedPolls);
+        Object entityList = PostEntitySpanner.buildEntityList(translatedText, originalPost);
+        Object available = createAvailableTranslation(translatedText, entityList, translatedPolls);
         trackAvailable(available, providerName);
         return available;
     }
@@ -556,6 +648,7 @@ public final class PostTranslator {
 
     private static Object buildCachedTimelineAvailable(
             TranslationProvider provider,
+            @Nullable Object originalPost,
             String text,
             List<String> pollChoices,
             String sourceLanguage,
@@ -577,13 +670,14 @@ public final class PostTranslator {
             translatedPolls.add(cachedPoll.text);
         }
         String displayText = formatBilingual(translatedText, text, bilingual);
-        return createTrackedAvailableTranslation(displayText, translatedPolls, provider.displayName());
+        return createTrackedAvailableTranslation(displayText, originalPost, translatedPolls, provider.displayName());
     }
 
     private static void runTimelineTranslation(
             String stateKey,
             Object stateHolder,
             TranslationProvider provider,
+            @Nullable Object originalPost,
             String text,
             List<String> pollChoices,
             String sourceLanguage,
@@ -601,6 +695,7 @@ public final class PostTranslator {
             String displayText = formatBilingual(output.translatedText, text, bilingual);
             Object available = createTrackedAvailableTranslation(
                     displayText,
+                    originalPost,
                     output.translatedPolls,
                     output.providerName
             );
@@ -627,8 +722,9 @@ public final class PostTranslator {
 
     /**
      * Starts a translation for an idle focused post whenever auto-translate is on and the post
-     * language differs from the target (or has a distinct foreign script when language is und/qst).
-     * The request is posted so Compose state is not mutated during composition.
+     * language differs from the target (or has a distinct foreign script when language is und/qst
+     * or mis-tagged as the target language). The request is posted so Compose state is not mutated
+     * during composition.
      */
     public static void maybeAutoTranslate(Object presenter, Object state) {
         if (!autoTranslateEnabled() || presenter == null || state == null) return;
@@ -638,8 +734,12 @@ public final class PostTranslator {
             String target = normalizeLanguage(resolveTargetLanguage());
             if (target == null) return;
             Set<String> excluded = TranslatorConfig.shared().excludedLanguages();
-            String text = source == null ? visibleText(readPostModel(presenter), readText(presenter)) : "";
-            List<String> polls = source == null ? safeSnapshotPollChoices(readPollChoicesOrEmpty(presenter)) : Collections.emptyList();
+            boolean needScriptInspection =
+                    source == null || TranslatorConfig.sameTranslationLanguage(source, target);
+            String text = needScriptInspection ? visibleText(readPostModel(presenter), readText(presenter)) : "";
+            List<String> polls = needScriptInspection
+                    ? safeSnapshotPollChoices(readPollChoicesOrEmpty(presenter))
+                    : Collections.emptyList();
             if (!shouldAutoTranslate(source, text, polls, target, excluded)) return;
 
             Object handler = readAutoEventHandler(state);
@@ -713,7 +813,11 @@ public final class PostTranslator {
         throw new IllegalStateException("Unpatched timeline translation bridge");
     }
 
-    private static Object createAvailableTranslation(String translatedText, List<String> translatedPolls) {
+    private static Object createAvailableTranslation(
+            String translatedText,
+            Object entityList,
+            List<String> translatedPolls
+    ) {
         throw new IllegalStateException("Unpatched timeline translation bridge");
     }
 
@@ -1009,6 +1113,7 @@ public final class PostTranslator {
             Object callback,
             long generation,
             TranslationProvider provider,
+            @Nullable Object originalPostModel,
             String text,
             List<String> pollChoices,
             String targetLanguage,
@@ -1023,13 +1128,14 @@ public final class PostTranslator {
                     targetLanguage
             );
             String displayText = formatBilingual(output.translatedText, text, bilingualEnabled());
+            Object entityList = PostEntitySpanner.buildEntityList(displayText, originalPostModel);
             String localizedSource = localizeSourceLanguage(
                     sourceLanguage == null ? output.detectedSource : sourceLanguage,
                     targetLanguage,
                     output.providerName
             );
             postIfCurrent(presenter, generation, () -> {
-                publishCompleted(callback, displayText, output.translatedPolls, localizedSource);
+                publishCompleted(callback, displayText, entityList, output.translatedPolls, localizedSource);
             });
         } catch (Exception exception) {
             finishWithError(presenter, callback, generation, exception);
@@ -1134,7 +1240,7 @@ public final class PostTranslator {
         return target == null ? Locale.getDefault().toLanguageTag() : target;
     }
 
-    private static boolean menuEnabled() {
+    static boolean menuEnabled() {
         return SettingsRegistry.getBooleanOrDefault(MENU_SETTING, true);
     }
 
@@ -1142,7 +1248,7 @@ public final class PostTranslator {
         return SettingsRegistry.getBooleanOrDefault(FORCE_BUTTON_SETTING, false);
     }
 
-    private static boolean inlineEnabled() {
+    static boolean inlineEnabled() {
         // Auto-translation is driven through the same request hook, so it implies the inline
         // translator even when that switch on its own is off.
         return SettingsRegistry.getBooleanOrDefault(INLINE_SETTING, false) || autoTranslateEnabled();
@@ -1251,10 +1357,17 @@ public final class PostTranslator {
         retry.setVisibility(View.GONE);
         sheet.addButton(retry);
 
+        String effectiveSource = effectiveSourceHint(
+                sourceLanguage,
+                text,
+                pollChoices,
+                target,
+                Collections.emptySet()
+        );
         // Skip network request when the post is already in the target language.
-        if (sourceLanguage != null && TranslatorConfig.sameTranslationLanguage(sourceLanguage, target)) {
+        if (effectiveSource != null && TranslatorConfig.sameTranslationLanguage(effectiveSource, target)) {
             translatedDisplay[0] = originalDisplay;
-            sheet.setSubtitle(subtitleFor(providerName, sourceLanguage, target));
+            sheet.setSubtitle(subtitleFor(providerName, effectiveSource, target));
             copy.setEnabled(true);
             sheet.show();
             return;
@@ -1274,10 +1387,10 @@ public final class PostTranslator {
                             postId,
                             text,
                             pollChoices,
-                            sourceLanguage,
+                            effectiveSource,
                             target
                     );
-                    String resolvedSource = output.detectedSource != null ? output.detectedSource : sourceLanguage;
+                    String resolvedSource = output.detectedSource != null ? output.detectedSource : effectiveSource;
                     String formattedText = formatBilingual(output.translatedText, text, bilingualEnabled());
                     String rendered = formatSheetContent(formattedText, output.translatedPolls);
                     NewXUtils.runOnUiThread(() -> {
@@ -1352,7 +1465,7 @@ public final class PostTranslator {
         });
     }
 
-    private static String strOrFallback(String key, String fallback, Object... args) {
+    static String strOrFallback(String key, String fallback, Object... args) {
         try {
             String value = args.length == 0 ? StringRef.str(key) : StringRef.str(key, args);
             if (value != null && !value.isEmpty() && !value.equals(key)) return value;
@@ -1403,7 +1516,18 @@ public final class PostTranslator {
             }
 
             String visible = selectVisibleText(text, noteText, start, end);
-            List<?> urls = entityList == null ? null : readUrlEntities(entityList);
+            return replaceUrlEntitiesWithDisplayUrls(visible, entityList);
+        } catch (RuntimeException exception) {
+            NewXLogger.printException(() -> "Failed to read the visible NewX post text", exception);
+            return text;
+        }
+    }
+
+    /** Replaces t.co short URLs with their display URLs using a post's PostEntityList. */
+    static String replaceUrlEntitiesWithDisplayUrls(String visible, @Nullable Object entityList) {
+        if (visible == null) return null;
+        if (entityList != null) {
+            List<?> urls = readUrlEntities(entityList);
             if (urls != null) {
                 for (Object entity : urls) {
                     String url = readUrlEntityUrl(entity);
@@ -1413,10 +1537,23 @@ public final class PostTranslator {
                     }
                 }
             }
-            return visible.trim();
+        }
+        return visible.trim();
+    }
+
+    /** Reads the effective PostEntityList for a post model (note entity list for note posts). */
+    @Nullable
+    static Object readOriginalEntityList(@Nullable Object post) {
+        if (post == null) return null;
+        try {
+            String noteText = readNoteText(post);
+            if (noteText != null && !noteText.trim().isEmpty()) {
+                Object noteEntities = readNoteEntityList(post);
+                if (noteEntities != null) return noteEntities;
+            }
+            return readEntityList(post);
         } catch (RuntimeException exception) {
-            NewXLogger.printException(() -> "Failed to read the visible NewX post text", exception);
-            return text;
+            return null;
         }
     }
 
@@ -1473,11 +1610,11 @@ public final class PostTranslator {
         throw new IllegalStateException("Unpatched translation bridge");
     }
 
-    private static int readRangeStart(Object range) {
+    static int readRangeStart(Object range) {
         throw new IllegalStateException("Unpatched translation bridge");
     }
 
-    private static int readRangeEnd(Object range) {
+    static int readRangeEnd(Object range) {
         throw new IllegalStateException("Unpatched translation bridge");
     }
 
@@ -1485,15 +1622,15 @@ public final class PostTranslator {
         throw new IllegalStateException("Unpatched translation bridge");
     }
 
-    private static List<?> readUrlEntities(Object entityList) {
+    static List<?> readUrlEntities(Object entityList) {
         throw new IllegalStateException("Unpatched translation bridge");
     }
 
-    private static String readUrlEntityUrl(Object entity) {
+    static String readUrlEntityUrl(Object entity) {
         throw new IllegalStateException("Unpatched translation bridge");
     }
 
-    private static String readUrlEntityDisplayUrl(Object entity) {
+    static String readUrlEntityDisplayUrl(Object entity) {
         throw new IllegalStateException("Unpatched translation bridge");
     }
 
@@ -1520,6 +1657,7 @@ public final class PostTranslator {
     private static void publishCompleted(
             Object callback,
             String translatedText,
+            Object entityList,
             List<String> translatedPolls,
             String localizedSourceLanguage
     ) {

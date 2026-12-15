@@ -129,9 +129,10 @@ final class MediaDirectSharer {
         File target = uniqueFile(shareDir, fileName);
 
         boolean convertGif = DownloadRemuxer.isGifConversionTarget(item.url, fileName, item.mimeType);
-        boolean remuxGifMp4 = !convertGif && DownloadRemuxer.isGifMp4(item.url, fileName, item.mimeType);
+        boolean convertWebp = !convertGif && DownloadRemuxer.isWebpConversionTarget(item.url, fileName, item.mimeType);
+        boolean remuxGifMp4 = !convertGif && !convertWebp && DownloadRemuxer.isGifMp4(item.url, fileName, item.mimeType);
 
-        if (!convertGif && !remuxGifMp4) {
+        if (!convertGif && !convertWebp && !remuxGifMp4) {
             downloadWithFallback(item.url, target);
             return target;
         }
@@ -141,6 +142,11 @@ final class MediaDirectSharer {
             downloadWithFallback(item.url, rawMp4);
             if (convertGif) {
                 Mp4ToGifConverter.convert(rawMp4, target, null, () -> false);
+            } else if (convertWebp) {
+                int tier = AnimatedWebpEncoder.configuredQualityTierSafe();
+                try (FileOutputStream out = new FileOutputStream(target)) {
+                    AnimatedWebpEncoder.encodeFromMp4(rawMp4, out, tier, () -> false);
+                }
             } else {
                 try {
                     Media3GifRemuxer.remux(rawMp4, target, null, () -> false);

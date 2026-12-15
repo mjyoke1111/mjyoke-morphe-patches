@@ -18,6 +18,9 @@ import app.morphe.extension.newx.ui.Theme;
 
 @SuppressWarnings("deprecation")
 final class PostFilterRuleAdapter extends BaseAdapter {
+    private static final long HOUR_MS = 3_600_000L;
+    private static final long DAY_MS = 86_400_000L;
+
     interface Listener {
         void edit(PostFilterRule rule);
         void setEnabled(PostFilterRule rule, boolean enabled);
@@ -71,8 +74,8 @@ final class PostFilterRuleAdapter extends BaseAdapter {
         }
 
         PostFilterRule rule = getItem(position);
-        row.phrase.setText(rule.getPhrase());
-        row.scope.setText(scopeSummary(rule));
+        row.phrase.setText(ruleDisplayTitle(rule));
+        row.scope.setText(scopeSummary(rule, System.currentTimeMillis()));
         row.enabled.setOnCheckedChangeListener(null);
         row.enabled.setChecked(rule.isEnabled(), false);
         row.enabled.setEnabled(interactionsEnabled);
@@ -118,19 +121,86 @@ final class PostFilterRuleAdapter extends BaseAdapter {
         return new Row(root, phrase, scope, enabled);
     }
 
-    private CharSequence scopeSummary(PostFilterRule rule) {
-        List<String> parts = new ArrayList<>(6);
-        if (rule.matchesContent()) parts.add(StringRef.str("piko_newx_post_filtering_scope_content"));
-        if (rule.matchesUsernames()) parts.add(StringRef.str("piko_newx_post_filtering_scope_usernames"));
-        if (rule.matchesDisplayNames()) parts.add(StringRef.str("piko_newx_post_filtering_scope_display_names"));
-        if (rule.matchesUrls()) parts.add(StringRef.str("piko_newx_post_filtering_scope_urls"));
-        if (rule.getMatchMode() == PostFilterRule.MatchMode.WHOLE_WORD) {
-            parts.add(StringRef.str("piko_newx_post_filtering_mode_whole_word"));
-        } else if (rule.getMatchMode() == PostFilterRule.MatchMode.REGEX) {
-            parts.add(StringRef.str("piko_newx_post_filtering_mode_regex"));
+    static String ruleDisplayTitle(PostFilterRule rule) {
+        if (!rule.getPhrase().isEmpty()) {
+            return rule.getPhrase();
         }
-        if (rule.isCaseSensitive()) {
-            parts.add(StringRef.str("piko_newx_post_filtering_case_sensitive"));
+        List<String> labels = new ArrayList<>(2);
+        if (rule.getMediaFilter() != PostFilterRule.MediaFilter.ANY) {
+            labels.add(mediaFilterLabel(rule.getMediaFilter()));
+        }
+        if (!rule.getLanguageFilter().isEmpty()) {
+            labels.add(StringRef.str("piko_newx_post_filtering_badge_lang", rule.getLanguageFilter()));
+        }
+        return labels.isEmpty() ? rule.getPhrase() : String.join(" · ", labels);
+    }
+
+    static String mediaFilterLabel(PostFilterRule.MediaFilter mediaFilter) {
+        return switch (mediaFilter) {
+            case ANY -> StringRef.str("piko_newx_post_filtering_media_any");
+            case IMAGES -> StringRef.str("piko_newx_post_filtering_media_images");
+            case VIDEOS -> StringRef.str("piko_newx_post_filtering_media_videos");
+            case GIFS -> StringRef.str("piko_newx_post_filtering_media_gifs");
+            case LINKS_OR_CARDS -> StringRef.str("piko_newx_post_filtering_media_links_or_cards");
+            case TEXT_ONLY -> StringRef.str("piko_newx_post_filtering_media_text_only");
+            case HAS_ANY_MEDIA -> StringRef.str("piko_newx_post_filtering_media_has_any");
+        };
+    }
+
+    static String timelineScopeLabel(PostFilterRule.TimelineScope timelineScope) {
+        return switch (timelineScope) {
+            case ALL -> StringRef.str("piko_newx_post_filtering_timeline_all");
+            case FOR_YOU -> StringRef.str("piko_newx_post_filtering_timeline_for_you");
+            case FOLLOWING -> StringRef.str("piko_newx_post_filtering_timeline_following");
+            case REPLIES -> StringRef.str("piko_newx_post_filtering_timeline_replies");
+            case SEARCH -> StringRef.str("piko_newx_post_filtering_timeline_search");
+        };
+    }
+
+    static String formatExpirationBadge(long expiresAtMs, long nowMs) {
+        long remainingMs = expiresAtMs - nowMs;
+        if (remainingMs <= 0L) {
+            return StringRef.str("piko_newx_post_filtering_badge_expired");
+        }
+        if (remainingMs < HOUR_MS) {
+            return StringRef.str("piko_newx_post_filtering_badge_expires_under_hour");
+        }
+        if (remainingMs < DAY_MS) {
+            long hours = Math.max(1L, Math.min(24L, (remainingMs + (HOUR_MS / 2L)) / HOUR_MS));
+            return StringRef.str("piko_newx_post_filtering_badge_expires_hours", hours);
+        }
+        long days = Math.max(1L, (remainingMs + (DAY_MS / 2L)) / DAY_MS);
+        return StringRef.str("piko_newx_post_filtering_badge_expires_days", days);
+    }
+
+    private CharSequence scopeSummary(PostFilterRule rule, long nowMs) {
+        List<String> parts = new ArrayList<>(10);
+        if (!rule.isStandaloneFilter()) {
+            if (rule.matchesContent()) parts.add(StringRef.str("piko_newx_post_filtering_scope_content"));
+            if (rule.matchesUsernames()) parts.add(StringRef.str("piko_newx_post_filtering_scope_usernames"));
+            if (rule.matchesDisplayNames()) parts.add(StringRef.str("piko_newx_post_filtering_scope_display_names"));
+            if (rule.matchesUrls()) parts.add(StringRef.str("piko_newx_post_filtering_scope_urls"));
+            if (rule.matchesHashtags()) parts.add(StringRef.str("piko_newx_post_filtering_scope_hashtags"));
+            if (rule.getMatchMode() == PostFilterRule.MatchMode.WHOLE_WORD) {
+                parts.add(StringRef.str("piko_newx_post_filtering_mode_whole_word"));
+            } else if (rule.getMatchMode() == PostFilterRule.MatchMode.REGEX) {
+                parts.add(StringRef.str("piko_newx_post_filtering_mode_regex"));
+            }
+            if (rule.isCaseSensitive()) {
+                parts.add(StringRef.str("piko_newx_post_filtering_case_sensitive"));
+            }
+        }
+        if (rule.getMediaFilter() != PostFilterRule.MediaFilter.ANY) {
+            parts.add("[" + mediaFilterLabel(rule.getMediaFilter()) + "]");
+        }
+        if (rule.getTimelineScope() != PostFilterRule.TimelineScope.ALL) {
+            parts.add("[" + timelineScopeLabel(rule.getTimelineScope()) + "]");
+        }
+        if (!rule.getLanguageFilter().isEmpty()) {
+            parts.add("[" + StringRef.str("piko_newx_post_filtering_badge_lang", rule.getLanguageFilter()) + "]");
+        }
+        if (rule.getExpiresAtMs() > PostFilterRule.EXPIRES_NEVER) {
+            parts.add("[" + formatExpirationBadge(rule.getExpiresAtMs(), nowMs) + "]");
         }
         return String.join(" · ", parts);
     }

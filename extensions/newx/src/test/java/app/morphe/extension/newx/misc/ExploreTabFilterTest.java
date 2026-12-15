@@ -1,7 +1,9 @@
 package app.morphe.extension.newx.misc;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -83,6 +85,22 @@ public class ExploreTabFilterTest {
         assertSame(relationshipTabs, filtered);
     }
 
+    private enum FakeSearchType {
+        Top,
+        Latest,
+        People,
+        Media,
+        Lists
+    }
+
+    private static final class FakeSearchTab {
+        final FakeSearchType type;
+
+        FakeSearchTab(FakeSearchType type) {
+            this.type = type;
+        }
+    }
+
     @Test
     public void filtersNotificationTabsAndPreservesAtLeastOneTab() {
         List<String> tabs = Arrays.asList("All", "Verified", "Mentions");
@@ -103,5 +121,101 @@ public class ExploreTabFilterTest {
         );
         assertSame(tabs, fallback);
         assertEquals(3, fallback.size());
+    }
+
+    @Test
+    public void filtersSearchTabsCaseInsensitivelyAndPreservesRuntimeArrayType() {
+        FakeSearchTab[] tabs = new FakeSearchTab[] {
+                new FakeSearchTab(FakeSearchType.Top),
+                new FakeSearchTab(FakeSearchType.Latest),
+                new FakeSearchTab(FakeSearchType.People),
+                new FakeSearchTab(FakeSearchType.Media),
+                new FakeSearchTab(FakeSearchType.Lists)
+        };
+        Set<String> hidden = new HashSet<>(Arrays.asList("top", "MEDIA"));
+
+        Object[] filtered = ExploreTabFilter.filterSearchTabArray(
+                tabs,
+                hidden,
+                tab -> ((FakeSearchTab) tab).type.name()
+        );
+        assertTrue(filtered instanceof FakeSearchTab[]);
+        assertEquals(3, filtered.length);
+        assertEquals(FakeSearchType.Latest, ((FakeSearchTab) filtered[0]).type);
+        assertEquals(FakeSearchType.People, ((FakeSearchTab) filtered[1]).type);
+        assertEquals(FakeSearchType.Lists, ((FakeSearchTab) filtered[2]).type);
+    }
+
+    @Test
+    public void keepsAllSearchTabsWhenHidingAllWouldLeaveListEmpty() {
+        FakeSearchTab[] tabs = new FakeSearchTab[] {
+                new FakeSearchTab(FakeSearchType.Top),
+                new FakeSearchTab(FakeSearchType.Latest),
+                new FakeSearchTab(FakeSearchType.People),
+                new FakeSearchTab(FakeSearchType.Media),
+                new FakeSearchTab(FakeSearchType.Lists)
+        };
+        Set<String> hideAll = new HashSet<>(Arrays.asList("Top", "latest", "PEOPLE", "Media", "lists"));
+
+        Object[] filtered = ExploreTabFilter.filterSearchTabArray(
+                tabs,
+                hideAll,
+                tab -> ((FakeSearchTab) tab).type.name()
+        );
+        assertSame(tabs, filtered);
+        assertEquals(5, filtered.length);
+    }
+
+    @Test
+    public void resolvesInitialSearchTabWhenTopIsHidden() {
+        List<FakeSearchTab> visibleTabs = Arrays.asList(
+                new FakeSearchTab(FakeSearchType.Latest),
+                new FakeSearchTab(FakeSearchType.People),
+                new FakeSearchTab(FakeSearchType.Media)
+        );
+
+        assertSame(
+                FakeSearchType.Latest,
+                ExploreTabFilter.resolveInitialSearchTab(
+                        FakeSearchType.Top,
+                        visibleTabs,
+                        tab -> tab.type
+                )
+        );
+        assertSame(
+                FakeSearchType.Media,
+                ExploreTabFilter.resolveInitialSearchTab(
+                        FakeSearchType.Media,
+                        visibleTabs,
+                        tab -> tab.type
+                )
+        );
+        assertSame(
+                FakeSearchType.Latest,
+                ExploreTabFilter.resolveInitialSearchTab(
+                        null,
+                        visibleTabs,
+                        tab -> tab.type
+                )
+        );
+        assertSame(
+                FakeSearchType.Top,
+                ExploreTabFilter.resolveInitialSearchTab(
+                        FakeSearchType.Top,
+                        Collections.<FakeSearchTab>emptyList(),
+                        tab -> tab.type
+                )
+        );
+    }
+
+    @Test
+    public void canonicalSearchTabIdNormalizesKnownTabs() {
+        assertEquals("Top", ExploreTabFilter.canonicalSearchTabId("top"));
+        assertEquals("Latest", ExploreTabFilter.canonicalSearchTabId("  LATEST "));
+        assertEquals("People", ExploreTabFilter.canonicalSearchTabId("People"));
+        assertEquals("Media", ExploreTabFilter.canonicalSearchTabId("media"));
+        assertEquals("Lists", ExploreTabFilter.canonicalSearchTabId("LISTS"));
+        assertNull(ExploreTabFilter.canonicalSearchTabId("   "));
+        assertNull(ExploreTabFilter.canonicalSearchTabId(null));
     }
 }

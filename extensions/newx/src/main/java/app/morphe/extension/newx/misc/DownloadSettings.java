@@ -29,6 +29,7 @@ final class DownloadSettings {
     static final String CONFLICT_SKIP = "skip";
     static final String GIF_FORMAT_MP4 = "mp4";
     static final String GIF_FORMAT_GIF = "gif";
+    static final String GIF_FORMAT_WEBP = "webp";
     static final String GIF_QUALITY_COMPACT = "compact";
     static final String GIF_QUALITY_BALANCED = "balanced";
     static final String GIF_QUALITY_HIGH = "high";
@@ -84,9 +85,17 @@ final class DownloadSettings {
         return SettingsRegistry.getBooleanOrDefault(REDIRECT_NATIVE_DOWNLOADS, true);
     }
 
-    static boolean exportGifAsAnimatedGif() {
+    static String gifFormat() {
         ensureLoaded();
-        return GIF_FORMAT_GIF.equals(SettingsRegistry.getStringOrDefault(GIF_FORMAT, GIF_FORMAT_MP4));
+        return SettingsRegistry.getStringOrDefault(GIF_FORMAT, GIF_FORMAT_MP4);
+    }
+
+    static boolean exportGifAsAnimatedGif() {
+        return GIF_FORMAT_GIF.equals(gifFormat());
+    }
+
+    static boolean isAnimatedWebpMode() {
+        return GIF_FORMAT_WEBP.equals(gifFormat());
     }
 
     static String gifQuality() {

@@ -56,6 +56,14 @@ public final class TranslatorFragment extends CustomScreenFragment {
             {"Groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"},
             {"Ollama (Local)", "Ollama", "http://localhost:11434/v1", "qwen2.5:7b"},
     };
+    private static final String[][] ANTHROPIC_PRESETS = {
+            {"Claude Haiku 4.5", "Claude Haiku", AnthropicProvider.DEFAULT_URL, "claude-haiku-4-5"},
+            {"Claude Sonnet 4.5", "Claude Sonnet", AnthropicProvider.DEFAULT_URL, "claude-sonnet-4-5"},
+    };
+    private static final String[][] GEMINI_PRESETS = {
+            {"Gemini 2.5 Flash", "Gemini Flash", GeminiProvider.DEFAULT_URL, "gemini-2.5-flash"},
+            {"Gemini 2.5 Flash-Lite", "Gemini Flash-Lite", GeminiProvider.DEFAULT_URL, "gemini-2.5-flash-lite"},
+    };
 
     private final TranslatorConfig config = TranslatorConfig.shared();
     private LinearLayout providerRows;
@@ -592,7 +600,7 @@ public final class TranslatorFragment extends CustomScreenFragment {
         if (custom.type == TranslatorConfig.CustomType.DEEPL) {
             return StringRef.str("piko_newx_translator_missing_api_key");
         }
-        if (custom.type == TranslatorConfig.CustomType.OPENAI && !TranslatorConfig.isLocalUrl(custom.url)) {
+        if (TranslatorConfig.usesLlmFields(custom.type) && !TranslatorConfig.isLocalUrl(custom.url)) {
             return StringRef.str("piko_newx_translator_missing_api_key");
         }
         return null;
@@ -640,6 +648,12 @@ public final class TranslatorFragment extends CustomScreenFragment {
         if (TranslatorConfig.GOOGLE_ID.equals(id)) {
             return StringRef.str("piko_newx_translator_google_summary");
         }
+        if (TranslatorConfig.BING_ID.equals(id)) {
+            return StringRef.str("piko_newx_translator_bing_summary");
+        }
+        if (TranslatorConfig.LINGVA_ID.equals(id)) {
+            return StringRef.str("piko_newx_translator_lingva_summary");
+        }
         if (TranslatorConfig.FXTWITTER_ID.equals(id)) {
             return StringRef.str("piko_newx_translator_fxtwitter_summary");
         }
@@ -678,13 +692,18 @@ public final class TranslatorFragment extends CustomScreenFragment {
     /** Body of the add/edit tray: type selector, quick presets, fields, API key toggle, and custom prompt. */
     private static final class ProviderForm {
         private static final String OPENAI_URL = "https://api.openai.com/v1";
+        private static final String ANTHROPIC_URL = AnthropicProvider.DEFAULT_URL;
+        private static final String GEMINI_URL = GeminiProvider.DEFAULT_URL;
+        private static final String DEEPLX_URL = DeepLxProvider.DEFAULT_URL;
         private static final String LIBRETRANSLATE_URL = "https://libretranslate.com";
+        private static final String LINGVA_URL = LingvaProvider.DEFAULT_URL;
 
         final LinearLayout body;
         @Nullable private final String id;
         private final Map<TranslatorConfig.CustomType, ChoiceRow> typeRows =
                 new EnumMap<>(TranslatorConfig.CustomType.class);
         private final HorizontalScrollView presetsBar;
+        private final LinearLayout presetChips;
         private final EditText name;
         private final EditText url;
         private final TextView urlHint;
@@ -716,7 +735,11 @@ public final class TranslatorFragment extends CustomScreenFragment {
                 body.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
 
-            presetsBar = buildPresetsBar(context);
+            presetsBar = new HorizontalScrollView(context);
+            presetsBar.setHorizontalScrollBarEnabled(false);
+            presetChips = new LinearLayout(context);
+            presetChips.setOrientation(LinearLayout.HORIZONTAL);
+            presetsBar.addView(presetChips, new FrameLayout.LayoutParams(-2, -2));
             body.addView(presetsBar, fieldParams(context));
 
             name = SettingsUi.textInput(
@@ -805,14 +828,11 @@ public final class TranslatorFragment extends CustomScreenFragment {
             applyType();
         }
 
-        private HorizontalScrollView buildPresetsBar(Context context) {
-            HorizontalScrollView scroll = new HorizontalScrollView(context);
-            scroll.setHorizontalScrollBarEnabled(false);
-            LinearLayout chips = new LinearLayout(context);
-            chips.setOrientation(LinearLayout.HORIZONTAL);
+        private void populatePresets(Context context, String[][] presets) {
+            presetChips.removeAllViews();
             int gap = Theme.dpToPx(context, 8f);
-            for (int index = 0; index < OPENAI_PRESETS.length; index++) {
-                String[] preset = OPENAI_PRESETS[index];
+            for (int index = 0; index < presets.length; index++) {
+                String[] preset = presets[index];
                 ButtonView chip = new ButtonView(context, ButtonView.ButtonStyle.TONAL, preset[0]);
                 chip.setPill(true);
                 chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -823,10 +843,8 @@ public final class TranslatorFragment extends CustomScreenFragment {
                 });
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
                 if (index > 0) params.setMarginStart(gap);
-                chips.addView(chip, params);
+                presetChips.addView(chip, params);
             }
-            scroll.addView(chips, new FrameLayout.LayoutParams(-2, -2));
-            return scroll;
         }
 
         void showStatus(Context context, CharSequence message, boolean isError) {
@@ -842,14 +860,15 @@ public final class TranslatorFragment extends CustomScreenFragment {
 
         /** Builds the save/test input. Fields the selected type does not use are blanked. */
         TranslatorConfig.CustomProvider draft() {
+            boolean usesLlm = TranslatorConfig.usesLlmFields(type);
             return new TranslatorConfig.CustomProvider(
                     id,
                     type,
                     name.getText().toString(),
                     type == TranslatorConfig.CustomType.DEEPL ? "" : url.getText().toString(),
-                    type == TranslatorConfig.CustomType.OPENAI ? model.getText().toString() : "",
+                    usesLlm ? model.getText().toString() : "",
                     apiKey.getText().toString(),
-                    type == TranslatorConfig.CustomType.OPENAI ? systemPrompt.getText().toString() : ""
+                    usesLlm ? systemPrompt.getText().toString() : ""
             );
         }
 
@@ -863,15 +882,19 @@ public final class TranslatorFragment extends CustomScreenFragment {
                 entry.getValue().setChecked(entry.getKey() == type);
             }
 
-            boolean isOpenAi = type == TranslatorConfig.CustomType.OPENAI;
-            presetsBar.setVisibility(isOpenAi ? View.VISIBLE : View.GONE);
+            boolean usesLlm = TranslatorConfig.usesLlmFields(type);
+            String[][] presets = presetsFor(type);
+            if (presets != null) {
+                populatePresets(presetChips.getContext(), presets);
+                presetsBar.setVisibility(View.VISIBLE);
+            } else {
+                presetsBar.setVisibility(View.GONE);
+            }
 
             // Replace an empty URL or an untouched default from any type; keep a user-edited URL.
             String defaultUrl = defaultUrl(type);
             String currentUrl = url.getText().toString();
-            if (defaultUrl != null && (currentUrl.isEmpty()
-                    || currentUrl.equals(OPENAI_URL)
-                    || currentUrl.equals(LIBRETRANSLATE_URL))) {
+            if (defaultUrl != null && isDefaultUrl(currentUrl)) {
                 url.setText(defaultUrl);
             }
             url.setVisibility(type == TranslatorConfig.CustomType.DEEPL ? View.GONE : View.VISIBLE);
@@ -880,20 +903,47 @@ public final class TranslatorFragment extends CustomScreenFragment {
             urlHint.setVisibility(hint == null ? View.GONE : View.VISIBLE);
             if (hint != null) urlHint.setText(hint);
 
-            model.setVisibility(isOpenAi ? View.VISIBLE : View.GONE);
-            systemPrompt.setVisibility(isOpenAi ? View.VISIBLE : View.GONE);
-            systemPromptHint.setVisibility(isOpenAi ? View.VISIBLE : View.GONE);
-            apiKey.setHint(StringRef.str(type == TranslatorConfig.CustomType.DEEPL
+            model.setVisibility(usesLlm ? View.VISIBLE : View.GONE);
+            systemPrompt.setVisibility(usesLlm ? View.VISIBLE : View.GONE);
+            systemPromptHint.setVisibility(usesLlm ? View.VISIBLE : View.GONE);
+            boolean requiresKey = type == TranslatorConfig.CustomType.DEEPL
+                    || type == TranslatorConfig.CustomType.ANTHROPIC
+                    || type == TranslatorConfig.CustomType.GEMINI;
+            apiKey.setHint(StringRef.str(requiresKey
                     ? "piko_newx_translator_field_api_key"
                     : "piko_newx_translator_field_api_key_optional"));
+        }
+
+        private static boolean isDefaultUrl(String candidate) {
+            return candidate.isEmpty()
+                    || candidate.equals(OPENAI_URL)
+                    || candidate.equals(ANTHROPIC_URL)
+                    || candidate.equals(GEMINI_URL)
+                    || candidate.equals(DEEPLX_URL)
+                    || candidate.equals(LIBRETRANSLATE_URL)
+                    || candidate.equals(LINGVA_URL);
+        }
+
+        @Nullable
+        private static String[][] presetsFor(TranslatorConfig.CustomType type) {
+            return switch (type) {
+                case OPENAI -> OPENAI_PRESETS;
+                case ANTHROPIC -> ANTHROPIC_PRESETS;
+                case GEMINI -> GEMINI_PRESETS;
+                case DEEPL, DEEPLX, LIBRETRANSLATE, LINGVA -> null;
+            };
         }
 
         @Nullable
         private static String defaultUrl(TranslatorConfig.CustomType type) {
             return switch (type) {
                 case OPENAI -> OPENAI_URL;
-                case LIBRETRANSLATE -> LIBRETRANSLATE_URL;
+                case ANTHROPIC -> ANTHROPIC_URL;
+                case GEMINI -> GEMINI_URL;
                 case DEEPL -> null;
+                case DEEPLX -> DEEPLX_URL;
+                case LIBRETRANSLATE -> LIBRETRANSLATE_URL;
+                case LINGVA -> LINGVA_URL;
             };
         }
 
@@ -901,8 +951,12 @@ public final class TranslatorFragment extends CustomScreenFragment {
         private static CharSequence hint(TranslatorConfig.CustomType type) {
             return switch (type) {
                 case OPENAI -> StringRef.str("piko_newx_translator_openai_hint");
+                case ANTHROPIC -> StringRef.str("piko_newx_translator_anthropic_hint");
+                case GEMINI -> StringRef.str("piko_newx_translator_gemini_hint");
                 case DEEPL -> StringRef.str("piko_newx_translator_deepl_hint");
+                case DEEPLX -> StringRef.str("piko_newx_translator_deeplx_hint");
                 case LIBRETRANSLATE -> null;
+                case LINGVA -> StringRef.str("piko_newx_translator_lingva_hint");
             };
         }
     }

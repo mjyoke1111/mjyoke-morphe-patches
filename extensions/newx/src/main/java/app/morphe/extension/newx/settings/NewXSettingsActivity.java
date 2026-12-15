@@ -21,7 +21,9 @@ public final class NewXSettingsActivity extends PikoSettingsActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         RtlOverrideHelper.applyConfigurationLtr(this);
+        NewXSettingsSearchEnhancer.install();
         super.onCreate(savedInstanceState);
+        NewXSettingsSearchEnhancer.install();
         RtlOverrideHelper.applyToActivity(this);
     }
 

@@ -13,8 +13,9 @@ import java.util.Set;
 import app.morphe.extension.crimera.settings.SettingsRegistry;
 
 /**
- * Filters NewX Explore (URP) tabs and Notification tabs according to user preferences while
- * guaranteeing that at least one tab always remains visible so pagers never receive an empty list.
+ * Filters NewX Explore (URP) tabs, Notification tabs, and Search tabs according to user
+ * preferences while guaranteeing that at least one tab always remains visible so pagers never
+ * receive an empty list.
  */
 @SuppressWarnings("unused")
 public final class ExploreTabFilter {
@@ -23,6 +24,12 @@ public final class ExploreTabFilter {
     public static final String EXPLORE_NEWS = "news";
     public static final String EXPLORE_SPORTS = "sports";
     public static final String EXPLORE_ENTERTAINMENT = "entertainment";
+
+    public static final String SEARCH_TOP = "Top";
+    public static final String SEARCH_LATEST = "Latest";
+    public static final String SEARCH_PEOPLE = "People";
+    public static final String SEARCH_MEDIA = "Media";
+    public static final String SEARCH_LISTS = "Lists";
 
     private ExploreTabFilter() {}
 
@@ -234,6 +241,130 @@ public final class ExploreTabFilter {
         return trimmed;
     }
 
+    /**
+     * Normalizes a search tab enum name onto its canonical choice key (case-insensitive).
+     */
+    @Nullable
+    public static String canonicalSearchTabId(@Nullable String rawId) {
+        if (rawId == null) {
+            return null;
+        }
+        String trimmed = rawId.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if ("top".equalsIgnoreCase(trimmed)) {
+            return SEARCH_TOP;
+        }
+        if ("latest".equalsIgnoreCase(trimmed)) {
+            return SEARCH_LATEST;
+        }
+        if ("people".equalsIgnoreCase(trimmed)) {
+            return SEARCH_PEOPLE;
+        }
+        if ("media".equalsIgnoreCase(trimmed)) {
+            return SEARCH_MEDIA;
+        }
+        if ("lists".equalsIgnoreCase(trimmed)) {
+            return SEARCH_LISTS;
+        }
+        return trimmed;
+    }
+
+    private static boolean isSearchTabHidden(
+            @Nullable String rawTabType,
+            @NonNull Set<String> hiddenTabs
+    ) {
+        String canonical = canonicalSearchTabId(rawTabType);
+        if (canonical == null) {
+            return false;
+        }
+        if (hiddenTabs.contains(canonical)) {
+            return true;
+        }
+        for (String hidden : hiddenTabs) {
+            if (hidden != null && canonical.equalsIgnoreCase(hidden.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Pure testable Search tab filter. Matches tab names case-insensitively and always preserves
+     * at least one tab so the search tab pager never receives an empty list.
+     */
+    @NonNull
+    public static <T> List<T> filterSearchTabList(
+            @NonNull List<T> tabs,
+            @Nullable Set<String> hiddenTabs,
+            @NonNull SearchTabInspector<T> inspector
+    ) {
+        if (tabs.size() <= 1 || hiddenTabs == null || hiddenTabs.isEmpty()) {
+            return tabs;
+        }
+        ArrayList<T> kept = new ArrayList<>(tabs.size());
+        for (T tab : tabs) {
+            if (!isSearchTabHidden(inspector.tabTypeOf(tab), hiddenTabs)) {
+                kept.add(tab);
+            }
+        }
+        if (kept.isEmpty()) {
+            return tabs;
+        }
+        return kept;
+    }
+
+    @Nullable
+    private static String enumNameOf(@Nullable Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Enum<?>) {
+            return ((Enum<?>) value).name();
+        }
+        return value.toString();
+    }
+
+    private static boolean sameSearchTabEnum(@NonNull Object first, @NonNull Object second) {
+        if (first == second || first.equals(second)) {
+            return true;
+        }
+        String firstName = enumNameOf(first);
+        String secondName = enumNameOf(second);
+        return firstName != null && secondName != null && firstName.equalsIgnoreCase(secondName);
+    }
+
+    /**
+     * Pure testable initial search tab resolver. If {@code requestedTab} is present among
+     * {@code availableTabs}, keeps it; otherwise selects the first visible tab's enum so search
+     * automatically lands on a visible tab when e.g. {@code Top} is hidden.
+     */
+    @Nullable
+    public static <T> Object resolveInitialSearchTab(
+            @Nullable Object requestedTab,
+            @Nullable List<T> availableTabs,
+            @NonNull SearchTabEnumExtractor<? super T> extractor
+    ) {
+        if (availableTabs == null || availableTabs.isEmpty()) {
+            return requestedTab;
+        }
+        Object firstVisible = null;
+        for (T tab : availableTabs) {
+            Object tabEnum = extractor.tabEnumOf(tab);
+            if (tabEnum == null) {
+                continue;
+            }
+            if (firstVisible == null) {
+                firstVisible = tabEnum;
+            }
+            if (requestedTab != null && sameSearchTabEnum(requestedTab, tabEnum)) {
+                return requestedTab;
+            }
+        }
+        return firstVisible != null ? firstVisible : requestedTab;
+    }
+
     /** Hooked into NewX's URP segmented timeline list parser (`com.x.repositories.urp.b->a`). */
     @Nullable
     public static List<Object> filterExploreTabs(@Nullable List<Object> tabs) {
@@ -298,6 +429,76 @@ public final class ExploreTabFilter {
         return result;
     }
 
+    /**
+     * Hooked into NewX's Search results tab array builder right before {@code immutableListOf}.
+     * Preserves exact runtime array component type and always keeps at least one tab.
+     */
+    @Nullable
+    public static Object[] filterSearchTabs(@Nullable Object[] tabs) {
+        if (tabs == null || tabs.length <= 1) {
+            return tabs;
+        }
+        Set<String> hidden =
+                SettingsRegistry.getStringSetOrDefault(
+                        "newx.navigation.hidden_search_tabs",
+                        Collections.<String>emptySet()
+                );
+        return filterSearchTabArray(tabs, hidden, ExploreTabFilter::readSearchTabType);
+    }
+
+    /** Pure testable array-preserving Search tab filter. */
+    @Nullable
+    static Object[] filterSearchTabArray(
+            @Nullable Object[] tabs,
+            @Nullable Set<String> hiddenTabs,
+            @NonNull SearchTabInspector<Object> inspector
+    ) {
+        if (tabs == null || tabs.length <= 1 || hiddenTabs == null || hiddenTabs.isEmpty()) {
+            return tabs;
+        }
+        ArrayList<Object> input = new ArrayList<>(tabs.length);
+        Collections.addAll(input, tabs);
+        List<Object> kept = filterSearchTabList(input, hiddenTabs, inspector);
+        if (kept.size() == tabs.length) {
+            return tabs;
+        }
+        Class<?> componentType = tabs.getClass().getComponentType();
+        Object[] result = (Object[]) Array.newInstance(
+                componentType != null ? componentType : Object.class,
+                kept.size()
+        );
+        for (int i = 0; i < kept.size(); i++) {
+            result[i] = kept.get(i);
+        }
+        return result;
+    }
+
+    /**
+     * Hooked at entry to NewX's Search tab pages builder so if the requested initial tab (e.g.
+     * {@code Top}) is hidden, the first visible tab is selected automatically.
+     */
+    @Nullable
+    public static Object resolveInitialSearchTab(
+            @Nullable Object requestedTab,
+            @Nullable List<?> availableTabs
+    ) {
+        return resolveInitialSearchTab(requestedTab, availableTabs, ExploreTabFilter::readSearchTabEnum);
+    }
+
+    /** Array overload for resolving the initial search tab against a filtered tab array. */
+    @Nullable
+    public static Object resolveInitialSearchTab(
+            @Nullable Object requestedTab,
+            @Nullable Object[] availableTabs
+    ) {
+        if (availableTabs == null || availableTabs.length == 0) {
+            return requestedTab;
+        }
+        ArrayList<Object> list = new ArrayList<>(availableTabs.length);
+        Collections.addAll(list, availableTabs);
+        return resolveInitialSearchTab(requestedTab, list, ExploreTabFilter::readSearchTabEnum);
+    }
+
     /** Patched at build time to read {@code UrpTimeline.title}. */
     @Nullable
     public static String urpTimelineTitleOf(@Nullable Object urpTimeline) {
@@ -316,6 +517,18 @@ public final class ExploreTabFilter {
         return null;
     }
 
+    /** Patched at build time to read {@code SearchTab.searchType} (the search tab enum). */
+    @Nullable
+    public static Object readSearchTabEnum(@Nullable Object searchTab) {
+        return null;
+    }
+
+    /** Reads the canonical enum name of a search tab wrapper. */
+    @Nullable
+    public static String readSearchTabType(@Nullable Object searchTab) {
+        return enumNameOf(readSearchTabEnum(searchTab));
+    }
+
     public interface ExploreTabInspector<T> {
         @Nullable
         String titleOf(T tab);
@@ -327,5 +540,15 @@ public final class ExploreTabFilter {
     public interface NotificationTabInspector<T> {
         @Nullable
         String tabIdOf(T tab);
+    }
+
+    public interface SearchTabInspector<T> {
+        @Nullable
+        String tabTypeOf(T tab);
+    }
+
+    public interface SearchTabEnumExtractor<T> {
+        @Nullable
+        Object tabEnumOf(T tab);
     }
 }

@@ -6,6 +6,7 @@ import android.content.Context;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import app.morphe.extension.crimera.settings.SettingsHost;
 import app.morphe.extension.crimera.settings.SettingsRegistry;
@@ -47,6 +48,17 @@ public final class NewXSettingsHost {
                 .beforeBackup(NewXSettingsHost::loadStoresForBackup)
                 .contributor(BuiltInSettings::register)
                 .build());
+        NewXSettingsSearchEnhancer.installIfLoaded();
+    }
+
+    /** Convenience entry point to reset a single category's settings and custom stores. */
+    public static int resetCategory(Context context, String categoryId) {
+        return CategoryResetManager.resetCategory(context, categoryId);
+    }
+
+    /** Convenience entry point to display the per-category reset picker sheet. */
+    public static void showCategoryResetPicker(Activity activity) {
+        CategoryResetManager.showCategoryResetPicker(activity);
     }
 
     /** The backup exports whatever settings are loaded, so create the lazily built stores first. */
@@ -162,12 +174,28 @@ public final class NewXSettingsHost {
         }
     }
 
-    private static String strOrFallback(String key, String fallback) {
+    static String strOrFallback(String key, String fallback) {
         try {
             String value = StringRef.str(key);
             if (value != null && !value.isEmpty() && !value.equals(key)) return value;
-        } catch (RuntimeException ignored) {
+        } catch (Throwable ignored) {
         }
         return fallback;
+    }
+
+    static String strOrFallback(String key, String fallback, Object... args) {
+        if (args == null || args.length == 0) {
+            return strOrFallback(key, fallback);
+        }
+        try {
+            String value = StringRef.str(key, args);
+            if (value != null && !value.isEmpty() && !value.equals(key)) return value;
+        } catch (Throwable ignored) {
+        }
+        try {
+            return String.format(Locale.getDefault(), fallback, args);
+        } catch (RuntimeException ignored) {
+            return fallback;
+        }
     }
 }

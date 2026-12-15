@@ -186,7 +186,7 @@ public final class InlineDownloadButton {
             boolean longPress,
             boolean silentIfEmpty
     ) {
-        final List<DownloadItem> downloads;
+        List<DownloadItem> downloads;
         final DownloadFileName.PostContext postContext;
         final String username;
         try {
@@ -211,6 +211,24 @@ public final class InlineDownloadButton {
             return;
         }
         if (downloads.isEmpty()) {
+            Object legacyCard = legacyCardFor(post);
+            if (legacyCard != null) {
+                BroadcastStreamResolver.BroadcastMetadata broadcast =
+                        BroadcastStreamResolver.parseMetadata(legacyCard);
+                if (broadcast != null) {
+                    if (broadcast.isLive()) {
+                        NewXUtils.runOnUiThread(() -> NewXInAppNotification.show(
+                                "Broadcast is still live \u2014 replay will be downloadable after stream ends"));
+                        return;
+                    }
+                    DownloadItem streamItem = BroadcastStreamResolver.resolve(broadcast);
+                    if (streamItem != null) {
+                        downloads = Collections.singletonList(streamItem);
+                    }
+                }
+            }
+        }
+        if (downloads.isEmpty()) {
             if (!silentIfEmpty) {
                 NewXUtils.runOnUiThread(() ->
                         NewXInAppNotification.showForUser("No downloadable media found", username));
@@ -218,8 +236,9 @@ public final class InlineDownloadButton {
             return;
         }
 
+        final List<DownloadItem> mediaDownloads = downloads;
         // Resolve destinations before queueing; never fall back to an app-private folder.
-        NewXDownloadFolders.DestinationState[] destinations = destinations(context, downloads);
+        NewXDownloadFolders.DestinationState[] destinations = destinations(context, mediaDownloads);
         boolean imagesMissing = needsFolderPrompt(destinations[0]);
         boolean videosMissing = needsFolderPrompt(destinations[1]);
         if (imagesMissing || videosMissing) {
@@ -241,8 +260,8 @@ public final class InlineDownloadButton {
             return;
         }
 
-        if (downloads.size() == 1) {
-            DownloadItem single = downloads.get(0);
+        if (mediaDownloads.size() == 1) {
+            DownloadItem single = mediaDownloads.get(0);
             boolean hasChooserChoices = single.resolutionOptions.size() > 1
                     || ResolutionChooserDialog.canExtractAudio(single);
             // A saved quality preference makes a tap download straight away, which would leave no
@@ -268,10 +287,10 @@ public final class InlineDownloadButton {
 
         // Long press downloads everything without the picker.
         if (longPress) {
-            enqueueAllDownloads(context, downloads, postContext, username);
+            enqueueAllDownloads(context, mediaDownloads, postContext, username);
             return;
         }
-        NewXUtils.runOnUiThread(() -> showMediaPicker(context, downloads, username, postContext));
+        NewXUtils.runOnUiThread(() -> showMediaPicker(context, mediaDownloads, username, postContext));
     }
 
     private static boolean isEnabled() {
@@ -292,18 +311,22 @@ public final class InlineDownloadButton {
         try {
             Object canonicalPost = canonicalPost(post);
             if (hasCompositionDownloadableMedia(mediaForCanonical(canonicalPost))) return true;
+            if (hasBroadcastMedia(legacyCardForCanonical(canonicalPost))) return true;
 
             Object repostedPost = getRepostedPost(post);
             if (repostedPost != null) {
                 Object repostedCanonicalPost = getRepostedCanonicalPost(repostedPost);
-                if (hasCompositionDownloadableMedia(mediaForCanonical(repostedCanonicalPost))) {
+                if (hasCompositionDownloadableMedia(mediaForCanonical(repostedCanonicalPost))
+                        || hasBroadcastMedia(legacyCardForCanonical(repostedCanonicalPost))) {
                     return true;
                 }
             }
 
             Object quotedPost = getQuotedPost(post);
             if (quotedPost != null) {
-                return hasCompositionDownloadableMedia(mediaForCanonical(canonicalPost(quotedPost)));
+                Object quotedCanonicalPost = canonicalPost(quotedPost);
+                return hasCompositionDownloadableMedia(mediaForCanonical(quotedCanonicalPost))
+                        || hasBroadcastMedia(legacyCardForCanonical(quotedCanonicalPost));
             }
             return false;
         } catch (RuntimeException exception) {
@@ -372,6 +395,10 @@ public final class InlineDownloadButton {
 
     private static Object getPostMedia(Object canonicalPost) {
         throw unpatchedBridge("getPostMedia");
+    }
+
+    private static Object getPostLegacyCard(Object canonicalPost) {
+        throw unpatchedBridge("getPostLegacyCard");
     }
 
     private static Object getRepostedPost(Object post) {
@@ -485,6 +512,43 @@ public final class InlineDownloadButton {
         if (canonicalPost == null) return java.util.Collections.emptyList();
         Object media = getPostMedia(canonicalPost);
         return media instanceof List<?> list ? list : java.util.Collections.emptyList();
+    }
+
+    private static Object legacyCardForCanonical(Object canonicalPost) {
+        if (canonicalPost == null) return null;
+        return getPostLegacyCard(canonicalPost);
+    }
+
+    static Object legacyCardFor(Object post) {
+        if (post == null) return null;
+
+        try {
+            Object canonicalPost = canonicalPost(post);
+            Object canonicalCard = legacyCardForCanonical(canonicalPost);
+            if (hasBroadcastMedia(canonicalCard)) return canonicalCard;
+
+            Object repostedPost = getRepostedPost(post);
+            if (repostedPost != null) {
+                Object repostedCanonicalPost = getRepostedCanonicalPost(repostedPost);
+                Object repostedCard = legacyCardForCanonical(repostedCanonicalPost);
+                if (hasBroadcastMedia(repostedCard)) return repostedCard;
+            }
+
+            Object quotedPost = getQuotedPost(post);
+            if (quotedPost != null) {
+                Object quotedCanonicalPost = canonicalPost(quotedPost);
+                Object quotedCard = legacyCardForCanonical(quotedCanonicalPost);
+                if (hasBroadcastMedia(quotedCard)) return quotedCard;
+            }
+            return null;
+        } catch (RuntimeException exception) {
+            NewXLogger.printException(() -> "Failed to read NewX legacy card", exception);
+            return null;
+        }
+    }
+
+    static boolean hasBroadcastMedia(Object legacyCard) {
+        return BroadcastStreamResolver.isBroadcast(legacyCard);
     }
 
     /**
@@ -602,13 +666,15 @@ public final class InlineDownloadButton {
         if (variants.isEmpty()) return null;
 
         boolean isGif = value.startsWith("MediaContentGif(");
-        boolean exportGifPref = isGif && exportGifAsAnimatedGifSafe();
+        String gifFormat = isGif ? gifFormatSafe() : DownloadSettings.GIF_FORMAT_MP4;
         String label = isGif ? "GIF" : "Video";
         List<DownloadItem> options = new ArrayList<>(variants.size());
         for (Variant variant : variants) {
-            boolean exportAsGif = exportGifPref && DownloadRemuxer.isGifSourceUrl(variant.url);
-            String extension = exportAsGif ? "gif" : "mp4";
-            String mimeType = exportAsGif ? "image/gif" : "video/mp4";
+            boolean gifSource = isGif && DownloadRemuxer.isGifSourceUrl(variant.url);
+            boolean exportAsGif = gifSource && DownloadSettings.GIF_FORMAT_GIF.equals(gifFormat);
+            boolean exportAsWebp = gifSource && DownloadSettings.GIF_FORMAT_WEBP.equals(gifFormat);
+            String extension = exportAsGif ? "gif" : (exportAsWebp ? "webp" : "mp4");
+            String mimeType = exportAsGif ? "image/gif" : (exportAsWebp ? "image/webp" : "video/mp4");
             String optionLabel = variant.resolution != null ? variant.resolution : label;
             String detail = formatBitRate(variant.bitRate);
             options.add(new DownloadItem(
@@ -640,11 +706,11 @@ public final class InlineDownloadButton {
         );
     }
 
-    private static boolean exportGifAsAnimatedGifSafe() {
+    private static String gifFormatSafe() {
         try {
-            return DownloadSettings.exportGifAsAnimatedGif();
+            return DownloadSettings.gifFormat();
         } catch (RuntimeException ignored) {
-            return false;
+            return DownloadSettings.GIF_FORMAT_MP4;
         }
     }
 
@@ -1116,7 +1182,9 @@ public final class InlineDownloadButton {
         return item != null
                 && item.mimeType != null
                 && item.mimeType.startsWith("image/")
-                && !item.mimeType.equalsIgnoreCase("image/gif");
+                && !item.mimeType.equalsIgnoreCase("image/gif")
+                && !DownloadRemuxer.isGifSourceUrl(item.url)
+                && (item.label == null || !item.label.toLowerCase(java.util.Locale.ROOT).contains("gif"));
     }
 
     static DownloadItem selectImageOption(DownloadItem item, String preference) {

@@ -28,6 +28,7 @@ public final class PostFilterRuleStore {
         DUPLICATE_PHRASE,
         INVALID_REGEX,
         REGEX_TOO_LONG,
+        INVALID_LANGUAGE,
     }
 
     public static final class BulkAddResult {
@@ -68,16 +69,24 @@ public final class PostFilterRuleStore {
         private final List<String> usernamePhrases;
         private final List<String> displayNamePhrases;
         private final List<String> urlPhrases;
-        private final List<PostFilterRule> advancedContentRules;
-        private final List<PostFilterRule> advancedUsernameRules;
-        private final List<PostFilterRule> advancedDisplayNameRules;
-        private final List<PostFilterRule> advancedUrlRules;
+        private final List<String> hashtagPhrases;
+        private final List<PostFilterRule> advancedRules;
+        private final boolean hasContentRules;
+        private final boolean hasUsernameRules;
+        private final boolean hasDisplayNameRules;
+        private final boolean hasUrlRules;
+        private final boolean hasHashtagRules;
+        private final boolean hasMediaFilterRules;
+        private final boolean hasLanguageFilterRules;
+        private final boolean hasTimelineScopeRules;
+        private final boolean hasExpiringRules;
         // Built once on first filter pass; snapshots are cached, so the
         // automaton cost amortizes across all timeline loads until rules change.
         private volatile PhraseMatcher contentMatcher;
         private volatile PhraseMatcher usernameMatcher;
         private volatile PhraseMatcher displayNameMatcher;
         private volatile PhraseMatcher urlMatcher;
+        private volatile PhraseMatcher hashtagMatcher;
 
         private Snapshot(List<PostFilterRule> source) {
             rules = Collections.unmodifiableList(new ArrayList<>(source));
@@ -85,42 +94,66 @@ public final class PostFilterRuleStore {
             List<String> usernames = new ArrayList<>();
             List<String> displayNames = new ArrayList<>();
             List<String> urls = new ArrayList<>();
-            List<PostFilterRule> advContent = new ArrayList<>();
-            List<PostFilterRule> advUsernames = new ArrayList<>();
-            List<PostFilterRule> advDisplayNames = new ArrayList<>();
-            List<PostFilterRule> advUrls = new ArrayList<>();
+            List<String> hashtags = new ArrayList<>();
+            List<PostFilterRule> advanced = new ArrayList<>();
+            boolean anyContent = false;
+            boolean anyUsername = false;
+            boolean anyDisplayName = false;
+            boolean anyUrl = false;
+            boolean anyHashtag = false;
+            boolean anyMedia = false;
+            boolean anyLanguage = false;
+            boolean anyTimelineScope = false;
+            boolean anyExpiring = false;
+
             for (PostFilterRule rule : rules) {
                 if (!rule.isEnabled()) continue;
-                boolean fastPath = rule.isFastPathSubstring();
-                if (rule.matchesContent()) {
-                    if (fastPath) content.add(rule.getNormalizedPhrase());
-                    else advContent.add(rule);
+                if (rule.hasMediaFilter()) anyMedia = true;
+                if (rule.hasLanguageFilter()) anyLanguage = true;
+                if (rule.getTimelineScope() != PostFilterRule.TimelineScope.ALL) anyTimelineScope = true;
+                if (rule.getExpiresAtMs() > PostFilterRule.EXPIRES_NEVER) anyExpiring = true;
+
+                boolean standalone = rule.isStandaloneFilter();
+                if (!standalone) {
+                    if (rule.matchesContent()) anyContent = true;
+                    if (rule.matchesUsernames()) anyUsername = true;
+                    if (rule.matchesDisplayNames()) anyDisplayName = true;
+                    if (rule.matchesUrls()) anyUrl = true;
+                    if (rule.matchesHashtags()) anyHashtag = true;
                 }
-                if (rule.matchesUsernames()) {
-                    if (fastPath) {
+
+                if (rule.isFastPathSubstring()) {
+                    if (rule.matchesContent()) content.add(rule.getNormalizedPhrase());
+                    if (rule.matchesUsernames()) {
                         String u = rule.getNormalizedUsernamePhrase();
                         if (!u.isEmpty()) usernames.add(u);
-                    } else {
-                        advUsernames.add(rule);
                     }
-                }
-                if (rule.matchesDisplayNames()) {
-                    if (fastPath) displayNames.add(rule.getNormalizedPhrase());
-                    else advDisplayNames.add(rule);
-                }
-                if (rule.matchesUrls()) {
-                    if (fastPath) urls.add(rule.getNormalizedPhrase());
-                    else advUrls.add(rule);
+                    if (rule.matchesDisplayNames()) displayNames.add(rule.getNormalizedPhrase());
+                    if (rule.matchesUrls()) urls.add(rule.getNormalizedPhrase());
+                    if (rule.matchesHashtags()) {
+                        String h = rule.getNormalizedHashtagPhrase();
+                        if (!h.isEmpty()) hashtags.add(h);
+                    }
+                } else {
+                    advanced.add(rule);
                 }
             }
+
             contentPhrases = Collections.unmodifiableList(content);
             usernamePhrases = Collections.unmodifiableList(usernames);
             displayNamePhrases = Collections.unmodifiableList(displayNames);
             urlPhrases = Collections.unmodifiableList(urls);
-            advancedContentRules = Collections.unmodifiableList(advContent);
-            advancedUsernameRules = Collections.unmodifiableList(advUsernames);
-            advancedDisplayNameRules = Collections.unmodifiableList(advDisplayNames);
-            advancedUrlRules = Collections.unmodifiableList(advUrls);
+            hashtagPhrases = Collections.unmodifiableList(hashtags);
+            advancedRules = Collections.unmodifiableList(advanced);
+            hasContentRules = anyContent;
+            hasUsernameRules = anyUsername;
+            hasDisplayNameRules = anyDisplayName;
+            hasUrlRules = anyUrl;
+            hasHashtagRules = anyHashtag;
+            hasMediaFilterRules = anyMedia;
+            hasLanguageFilterRules = anyLanguage;
+            hasTimelineScopeRules = anyTimelineScope;
+            hasExpiringRules = anyExpiring;
         }
 
         public List<PostFilterRule> getRules() {
@@ -135,20 +168,12 @@ public final class PostFilterRuleStore {
             return usernamePhrases;
         }
 
-        List<PostFilterRule> advancedContentRules() {
-            return advancedContentRules;
+        List<String> hashtagPhrases() {
+            return hashtagPhrases;
         }
 
-        List<PostFilterRule> advancedUsernameRules() {
-            return advancedUsernameRules;
-        }
-
-        List<PostFilterRule> advancedDisplayNameRules() {
-            return advancedDisplayNameRules;
-        }
-
-        List<PostFilterRule> advancedUrlRules() {
-            return advancedUrlRules;
+        List<PostFilterRule> advancedRules() {
+            return advancedRules;
         }
 
         PhraseMatcher contentMatcher() {
@@ -183,24 +208,57 @@ public final class PostFilterRuleStore {
             return matcher;
         }
 
+        PhraseMatcher hashtagMatcher() {
+            PhraseMatcher matcher = hashtagMatcher;
+            if (matcher != null) return matcher;
+            matcher = PhraseMatcher.of(hashtagPhrases);
+            hashtagMatcher = matcher;
+            return matcher;
+        }
+
         public boolean hasEnabledRules() {
-            return hasContentRules() || hasUsernameRules() || hasDisplayNameRules() || hasUrlRules();
+            return !contentPhrases.isEmpty()
+                    || !usernamePhrases.isEmpty()
+                    || !displayNamePhrases.isEmpty()
+                    || !urlPhrases.isEmpty()
+                    || !hashtagPhrases.isEmpty()
+                    || !advancedRules.isEmpty();
         }
 
         public boolean hasContentRules() {
-            return !contentPhrases.isEmpty() || !advancedContentRules.isEmpty();
+            return hasContentRules;
         }
 
         public boolean hasUsernameRules() {
-            return !usernamePhrases.isEmpty() || !advancedUsernameRules.isEmpty();
+            return hasUsernameRules;
         }
 
         public boolean hasDisplayNameRules() {
-            return !displayNamePhrases.isEmpty() || !advancedDisplayNameRules.isEmpty();
+            return hasDisplayNameRules;
         }
 
         public boolean hasUrlRules() {
-            return !urlPhrases.isEmpty() || !advancedUrlRules.isEmpty();
+            return hasUrlRules;
+        }
+
+        public boolean hasHashtagRules() {
+            return hasHashtagRules;
+        }
+
+        public boolean hasMediaFilterRules() {
+            return hasMediaFilterRules;
+        }
+
+        public boolean hasLanguageFilterRules() {
+            return hasLanguageFilterRules;
+        }
+
+        public boolean hasTimelineScopeRules() {
+            return hasTimelineScopeRules;
+        }
+
+        public boolean hasExpiringRules() {
+            return hasExpiringRules;
         }
     }
 
@@ -262,9 +320,52 @@ public final class PostFilterRuleStore {
         }
     }
 
+    public int pruneExpired() {
+        return pruneExpired(System.currentTimeMillis());
+    }
+
+    public int pruneExpired(long nowMs) {
+        ensureLoaded();
+        synchronized (lock) {
+            if (loadCorrupted) return 0;
+            List<PostFilterRule> current = cachedSnapshot.rules;
+            if (current.isEmpty()) return 0;
+            List<PostFilterRule> remaining = null;
+            int removed = 0;
+            for (int index = 0; index < current.size(); index++) {
+                PostFilterRule rule = current.get(index);
+                if (rule.isExpired(nowMs)) {
+                    if (remaining == null) {
+                        remaining = new ArrayList<>(current.subList(0, index));
+                    }
+                    removed++;
+                } else if (remaining != null) {
+                    remaining.add(rule);
+                }
+            }
+            if (removed > 0 && remaining != null) {
+                publish(remaining);
+            }
+            return removed;
+        }
+    }
+
     public PostFilterRule add(String phrase, boolean matchContent, boolean matchUsernames) {
-        return save(null, phrase, matchContent, matchUsernames, false, false,
-                PostFilterRule.MatchMode.SUBSTRING, false);
+        return save(
+                null,
+                phrase,
+                matchContent,
+                matchUsernames,
+                false,
+                false,
+                false,
+                PostFilterRule.MatchMode.SUBSTRING,
+                false,
+                PostFilterRule.MediaFilter.ANY,
+                PostFilterRule.TimelineScope.ALL,
+                "",
+                PostFilterRule.EXPIRES_NEVER
+        );
     }
 
     public PostFilterRule add(
@@ -276,8 +377,52 @@ public final class PostFilterRuleStore {
             PostFilterRule.MatchMode matchMode,
             boolean caseSensitive
     ) {
-        return save(null, phrase, matchContent, matchUsernames, matchDisplayNames, matchUrls,
-                matchMode, caseSensitive);
+        return save(
+                null,
+                phrase,
+                matchContent,
+                matchUsernames,
+                matchDisplayNames,
+                matchUrls,
+                false,
+                matchMode,
+                caseSensitive,
+                PostFilterRule.MediaFilter.ANY,
+                PostFilterRule.TimelineScope.ALL,
+                "",
+                PostFilterRule.EXPIRES_NEVER
+        );
+    }
+
+    public PostFilterRule add(
+            String phrase,
+            boolean matchContent,
+            boolean matchUsernames,
+            boolean matchDisplayNames,
+            boolean matchUrls,
+            boolean matchHashtags,
+            PostFilterRule.MatchMode matchMode,
+            boolean caseSensitive,
+            @Nullable PostFilterRule.MediaFilter mediaFilter,
+            @Nullable PostFilterRule.TimelineScope timelineScope,
+            @Nullable String languageFilter,
+            long expiresAtMs
+    ) {
+        return save(
+                null,
+                phrase,
+                matchContent,
+                matchUsernames,
+                matchDisplayNames,
+                matchUrls,
+                matchHashtags,
+                matchMode,
+                caseSensitive,
+                mediaFilter,
+                timelineScope,
+                languageFilter,
+                expiresAtMs
+        );
     }
 
     public PostFilterRule update(
@@ -286,8 +431,21 @@ public final class PostFilterRuleStore {
             boolean matchContent,
             boolean matchUsernames
     ) {
-        return save(id, phrase, matchContent, matchUsernames, false, false,
-                PostFilterRule.MatchMode.SUBSTRING, false);
+        return save(
+                id,
+                phrase,
+                matchContent,
+                matchUsernames,
+                false,
+                false,
+                false,
+                PostFilterRule.MatchMode.SUBSTRING,
+                false,
+                PostFilterRule.MediaFilter.ANY,
+                PostFilterRule.TimelineScope.ALL,
+                "",
+                PostFilterRule.EXPIRES_NEVER
+        );
     }
 
     public PostFilterRule update(
@@ -300,8 +458,53 @@ public final class PostFilterRuleStore {
             PostFilterRule.MatchMode matchMode,
             boolean caseSensitive
     ) {
-        return save(id, phrase, matchContent, matchUsernames, matchDisplayNames, matchUrls,
-                matchMode, caseSensitive);
+        return save(
+                id,
+                phrase,
+                matchContent,
+                matchUsernames,
+                matchDisplayNames,
+                matchUrls,
+                false,
+                matchMode,
+                caseSensitive,
+                PostFilterRule.MediaFilter.ANY,
+                PostFilterRule.TimelineScope.ALL,
+                "",
+                PostFilterRule.EXPIRES_NEVER
+        );
+    }
+
+    public PostFilterRule update(
+            String id,
+            String phrase,
+            boolean matchContent,
+            boolean matchUsernames,
+            boolean matchDisplayNames,
+            boolean matchUrls,
+            boolean matchHashtags,
+            PostFilterRule.MatchMode matchMode,
+            boolean caseSensitive,
+            @Nullable PostFilterRule.MediaFilter mediaFilter,
+            @Nullable PostFilterRule.TimelineScope timelineScope,
+            @Nullable String languageFilter,
+            long expiresAtMs
+    ) {
+        return save(
+                id,
+                phrase,
+                matchContent,
+                matchUsernames,
+                matchDisplayNames,
+                matchUrls,
+                matchHashtags,
+                matchMode,
+                caseSensitive,
+                mediaFilter,
+                timelineScope,
+                languageFilter,
+                expiresAtMs
+        );
     }
 
     public BulkAddResult bulkAdd(
@@ -313,9 +516,43 @@ public final class PostFilterRuleStore {
             PostFilterRule.MatchMode matchMode,
             boolean caseSensitive
     ) {
+        return bulkAdd(
+                multiLineInput,
+                matchContent,
+                matchUsernames,
+                matchDisplayNames,
+                matchUrls,
+                false,
+                matchMode,
+                caseSensitive,
+                PostFilterRule.MediaFilter.ANY,
+                PostFilterRule.TimelineScope.ALL,
+                "",
+                PostFilterRule.EXPIRES_NEVER
+        );
+    }
+
+    public BulkAddResult bulkAdd(
+            String multiLineInput,
+            boolean matchContent,
+            boolean matchUsernames,
+            boolean matchDisplayNames,
+            boolean matchUrls,
+            boolean matchHashtags,
+            PostFilterRule.MatchMode matchMode,
+            boolean caseSensitive,
+            @Nullable PostFilterRule.MediaFilter mediaFilter,
+            @Nullable PostFilterRule.TimelineScope timelineScope,
+            @Nullable String languageFilter,
+            long expiresAtMs
+    ) {
         ensureLoaded();
-        if (!matchContent && !matchUsernames && !matchDisplayNames && !matchUrls) {
+        if (!matchContent && !matchUsernames && !matchDisplayNames && !matchUrls && !matchHashtags) {
             throw new ValidationException(ValidationError.NO_SCOPE);
+        }
+        String trimmedLanguage = languageFilter == null ? "" : languageFilter.trim();
+        if (!PostFilterRule.isValidLanguageFilterInput(trimmedLanguage)) {
+            throw new ValidationException(ValidationError.INVALID_LANGUAGE);
         }
         synchronized (lock) {
             requireNotCorruptedLocked();
@@ -338,8 +575,13 @@ public final class PostFilterRuleStore {
                                 matchUsernames,
                                 matchDisplayNames,
                                 matchUrls,
+                                matchHashtags,
                                 matchMode,
                                 caseSensitive,
+                                mediaFilter,
+                                timelineScope,
+                                trimmedLanguage,
+                                expiresAtMs,
                                 true
                         );
                         String key = dedupKey(candidate);
@@ -429,11 +671,17 @@ public final class PostFilterRuleStore {
             boolean matchUsernames,
             boolean matchDisplayNames,
             boolean matchUrls,
+            boolean matchHashtags,
             PostFilterRule.MatchMode matchMode,
-            boolean caseSensitive
+            boolean caseSensitive,
+            @Nullable PostFilterRule.MediaFilter mediaFilter,
+            @Nullable PostFilterRule.TimelineScope timelineScope,
+            @Nullable String languageFilter,
+            long expiresAtMs
     ) {
         ensureLoaded();
         String trimmedPhrase = phrase == null ? "" : phrase.trim();
+        String trimmedLanguage = languageFilter == null ? "" : languageFilter.trim();
         synchronized (lock) {
             requireNotCorruptedLocked();
             List<PostFilterRule> updated = new ArrayList<>(cachedSnapshot.rules);
@@ -449,8 +697,13 @@ public final class PostFilterRuleStore {
                     matchUsernames,
                     matchDisplayNames,
                     matchUrls,
+                    matchHashtags,
                     matchMode,
                     caseSensitive,
+                    mediaFilter,
+                    timelineScope,
+                    trimmedLanguage,
+                    expiresAtMs,
                     enabled
             );
             String candidateKey = dedupKey(saved);
@@ -477,36 +730,63 @@ public final class PostFilterRuleStore {
             boolean matchUsernames,
             boolean matchDisplayNames,
             boolean matchUrls,
+            boolean matchHashtags,
             PostFilterRule.MatchMode matchMode,
             boolean caseSensitive,
+            @Nullable PostFilterRule.MediaFilter mediaFilter,
+            @Nullable PostFilterRule.TimelineScope timelineScope,
+            String trimmedLanguage,
+            long expiresAtMs,
             boolean enabled
     ) {
-        if (!matchContent && !matchUsernames && !matchDisplayNames && !matchUrls) {
-            throw new ValidationException(ValidationError.NO_SCOPE);
+        if (!PostFilterRule.isValidLanguageFilterInput(trimmedLanguage)) {
+            throw new ValidationException(ValidationError.INVALID_LANGUAGE);
         }
+        PostFilterRule.MediaFilter resolvedMedia =
+                mediaFilter == null ? PostFilterRule.MediaFilter.ANY : mediaFilter;
+        PostFilterRule.TimelineScope resolvedScope =
+                timelineScope == null ? PostFilterRule.TimelineScope.ALL : timelineScope;
         PostFilterRule.MatchMode resolvedMode =
                 matchMode == null ? PostFilterRule.MatchMode.SUBSTRING : matchMode;
-        if (resolvedMode == PostFilterRule.MatchMode.REGEX) {
-            if (trimmedPhrase.isEmpty()) {
+        boolean hasStandaloneCriteria =
+                resolvedMedia != PostFilterRule.MediaFilter.ANY || !trimmedLanguage.isEmpty();
+
+        if (trimmedPhrase.isEmpty()) {
+            if (!hasStandaloneCriteria) {
                 throw new ValidationException(ValidationError.BLANK_PHRASE);
-            }
-            if (trimmedPhrase.length() > PostFilterRule.MAX_REGEX_LENGTH) {
-                throw new ValidationException(ValidationError.REGEX_TOO_LONG);
-            }
-            try {
-                PostFilterRule.compileRegex(trimmedPhrase, caseSensitive);
-            } catch (IllegalArgumentException exception) {
-                throw new ValidationException(ValidationError.INVALID_REGEX);
             }
         } else {
-            boolean usernameOnly = matchUsernames && !matchContent && !matchDisplayNames && !matchUrls;
-            String normalized = usernameOnly
-                    ? PostFilterRule.normalizeUsername(trimmedPhrase)
-                    : PostFilterRule.normalize(trimmedPhrase);
-            if (normalized.isEmpty()) {
-                throw new ValidationException(ValidationError.BLANK_PHRASE);
+            if (!matchContent && !matchUsernames && !matchDisplayNames && !matchUrls && !matchHashtags) {
+                throw new ValidationException(ValidationError.NO_SCOPE);
+            }
+            if (resolvedMode == PostFilterRule.MatchMode.REGEX) {
+                if (trimmedPhrase.length() > PostFilterRule.MAX_REGEX_LENGTH) {
+                    throw new ValidationException(ValidationError.REGEX_TOO_LONG);
+                }
+                try {
+                    PostFilterRule.compileRegex(trimmedPhrase, caseSensitive);
+                } catch (IllegalArgumentException exception) {
+                    throw new ValidationException(ValidationError.INVALID_REGEX);
+                }
+            } else {
+                boolean usernameOnly = matchUsernames
+                        && !matchContent && !matchDisplayNames && !matchUrls && !matchHashtags;
+                boolean hashtagOnly = matchHashtags
+                        && !matchContent && !matchUsernames && !matchDisplayNames && !matchUrls;
+                String normalized;
+                if (usernameOnly) {
+                    normalized = PostFilterRule.normalizeUsername(trimmedPhrase);
+                } else if (hashtagOnly) {
+                    normalized = PostFilterRule.normalizeHashtag(trimmedPhrase);
+                } else {
+                    normalized = PostFilterRule.normalize(trimmedPhrase);
+                }
+                if (normalized.isEmpty()) {
+                    throw new ValidationException(ValidationError.BLANK_PHRASE);
+                }
             }
         }
+
         return new PostFilterRule(
                 id,
                 trimmedPhrase,
@@ -514,19 +794,34 @@ public final class PostFilterRuleStore {
                 matchUsernames,
                 matchDisplayNames,
                 matchUrls,
+                matchHashtags,
                 resolvedMode,
                 caseSensitive,
+                resolvedMedia,
+                resolvedScope,
+                trimmedLanguage,
+                expiresAtMs,
                 enabled
         );
     }
 
     private static String dedupKey(PostFilterRule rule) {
-        if (rule.getMatchMode() == PostFilterRule.MatchMode.SUBSTRING && !rule.isCaseSensitive()) {
+        boolean hasV3Qualifiers = rule.getMediaFilter() != PostFilterRule.MediaFilter.ANY
+                || rule.getTimelineScope() != PostFilterRule.TimelineScope.ALL
+                || !rule.getNormalizedLanguageFilter().isEmpty()
+                || rule.matchesHashtags();
+        if (!hasV3Qualifiers
+                && rule.getMatchMode() == PostFilterRule.MatchMode.SUBSTRING
+                && !rule.isCaseSensitive()) {
             return rule.getNormalizedPhrase();
         }
         return rule.getMatchMode().name()
                 + "|" + rule.isCaseSensitive()
-                + "|" + rule.getNormalizedPhrase();
+                + "|" + rule.getNormalizedPhrase()
+                + "|" + rule.getMediaFilter().name()
+                + "|" + rule.getTimelineScope().name()
+                + "|" + rule.getNormalizedLanguageFilter()
+                + "|" + rule.matchesHashtags();
     }
 
     private void requireNotCorruptedLocked() {
@@ -552,7 +847,24 @@ public final class PostFilterRuleStore {
         if (structured != null && !structured.isEmpty()) {
             try {
                 loadCorrupted = false;
-                return new Snapshot(deserialize(structured));
+                List<PostFilterRule> deserialized = deserialize(structured);
+                long nowMs = System.currentTimeMillis();
+                List<PostFilterRule> kept = null;
+                for (int index = 0; index < deserialized.size(); index++) {
+                    PostFilterRule rule = deserialized.get(index);
+                    if (rule.isExpired(nowMs)) {
+                        if (kept == null) {
+                            kept = new ArrayList<>(deserialized.subList(0, index));
+                        }
+                    } else if (kept != null) {
+                        kept.add(rule);
+                    }
+                }
+                if (kept != null) {
+                    persistence.writeStructuredRules(serialize(kept));
+                    return kept.isEmpty() ? Snapshot.EMPTY : new Snapshot(kept);
+                }
+                return deserialized.isEmpty() ? Snapshot.EMPTY : new Snapshot(deserialized);
             } catch (JSONException | IllegalArgumentException exception) {
                 loadCorrupted = true;
                 NewXLogger.printException(() -> "Failed to read NewX post-filter rules", exception);
@@ -587,11 +899,26 @@ public final class PostFilterRuleStore {
                 if (rule.matchesUrls()) {
                     serializedRule.put("urls", true);
                 }
+                if (rule.matchesHashtags()) {
+                    serializedRule.put("hashtags", true);
+                }
                 if (rule.getMatchMode() != PostFilterRule.MatchMode.SUBSTRING) {
                     serializedRule.put("matchMode", rule.getMatchMode().name());
                 }
                 if (rule.isCaseSensitive()) {
                     serializedRule.put("caseSensitive", true);
+                }
+                if (rule.getMediaFilter() != PostFilterRule.MediaFilter.ANY) {
+                    serializedRule.put("mediaFilter", rule.getMediaFilter().name());
+                }
+                if (rule.getTimelineScope() != PostFilterRule.TimelineScope.ALL) {
+                    serializedRule.put("timelineScope", rule.getTimelineScope().name());
+                }
+                if (!rule.getLanguageFilter().isEmpty()) {
+                    serializedRule.put("languageFilter", rule.getLanguageFilter());
+                }
+                if (rule.getExpiresAtMs() > PostFilterRule.EXPIRES_NEVER) {
+                    serializedRule.put("expiresAtMs", rule.getExpiresAtMs());
                 }
                 serializedRule.put("enabled", rule.isEnabled());
                 serializedRules.put(serializedRule);
@@ -618,6 +945,12 @@ public final class PostFilterRuleStore {
             PostFilterRule.MatchMode matchMode =
                     PostFilterRule.MatchMode.parse(value.optString("matchMode", "SUBSTRING"));
             boolean caseSensitive = value.optBoolean("caseSensitive", false);
+            PostFilterRule.MediaFilter mediaFilter =
+                    PostFilterRule.MediaFilter.parse(value.optString("mediaFilter", "ANY"));
+            PostFilterRule.TimelineScope timelineScope =
+                    PostFilterRule.TimelineScope.parse(value.optString("timelineScope", "ALL"));
+            String languageFilter = value.optString("languageFilter", "").trim();
+            long expiresAtMs = Math.max(PostFilterRule.EXPIRES_NEVER, value.optLong("expiresAtMs", 0L));
             PostFilterRule rule = new PostFilterRule(
                     value.getString("id"),
                     value.getString("phrase").trim(),
@@ -625,12 +958,23 @@ public final class PostFilterRuleStore {
                     value.getBoolean("usernames"),
                     value.optBoolean("displayNames", false),
                     value.optBoolean("urls", false),
+                    value.optBoolean("hashtags", false),
                     matchMode,
                     caseSensitive,
+                    mediaFilter,
+                    timelineScope,
+                    languageFilter,
+                    expiresAtMs,
                     value.getBoolean("enabled")
             );
-            if (rule.getId().isEmpty() || rule.getNormalizedPhrase().isEmpty()) {
+            if (rule.getId().isEmpty()) {
                 throw new IllegalArgumentException("Invalid post-filter rule");
+            }
+            if (rule.getNormalizedPhrase().isEmpty() && !rule.hasStandaloneCriteria()) {
+                throw new IllegalArgumentException("Invalid post-filter rule");
+            }
+            if (!rule.getNormalizedPhrase().isEmpty() && !rule.hasTextScope()) {
+                throw new IllegalArgumentException("Post-filter rule has no scope");
             }
             if (!rule.hasAnyScope()) {
                 throw new IllegalArgumentException("Post-filter rule has no scope");
