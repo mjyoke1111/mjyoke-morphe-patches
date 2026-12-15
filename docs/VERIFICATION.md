@@ -23,6 +23,8 @@ Repatch the complete stock APKM with the updated bundle and launch on Android to
 
 X exposes two Grok translation presenter paths, and the native `grok_translations_post_auto_translation_is_enabled` switch only filled the translation UI state on the focused post/reply presenter; it did not start a request there. `grok_translations_post_auto_translation_is_enabled` and the presenter eligibility gate are still hooked, and the shared presenter compose path now also calls `PostTranslator.maybeAutoTranslate(presenter, state)`. When auto-translate is on, the post language differs from the target language, and the translation state is idle, the extension posts the same `RequestTranslation` event the translate button sends, so reply threads and post details use the selected provider automatically. Requests are guarded per post handler so recomposition does not repeat them.
 
+The comment-card timeline presenter uses X's server-backed translation path rather than the focused presenter's client fetch. `FeatureSwitchesRepository.getBoolean` is therefore also wrapped so `grok_translations_post_auto_translation_is_enabled` returns true when the auto setting is enabled, letting the stacked reply list receive the same remote auto-translation treatment as the timeline.
+
 Verification: patch/extension JVM compilation and the 131-test unified suite passed; the request still needs one Android launch to confirm translation in reply lists and post detail. No launch success was observed here.
 
 ## Historical checks
