@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "3.4.1",
+  "version": "3.5.0",
   "patches": [
     {
       "name": "AMOLED dark theme",
@@ -3186,9 +3186,115 @@
       "options": []
     },
     {
+      "name": "NewX: App lock",
+      "description": "Protects X with biometric or device credential authentication, configurable lock timeout, and an option to hide app content in Android recents.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "NewX: Browse tweet object",
       "description": "Adds a debug option to browse the tweet object in NewX post menus.",
       "default": false,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "NewX: Clean UI feature flags",
+      "description": "Adds toggles to hide Community Notes, sports/election clutter, and branded hashmojis/like effects, or enable Articles audio and nested quote previews.",
+      "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
         {
@@ -3364,6 +3470,59 @@
       ]
     },
     {
+      "name": "NewX: Confirm before like, repost, or follow",
+      "description": "Shows a confirmation dialog before liking, reposting, or following.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "NewX: Crash logs",
       "description": "Saves crash logs and shows a notification with share and copy actions.",
       "default": true,
@@ -3472,6 +3631,59 @@
     {
       "name": "NewX: Custom sharing domain",
       "description": "Allows for using domains like fxtwitter when sharing tweets/posts.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "NewX: Customize Explore & Notification tabs",
+      "description": "Lets you hide selected tabs in Explore and Notifications while always keeping at least one tab.",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
@@ -3894,6 +4106,59 @@
       "options": []
     },
     {
+      "name": "NewX: Disable RTL layout",
+      "description": "Forces left-to-right (LTR) layout direction on MainActivity for RTL system locales.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "NewX: Disable automatic timeline refresh",
       "description": "Prevents automatic timeline jumps on startup and foregrounding.",
       "default": true,
@@ -4000,8 +4265,61 @@
       "options": []
     },
     {
+      "name": "NewX: Disable count abbreviations",
+      "description": "Shows exact grouped numbers instead of abbreviated counts like 1.2K or 3.4M.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "NewX: Disable video player scrolling",
-      "description": "Disables vertical swipes in the NewX video player while keeping playback controls and other gestures available.",
+      "description": "Disables vertical swipes and optional auto-advance in the NewX video player while keeping playback controls and other gestures available.",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
@@ -4054,7 +4372,60 @@
     },
     {
       "name": "NewX: Enable quality-of-life feature flags",
-      "description": "Enables profile Photos and Videos tabs and sharing post screenshots.",
+      "description": "Enables surviving X 12.51 quality-of-life flags (status injection opt-out, timeline snooze mode, prevent sleep while reading) and disables persistent bottom nav.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "NewX: External browser & link hygiene",
+      "description": "Adds options to always open web links in your default external browser, disable the in-app link bottom sheet, and disable WebView preloading and link attribution.",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
@@ -4318,6 +4689,59 @@
       "options": []
     },
     {
+      "name": "NewX: Handle custom Twitter links",
+      "description": "Adds support for opening custom Twitter proxy links such as fxtwitter, vxtwitter, fixupx, and xcancel directly inside X. Enable the domains under \"Open by default\" in Android app info.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "NewX: Hide AI-generated posts",
       "description": "Hides selected AI-generated posts from NewX timelines.",
       "default": true,
@@ -4373,6 +4797,59 @@
     {
       "name": "NewX: Hide Discover more",
       "description": "Removes the Discover more module from post-detail timelines.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "NewX: Hide Grok & AI UI",
+      "description": "Adds a unified toggle to disable Grok analysis, image editing, composer, chat, and tab UI feature switches.",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
@@ -4742,6 +5219,59 @@
       "options": []
     },
     {
+      "name": "NewX: Hide post metrics",
+      "description": "Hides selected engagement counts while keeping action buttons clickable.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "NewX: Hide post reply bar",
       "description": "Hides the persistent post-detail reply bar while keeping the compose button available.",
       "default": true,
@@ -4954,6 +5484,112 @@
       "options": []
     },
     {
+      "name": "NewX: Hide recommendation modules",
+      "description": "Hides selected URT recommendation modules (Today's news, communities, subscribe prompts, bookmarked revisits, pinned posts, message promos, and top search people).",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "NewX: Hide system bars in fullscreen video",
+      "description": "Hides the status and navigation bars with transient swipe reveal in fullscreen video and media.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "NewX: Hide timeline tabs bar",
       "description": "Removes the For You and Following tabs bar from NewX home timelines, with an option to hide the add-tab (+) button.",
       "default": true,
@@ -5009,6 +5645,59 @@
     {
       "name": "NewX: Hide who to follow",
       "description": "Hides recommended-user sections (\"Who to follow\") from NewX timelines and profile pages.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "NewX: Import & export login token",
+      "description": "Adds an Advanced settings action to export or import your NewX OAuth login token as JSON.",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
@@ -5221,6 +5910,112 @@
     {
       "name": "NewX: Permanent share links",
       "description": "Uses stable account and post IDs in shared links when enabled.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "NewX: Privacy & telemetry controls",
+      "description": "Adds toggles to disable client telemetry/linger logging, suppress notification permission nags, and expose native DM read-receipt and precise-location privacy settings.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "NewX: Quick copy post actions",
+      "description": "Adds Copy post text and Copy as Markdown options to the post menu.",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
@@ -5961,6 +6756,59 @@
       "options": []
     },
     {
+      "name": "NewX: Timeline post-type filters",
+      "description": "Adds toggles to hide reposts, quote posts, and social-proof recommendations in timelines.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "NewX: Translator",
       "description": "Adds a Translate post-menu option and optional inline translation with free or custom translators (Google, FxTwitter, OpenAI-compatible, DeepL, LibreTranslate).",
       "default": true,
@@ -6069,6 +6917,59 @@
     {
       "name": "NewX: Unlock downloads",
       "description": "Unlocks media downloads and offline video saving in NewX.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "NewX: Video player enhancements",
+      "description": "Adds default video quality and playback speed controls, hold-to-speed-up, resume position, HEVC preference, refresh-rate switch blocking, and playback tuning flags.",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
