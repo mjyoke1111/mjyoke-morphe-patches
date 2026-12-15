@@ -52,7 +52,7 @@ public final class PostFilterFragment extends CustomScreenFragment implements Po
         masterSwitch = SettingsUi.switchRow(
                 context,
                 StringRef.str("piko_newx_post_filtering_enabled_title"),
-                null,
+                StringRef.str("piko_newx_post_filtering_summary"),
                 store.isEnabled()
         );
         masterSwitch.setOnCheckedChangeListener(this::setFilteringEnabled);

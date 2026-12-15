@@ -60,10 +60,13 @@ public final class NativeTextSelectionMenu {
     private static final String SAMSUNG_TRANSLATOR_PACKAGE = "com.sec.android.app.translator";
     private static final String GOOGLE_TRANSLATE_PACKAGE = "com.google.android.apps.translate";
     private static final String SAMSUNG_MANAGE_APPS_RESOLVE_INFO_EXTRA = "resolveInfo";
-    private static final ComponentName SAMSUNG_MANAGE_APPS_COMPONENT = new ComponentName(
-            "com.android.settings",
-            "com.samsung.android.settings.display.SecProcessTextManageAppsFragment"
-    );
+    private static final String SAMSUNG_MANAGE_APPS_PACKAGE = "com.android.settings";
+    private static final String SAMSUNG_MANAGE_APPS_CLASS =
+            "com.samsung.android.settings.display.SecProcessTextManageAppsFragment";
+
+    private static ComponentName samsungManageAppsComponent() {
+        return new ComponentName(SAMSUNG_MANAGE_APPS_PACKAGE, SAMSUNG_MANAGE_APPS_CLASS);
+    }
 
     private static volatile SelectionSnapshot currentSelection;
 
@@ -227,14 +230,32 @@ public final class NativeTextSelectionMenu {
         });
     }
 
+    static String normalizeWebSearchQuery(String selectedText) {
+        if (selectedText == null) return null;
+        String trimmed = selectedText.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    static Intent createWebSearchIntent(String selectedText) {
+        String query = normalizeWebSearchQuery(selectedText);
+        if (query == null) return null;
+        return new Intent(Intent.ACTION_WEB_SEARCH)
+                .putExtra(SearchManager.QUERY, query);
+    }
+
     private static void addWebSearchMenuItem(
             Context context,
             ActionMode mode,
             Menu menu,
             String selectedText
     ) {
-        if (menu.findItem(MENU_ITEM_ID_WEB_SEARCH) != null) return;
+        String query = normalizeWebSearchQuery(selectedText);
+        if (query == null || menu.findItem(MENU_ITEM_ID_WEB_SEARCH) != null) return;
         CharSequence title = resolveSystemString(context, "websearch", "Web search");
+        for (int index = 0; index < menu.size(); index++) {
+            MenuItem existing = menu.getItem(index);
+            if (existing != null && TextUtils.equals(title, existing.getTitle())) return;
+        }
         MenuItem item = menu.add(
                 Menu.NONE,
                 MENU_ITEM_ID_WEB_SEARCH,
@@ -243,9 +264,8 @@ public final class NativeTextSelectionMenu {
         );
         item.setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
         item.setOnMenuItemClickListener(clicked -> {
-            Intent search = new Intent(Intent.ACTION_WEB_SEARCH)
-                    .putExtra(SearchManager.QUERY, selectedText);
-            startActivitySafely(context, search);
+            Intent search = createWebSearchIntent(query);
+            if (search != null) startActivitySafely(context, search);
             mode.finish();
             return true;
         });
@@ -276,7 +296,7 @@ public final class NativeTextSelectionMenu {
             List<ResolveInfo> allHandlers = pm.queryIntentActivities(processTextQuery, 0);
             String resolveInfoStr = allHandlers != null ? allHandlers.toString() : "";
             Intent manageIntent = new Intent()
-                    .setComponent(SAMSUNG_MANAGE_APPS_COMPONENT)
+                    .setComponent(samsungManageAppsComponent())
                     .putExtra(SAMSUNG_MANAGE_APPS_RESOLVE_INFO_EXTRA, resolveInfoStr);
             startActivitySafely(context, manageIntent);
             mode.finish();
@@ -355,7 +375,7 @@ public final class NativeTextSelectionMenu {
     private static boolean isSamsungManageAppsSupported(PackageManager pm) {
         try {
             ResolveInfo resolved = pm.resolveActivity(
-                    new Intent().setComponent(SAMSUNG_MANAGE_APPS_COMPONENT),
+                    new Intent().setComponent(samsungManageAppsComponent()),
                     0
             );
             return resolved != null

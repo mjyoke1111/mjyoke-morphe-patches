@@ -227,6 +227,17 @@ val newXInlineDownloadButtonPatch =
                             ),
                     )
                     singleChoice(
+                        id = "newx.content.inline_download.gif_format",
+                        strings = settingStrings("piko_newx_inline_download_gif_format"),
+                        order = 380,
+                        defaultValue = "mp4",
+                        options =
+                            listOf(
+                                choice("mp4", "piko_newx_inline_download_gif_format_mp4"),
+                                choice("gif", "piko_newx_inline_download_gif_format_gif"),
+                            ),
+                    )
+                    singleChoice(
                         id = "newx.content.inline_download_conflict",
                         strings = settingStrings("piko_newx_inline_download_conflict"),
                         order = 400,

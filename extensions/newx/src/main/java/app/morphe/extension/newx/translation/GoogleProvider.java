@@ -1,7 +1,5 @@
 package app.morphe.extension.newx.translation;
 
-import android.util.LruCache;
-
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -28,7 +26,6 @@ public final class GoogleProvider implements TranslationProvider {
     private static final int READ_TIMEOUT_MILLIS = 10_000;
     private static final int MAX_RESPONSE_CHARS = 2 * 1024 * 1024;
     private static final int MAX_TRANSLATION_CHUNK_CODE_POINTS = 1_500;
-    private static final LruCache<String, TranslationResult> CACHE = new LruCache<>(128);
 
     @Override
     public String id() {
@@ -82,17 +79,7 @@ public final class GoogleProvider implements TranslationProvider {
             String sourceLanguageHint
     ) throws IOException {
         String sourceLanguage = sourceLanguageHint == null ? "auto" : sourceLanguageHint;
-        String cacheKey = targetLanguage + '\u0000' + sourceLanguage + '\u0000' + text;
-        synchronized (CACHE) {
-            TranslationResult cached = CACHE.get(cacheKey);
-            if (cached != null) return cached;
-        }
-
-        TranslationResult result = requestChunk(text, targetLanguage, sourceLanguage);
-        synchronized (CACHE) {
-            CACHE.put(cacheKey, result);
-        }
-        return result;
+        return requestChunk(text, targetLanguage, sourceLanguage);
     }
 
     private static TranslationResult requestChunk(

@@ -2,11 +2,14 @@ package app.morphe.extension.newx.ui;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.util.TypedValue;
+import android.widget.TextView;
 
-import app.morphe.extension.crimera.sheet.SheetTheme;
 import app.morphe.extension.crimera.settings.SettingsRegistry;
+import app.morphe.extension.crimera.settings.SettingsUi;
+import app.morphe.extension.crimera.sheet.SheetTheme;
 import app.morphe.extension.newx.theme.TwitterTheme;
 
 /**
@@ -182,6 +185,23 @@ public final class Theme {
     /** Destructive/error text color with sufficient contrast in both themes. */
     public static int error(Context context) {
         return isDark(context) ? Color.rgb(255, 92, 106) : Color.rgb(201, 0, 22);
+    }
+
+    /** Consistent, accessible section header shared across custom NewX settings screens. */
+    public static TextView sectionHeader(Context context, CharSequence title) {
+        TextView header = SettingsUi.summaryText(context);
+        header.setText(title);
+        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        header.setTextColor(primaryAccent(context));
+        header.setTypeface(Typeface.create(header.getTypeface(), Typeface.BOLD));
+        header.setPadding(
+                dpToPx(context, 24f),
+                dpToPx(context, 16f),
+                dpToPx(context, 24f),
+                dpToPx(context, 8f)
+        );
+        header.setAccessibilityHeading(true);
+        return header;
     }
 
     public static int secondaryText(Context context) {

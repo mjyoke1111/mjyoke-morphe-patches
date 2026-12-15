@@ -143,9 +143,9 @@ val newXCanonicalUrlsPatch =
         val useCanonicalUrls =
             newXToggle(
                 id = "newx.content.use_canonical_urls",
-                category = Categories.CONTENT,
+                category = Categories.LINKS,
                 strings = settingStrings("piko_newx_canonical_urls"),
-                order = 400,
+                order = 530,
                 defaultValue = true,
             )
 

@@ -483,7 +483,7 @@ val newXNativeTextSelectionMenuPatch =
                 id = "newx.post_actions_media.native_text_selection_menu",
                 category = Categories.POST_ACTIONS_MEDIA,
                 strings = settingStrings("piko_newx_native_text_selection_menu"),
-                order = 120,
+                order = 125,
                 defaultValue = false,
                 rebootApp = true,
             )

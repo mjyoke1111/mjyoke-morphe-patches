@@ -153,7 +153,7 @@ public final class TranslatorConfig {
         return null;
     }
 
-    public CustomProvider saveCustom(
+    public static CustomProvider validateCustom(
             String idOrNull,
             CustomType type,
             String name,
@@ -161,6 +161,7 @@ public final class TranslatorConfig {
             String model,
             String apiKey
     ) {
+        if (type == null) throw new IllegalArgumentException("Choose a translator type");
         String cleanName = clean(name);
         String cleanUrl = clean(url).replaceAll("/+$", "");
         String cleanModel = clean(model);
@@ -174,7 +175,7 @@ public final class TranslatorConfig {
             throw new IllegalArgumentException("Enter an API key");
         }
 
-        CustomProvider saved = new CustomProvider(
+        return new CustomProvider(
                 idOrNull == null ? UUID.randomUUID().toString() : idOrNull,
                 type,
                 cleanName,
@@ -182,6 +183,17 @@ public final class TranslatorConfig {
                 type == CustomType.OPENAI ? cleanModel : "",
                 cleanKey
         );
+    }
+
+    public CustomProvider saveCustom(
+            String idOrNull,
+            CustomType type,
+            String name,
+            String url,
+            String model,
+            String apiKey
+    ) {
+        CustomProvider saved = validateCustom(idOrNull, type, name, url, model, apiKey);
 
         List<CustomProvider> providers = new ArrayList<>(customProviders());
         int index = indexOf(providers, saved.id);
@@ -222,6 +234,24 @@ public final class TranslatorConfig {
 
     public void setTargetLanguage(String languageTag) {
         targetLanguage.save(languageTag == null ? "" : languageTag);
+        TranslationCache.clear();
+    }
+
+    /** Human-readable label for a preset or custom BCP-47 language tag. */
+    public static String displayLanguageName(String tag) {
+        if (tag == null || tag.isEmpty()) return TARGET_LANGUAGES[0][1];
+        for (String[] choice : TARGET_LANGUAGES) {
+            if (choice[0].equalsIgnoreCase(tag)) return choice[1];
+        }
+        Locale locale = Locale.forLanguageTag(tag);
+        String display = locale.getDisplayName(Locale.getDefault());
+        if (display == null || display.isEmpty() || display.equalsIgnoreCase(tag)) {
+            display = locale.getDisplayLanguage(Locale.getDefault());
+        }
+        if (display == null || display.isEmpty() || display.equalsIgnoreCase(tag)) {
+            return tag;
+        }
+        return display + " (" + tag + ")";
     }
 
     public String resolvedTargetLanguage() {
@@ -280,13 +310,16 @@ public final class TranslatorConfig {
         return "Hans";
     }
 
+    private static final java.util.Set<String> NON_TRANSLATABLE_LANGUAGES =
+            new java.util.HashSet<>(Arrays.asList("und", "zxx", "qme", "qam", "qht", "qct", "qst", "art"));
+
     /** BCP-47 tag for a language reported by a provider, or null when it is missing or unknown. */
     static String normalizeLanguage(String language) {
         if (language == null || language.trim().isEmpty()) return null;
         String normalized = language.trim().replace('_', '-');
         Locale locale = Locale.forLanguageTag(normalized);
         String languageCode = locale.getLanguage();
-        if (languageCode.isEmpty() || "und".equals(languageCode)) return null;
+        if (languageCode.isEmpty() || NON_TRANSLATABLE_LANGUAGES.contains(languageCode)) return null;
         String languageTag = locale.toLanguageTag();
         return "und".equals(languageTag) ? null : languageTag;
     }

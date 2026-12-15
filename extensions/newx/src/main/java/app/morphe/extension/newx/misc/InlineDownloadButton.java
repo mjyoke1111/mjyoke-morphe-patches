@@ -541,15 +541,19 @@ public final class InlineDownloadButton {
         List<Variant> variants = mp4Variants(value);
         if (variants.isEmpty()) return null;
 
-        String label = value.startsWith("MediaContentGif(") ? "GIF" : "Video";
+        boolean isGif = value.startsWith("MediaContentGif(");
+        boolean exportAsGif = isGif && exportGifAsAnimatedGifSafe();
+        String label = isGif ? "GIF" : "Video";
+        String extension = exportAsGif ? "gif" : "mp4";
+        String mimeType = exportAsGif ? "image/gif" : "video/mp4";
         List<DownloadItem> options = new ArrayList<>(variants.size());
         for (Variant variant : variants) {
             String optionLabel = variant.resolution != null ? variant.resolution : label;
             String detail = formatBitRate(variant.bitRate);
             options.add(new DownloadItem(
                     variant.url,
-                    "mp4",
-                    "video/mp4",
+                    extension,
+                    mimeType,
                     optionLabel,
                     thumbnailUrl,
                     thumbnailCacheUrl,
@@ -563,8 +567,8 @@ public final class InlineDownloadButton {
         DownloadItem best = options.get(0);
         return new DownloadItem(
                 best.url,
-                "mp4",
-                "video/mp4",
+                extension,
+                mimeType,
                 label,
                 thumbnailUrl,
                 thumbnailCacheUrl,
@@ -573,6 +577,14 @@ public final class InlineDownloadButton {
                 null,
                 options
         );
+    }
+
+    private static boolean exportGifAsAnimatedGifSafe() {
+        try {
+            return DownloadSettings.exportGifAsAnimatedGif();
+        } catch (RuntimeException ignored) {
+            return false;
+        }
     }
 
     /**
