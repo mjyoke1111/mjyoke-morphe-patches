@@ -1,3 +1,9 @@
+## [3.6.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.5.0...v3.6.0) (2026-12-15)
+
+### ✨ New Features
+
+* **newx:** fix reply auto-translate, add Translation v3, Mount, Withheld bypass, Video/Nav/Filter/Settings upgrades ([cbd2f52](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/cbd2f52b49775f77367b777f9d47f348392a75a8)), closes [#hashtags](https://github.com/mjyoke1111/mjyoke-morphe-patches/issues/hashtags)
+
 ## [3.5.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.4.1...v3.5.0) (2026-12-15)
 
 ### ✨ New Features
