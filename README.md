@@ -35,10 +35,10 @@ Stock-first. Every extra is opt-in, live, and reversible.
 
 | Patch set | App | Target | Patches |
 | --- | --- | --- | --- |
-| **[X Enhanced](https://github.com/mjyoke1111/x-enhanced)** | X `com.twitter.android` | `12.51.0-prod.01` | 77 (57 NewX + 20 legacy) |
+| **[X Enhanced](https://github.com/mjyoke1111/x-enhanced)** | X `com.twitter.android` | `12.51.0-prod.01` | 133 (57 NewX + 77 legacy, one shared) |
 | **[G Photos Ultimate](https://github.com/mjyoke1111/gphotos-ultimate)** | Google Photos `com.google.android.apps.photos` | `8.0.0` – `8.4.0` | 22 |
 
-Both also ship on their own — same code, one app each. This source installs either or both.
+G Photos Ultimate also ships on its own with the same code. This source installs either set or both.
 
 **X Enhanced** — timeline cleanup, media downloads, in-app translation (Google, FxTwitter, DeepL,
 LibreTranslate or your own OpenAI-compatible endpoint), drawer editor, bookmark folders, vanity and
