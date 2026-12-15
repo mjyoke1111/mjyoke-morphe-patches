@@ -1,3 +1,9 @@
+## [3.2.3](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.2.2...v3.2.3) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* name the source after its two patch sets and simplify the README ([ec4761c](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/ec4761cf645441aa2dc442f469ad8855cc6a1466))
+
 ## [3.2.2](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.2.1...v3.2.2) (2026-12-15)
 
 ### 🐛 Bug Fixes
