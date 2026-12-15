@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/brand/banner.png" alt="MJYOKE1111 Patches — X Enhanced and G Photos Ultimate" width="100%" />
+<img src="docs/brand/banner.png" alt="MJYOKE Morphe Patches — X Enhanced and G Photos Ultimate" width="100%" />
 
 <br/>
 
-<img src="docs/brand/source-icon.png" alt="MJYOKE1111 Patches" width="96" height="96" />
+<img src="docs/brand/source-icon.png" alt="MJYOKE Morphe Patches" width="96" height="96" />
 
-# MJYOKE1111 Patches
+# MJYOKE Morphe Patches
 
 **One Morphe source, two patch sets: _X Enhanced_ for X (Twitter) and _G Photos Ultimate_ for Google Photos.**<br/>
 Stock-first. Every extra is opt-in, live, and reversible.
@@ -19,8 +19,8 @@ Stock-first. Every extra is opt-in, live, and reversible.
 </p>
 
 <p>
-  <a href="https://morphe.software/add-source?github=mjyoke1111/mjyoke-morphe-patches&name=MJYOKE1111%20Patches">
-    <img src="docs/brand/add-to-morphe.png" alt="Add MJYOKE1111 Patches to Morphe Manager" height="56" />
+  <a href="https://morphe.software/add-source?github=mjyoke1111/mjyoke-morphe-patches&name=MJYOKE%20Morphe%20Patches">
+    <img src="docs/brand/add-to-morphe.png" alt="Add MJYOKE Morphe Patches to Morphe Manager" height="56" />
   </a>
 </p>
 
