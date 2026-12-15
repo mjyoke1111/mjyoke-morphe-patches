@@ -1,3 +1,9 @@
+## [3.2.2](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.2.1...v3.2.2) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* **newx:** merge default strings despite incomplete translations ([9b8ec48](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/9b8ec4866d49e438d198c766383ec7910fb78bae))
+
 ## [3.2.1](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.2.0...v3.2.1) (2026-12-15)
 
 ### 🐛 Bug Fixes

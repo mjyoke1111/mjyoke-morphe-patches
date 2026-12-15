@@ -126,7 +126,7 @@ so Morphe picks the update up on its own. Release notes come from
 Auto-generated from [`patches-list.json`](patches-list.json) on every release:
 
 <!-- PATCHES_START -->
-> **[v3.2.1](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/releases/tag/v3.2.1)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;156 patches total
+> **[v3.2.2](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/releases/tag/v3.2.2)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;156 patches total
 <details>
 <summary>📦 NewX&nbsp;&nbsp;•&nbsp;&nbsp;57 patches</summary>
 <br>
