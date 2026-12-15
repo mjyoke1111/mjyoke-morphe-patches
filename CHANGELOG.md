@@ -1,3 +1,13 @@
+## [3.2.0](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.1.0...v3.2.0) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* **photos:** rename compat shim so it no longer shadows the library BytecodeUtilsKt ([f7a90a7](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/f7a90a7fa02c362f21a8e1aafe6938a7b9900770))
+
+### ✨ New Features
+
+* **photos:** fold the full GPhotos Ultimate suite into this bundle ([44c5dc2](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/44c5dc295d59e14e4f479c402fc0d2c9a757d25c))
+
 ## [3.1.0](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.0.2...v3.1.0) (2026-12-14)
 
 ### 🐛 Bug Fixes
