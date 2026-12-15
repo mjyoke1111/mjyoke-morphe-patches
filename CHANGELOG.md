@@ -1,3 +1,9 @@
+## [3.2.5](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.2.4...v3.2.5) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* **source:** display the bundle as MJYOKE Morphe Patches ([47fbced](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/47fbced515e28efd91d121af1eacdb23e9c2ce03))
+
 ## [3.2.4](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.2.3...v3.2.4) (2026-12-15)
 
 ### 🐛 Bug Fixes
