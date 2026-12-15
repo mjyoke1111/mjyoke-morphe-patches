@@ -1,3 +1,9 @@
+## [3.6.1](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.6.0...v3.6.1) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* **newx:** resolve NewXTimelineFilter ART VerifyError on startup and rebrand crash logs ([e323d3a](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/e323d3aa0aa4f74831786055bcb7de6c00572e76))
+
 ## [3.6.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.5.0...v3.6.0) (2026-12-15)
 
 ### ✨ New Features

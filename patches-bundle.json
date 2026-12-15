@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-15T19:04:00",
-  "description": "## [3.6.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.5.0...v3.6.0) (2026-12-15)\n\n### ✨ New Features\n\n* **newx:** fix reply auto-translate, add Translation v3, Mount, Withheld bypass, Video/Nav/Filter/Settings upgrades ([cbd2f52](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/cbd2f52b49775f77367b777f9d47f348392a75a8)), closes [#hashtags](https://github.com/mjyoke1111/mjyoke-morphe-patches/issues/hashtags)",
-  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v3.6.0/patches-3.6.0.mpp",
+  "created_at": "2026-12-15T19:44:31",
+  "description": "## [3.6.1](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.6.0...v3.6.1) (2026-12-15)\n\n### 🐛 Bug Fixes\n\n* **newx:** resolve NewXTimelineFilter ART VerifyError on startup and rebrand crash logs ([e323d3a](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/e323d3aa0aa4f74831786055bcb7de6c00572e76))",
+  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v3.6.1/patches-3.6.1.mpp",
   "signature_download_url": "",
-  "version": "3.6.0"
+  "version": "3.6.1"
 }
