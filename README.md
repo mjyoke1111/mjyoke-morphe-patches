@@ -80,9 +80,9 @@ full provenance in [`CREDITS.md`](CREDITS.md) and [NOTICE](NOTICE).
 Generated from [`patches-list.json`](patches-list.json) on every release.
 
 <!-- PATCHES_START -->
-> **[v3.5.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v3.5.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;173 patches total
+> **[v3.6.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v3.6.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;177 patches total
 <details>
-<summary>📦 NewX&nbsp;&nbsp;•&nbsp;&nbsp;74 patches</summary>
+<summary>📦 NewX&nbsp;&nbsp;•&nbsp;&nbsp;78 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -95,6 +95,7 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 | [Disable Play Store updates](#disable-play-store-updates) | Prevents the patched app from being listed in Play Store updates by setting the version code to the maximum allowed. This also allows downgrading an existing app install to an older app version. |  |
 | [NewX: App lock](#newx-app-lock) | Protects X with biometric or device credential authentication, configurable lock timeout, and an option to hide app content in Android recents. |  |
 | [NewX: Browse tweet object](#newx-browse-tweet-object) | Adds a debug option to browse the tweet object in NewX post menus. |  |
+| [NewX: Bypass withheld restrictions](#newx-bypass-withheld-restrictions) | Opt-in bypass for country-withheld posts, replies, profiles, searches, media, and Spaces via fallback API, optional self-hosted serverless API relay, or per-app proxy without a system VPN. Setup guide: https://github.com/mjyoke1111/mjyoke-morphe-patches/blob/main/docs/withheld_bypass_relay.md | • API relay URL (optional)<br>• Selective on-demand relay |
 | [NewX: Clean UI feature flags](#newx-clean-ui-feature-flags) | Adds toggles to hide Community Notes, sports/election clutter, and branded hashmojis/like effects, or enable Articles audio and nested quote previews. |  |
 | [NewX: Client-side bookmark folders](#newx-client-side-bookmark-folders) | Organize posts into local bookmark folders by long-pressing the bookmark icon, without X Premium. |  |
 | [NewX: Clone](#newx-clone) | Changes the package name and the app name. This allows you to install the patched X alongside the original X or other patched X. | • Package name<br>• App name |
@@ -102,7 +103,7 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 | [NewX: Crash logs](#newx-crash-logs) | Saves crash logs and shows a notification with share and copy actions. |  |
 | [NewX: Custom font](#newx-custom-font) | Customise font style |  |
 | [NewX: Custom sharing domain](#newx-custom-sharing-domain) | Allows for using domains like fxtwitter when sharing tweets/posts. |  |
-| [NewX: Customize Explore & Notification tabs](#newx-customize-explore-notification-tabs) | Lets you hide selected tabs in Explore and Notifications while always keeping at least one tab. |  |
+| [NewX: Customize Explore & Notification tabs](#newx-customize-explore-notification-tabs) | Lets you hide selected tabs in Explore, Notifications, and Search while always keeping at least one tab. |  |
 | [NewX: Customize drawer items](#newx-customize-drawer-items) | Lets you hide selected items from the NewX navigation drawer, and optionally add Messages and Grok shortcuts. |  |
 | [NewX: Customize inline actions](#newx-customize-inline-actions) | Lets you hide selected actions from NewX post action bars. |  |
 | [NewX: Customize media menu items](#newx-customize-media-menu-items) | Lets you hide selected items from the NewX photo and video long-press menu. |  |
@@ -110,6 +111,7 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 | [NewX: Customize post menu items](#newx-customize-post-menu-items) | Lets you hide selected items from the NewX post menu. |  |
 | [NewX: Customize profile tabs](#newx-customize-profile-tabs) | Reorder and hide the tabs shown on profile screens. |  |
 | [NewX: Customize timeline tabs](#newx-customize-timeline-tabs) | Lets you hide the For You or Following tab from the NewX home timeline. |  |
+| [NewX: DM translator](#newx-dm-translator) | Automatically translates incoming Direct Messages using the configured NewX translator. |  |
 | [NewX: Disable RTL layout](#newx-disable-rtl-layout) | Forces left-to-right (LTR) layout direction on MainActivity for RTL system locales. |  |
 | [NewX: Disable automatic timeline refresh](#newx-disable-automatic-timeline-refresh) | Prevents automatic timeline jumps on startup and foregrounding. |  |
 | [NewX: Disable blur effects](#newx-disable-blur-effects) | Disables Haze blur in NewX Compose UI while preserving configured fallback tint and scrim effects. |  |
@@ -142,12 +144,14 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 | [NewX: Hide who to follow](#newx-hide-who-to-follow) | Hides recommended-user sections ("Who to follow") from NewX timelines and profile pages. |  |
 | [NewX: Import & export login token](#newx-import-export-login-token) | Adds an Advanced settings action to export or import your NewX OAuth login token as JSON. |  |
 | [NewX: Inline download button](#newx-inline-download-button) | Adds a Download button below NewX posts and saves media to a folder you choose, with a customizable filename template. |  |
+| [NewX: Native player for video website cards](#newx-native-player-for-video-website-cards) | Treats single-video unified cards (e.g. video_website) as standard media tweets so they do not launch their linked URL and instead use normal embedded and fullscreen video controls. |  |
 | [NewX: Native text selection menu](#newx-native-text-selection-menu) | Restores Android's native floating text selection menu with Share and standard PROCESS_TEXT actions. |  |
 | [NewX: Open canonical URLs](#newx-open-canonical-urls) | Opens the expanded (canonical) URL directly when clicking links instead of the shortened t.co link. |  |
+| [NewX: Per-category settings reset](#newx-per-category-settings-reset) | Adds a Reset to defaults action to every X Enhanced settings category and a category reset picker in Backup and restore. |  |
 | [NewX: Permanent share links](#newx-permanent-share-links) | Uses stable account and post IDs in shared links when enabled. |  |
-| [NewX: Privacy & telemetry controls](#newx-privacy-telemetry-controls) | Adds toggles to disable client telemetry/linger logging, suppress notification permission nags, and expose native DM read-receipt and precise-location privacy settings. |  |
+| [NewX: Privacy & telemetry controls](#newx-privacy-telemetry-controls) | Adds toggles to disable client telemetry/linger logging and scribe uploads, suppress notification permission nags, and expose native DM read-receipt and precise-location privacy settings. |  |
 | [NewX: Quick copy post actions](#newx-quick-copy-post-actions) | Adds Copy post text and Copy as Markdown options to the post menu. |  |
-| [NewX: Redirect downloads to chosen folder](#newx-redirect-downloads-to-chosen-folder) | Saves media downloaded with NewX's own download buttons into the folders chosen for the download feature, using the configured filename template. |  |
+| [NewX: Redirect downloads to chosen folder](#newx-redirect-downloads-to-chosen-folder) | Saves media downloaded with NewX's own download buttons and the gallery-viewer Save button into the folders chosen for the download feature, using the configured filename template. |  |
 | [NewX: Remove ads](#newx-remove-ads) | Filters promoted posts and modules from NewX timelines. |  |
 | [NewX: Remove share tracking parameters](#newx-remove-share-tracking-parameters) | Adds a Links setting to remove the a= and s= attribution parameters from shared X URLs. |  |
 | [NewX: Restore Twitter branding](#newx-restore-twitter-branding) | Bring back old Twitter icons and name |  |
@@ -161,10 +165,10 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 | [NewX: Show sensitive media](#newx-show-sensitive-media) | Shows sensitive and age-restricted media without confirmation in NewX. |  |
 | [NewX: Theme](#newx-theme) | Chooses between the original NewX colors and the Material You, high-contrast, and Dim themes. |  |
 | [NewX: Timeline post-type filters](#newx-timeline-post-type-filters) | Adds toggles to hide reposts, quote posts, and social-proof recommendations in timelines. |  |
-| [NewX: Translator](#newx-translator) | Adds a Translate post-menu option and optional inline translation with free or custom translators (Google, FxTwitter, OpenAI-compatible, DeepL, LibreTranslate). |  |
+| [NewX: Translator](#newx-translator) | Adds a Translate post-menu option and optional inline/auto translation across timelines, replies, quoted posts, X Articles, Community Notes, bios, and notifications with free or custom translators (Google, Bing, Lingva, FxTwitter, OpenAI-compatible, Anthropic, Gemini, DeepL, DeepLX, LibreTranslate). |  |
 | [NewX: Unlock color customization](#newx-unlock-color-customization) | Unlocks the built-in app color selector for non-Premium users. |  |
 | [NewX: Unlock downloads](#newx-unlock-downloads) | Unlocks media downloads and offline video saving in NewX. |  |
-| [NewX: Video player enhancements](#newx-video-player-enhancements) | Adds default video quality and playback speed controls, hold-to-speed-up, resume position, HEVC preference, refresh-rate switch blocking, and playback tuning flags. |  |
+| [NewX: Video player enhancements](#newx-video-player-enhancements) | Adds default video quality and playback speed controls, hold-to-speed-up, resume position, HEVC preference, refresh-rate switch blocking, overlay auto-hide timer, double-tap-to-like blocking, Force PiP, and playback tuning flags. |  |
 | [X Enhanced branding](#x-enhanced-branding) | Renames the app to X Enhanced and replaces the launcher icon with the X Enhanced logo. Do not enable this together with 'NewX: Restore Twitter branding'. |  |
 
 </details>

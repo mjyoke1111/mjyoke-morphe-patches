@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "3.5.0",
+  "version": "3.6.0",
   "patches": [
     {
       "name": "AMOLED dark theme",
@@ -3292,6 +3292,78 @@
       "options": []
     },
     {
+      "name": "NewX: Bypass withheld restrictions",
+      "description": "Opt-in bypass for country-withheld posts, replies, profiles, searches, media, and Spaces via fallback API, optional self-hosted serverless API relay, or per-app proxy without a system VPN. Setup guide: https://github.com/mjyoke1111/mjyoke-morphe-patches/blob/main/docs/withheld_bypass_relay.md",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "relayUrl",
+          "title": "API relay URL (optional)",
+          "description": "Optional self-hosted HTTPS serverless relay URL (Cloudflare Workers, Deno Deploy, or AWS Lambda). Leave blank to disable. Setup guide: https://github.com/mjyoke1111/mjyoke-morphe-patches/blob/main/docs/withheld_bypass_relay.md",
+          "required": false,
+          "type": "java.lang.String (Kotlin reflection is not available)",
+          "default": "",
+          "values": null
+        },
+        {
+          "key": "selectiveRelay",
+          "title": "Selective on-demand relay",
+          "description": "Routes normal traffic directly and only uses your relay for withheld content or blocked Spaces (~95% fewer relay requests).",
+          "required": false,
+          "type": "boolean (Kotlin reflection is not available)",
+          "default": true,
+          "values": null
+        }
+      ]
+    },
+    {
       "name": "NewX: Clean UI feature flags",
       "description": "Adds toggles to hide Community Notes, sports/election clutter, and branded hashmojis/like effects, or enable Articles audio and nested quote previews.",
       "default": true,
@@ -3683,7 +3755,7 @@
     },
     {
       "name": "NewX: Customize Explore & Notification tabs",
-      "description": "Lets you hide selected tabs in Explore and Notifications while always keeping at least one tab.",
+      "description": "Lets you hide selected tabs in Explore, Notifications, and Search while always keeping at least one tab.",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
@@ -4055,6 +4127,59 @@
     {
       "name": "NewX: Customize timeline tabs",
       "description": "Lets you hide the For You or Following tab from the NewX home timeline.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "NewX: DM translator",
+      "description": "Automatically translates incoming Direct Messages using the configured NewX translator.",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
@@ -5802,6 +5927,59 @@
       "options": []
     },
     {
+      "name": "NewX: Native player for video website cards",
+      "description": "Treats single-video unified cards (e.g. video_website) as standard media tweets so they do not launch their linked URL and instead use normal embedded and fullscreen video controls.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "NewX: Native text selection menu",
       "description": "Restores Android's native floating text selection menu with Share and standard PROCESS_TEXT actions.",
       "default": true,
@@ -5908,6 +6086,59 @@
       "options": []
     },
     {
+      "name": "NewX: Per-category settings reset",
+      "description": "Adds a Reset to defaults action to every X Enhanced settings category and a category reset picker in Backup and restore.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "NewX: Permanent share links",
       "description": "Uses stable account and post IDs in shared links when enabled.",
       "default": true,
@@ -5962,7 +6193,7 @@
     },
     {
       "name": "NewX: Privacy & telemetry controls",
-      "description": "Adds toggles to disable client telemetry/linger logging, suppress notification permission nags, and expose native DM read-receipt and precise-location privacy settings.",
+      "description": "Adds toggles to disable client telemetry/linger logging and scribe uploads, suppress notification permission nags, and expose native DM read-receipt and precise-location privacy settings.",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
@@ -6068,7 +6299,7 @@
     },
     {
       "name": "NewX: Redirect downloads to chosen folder",
-      "description": "Saves media downloaded with NewX's own download buttons into the folders chosen for the download feature, using the configured filename template.",
+      "description": "Saves media downloaded with NewX's own download buttons and the gallery-viewer Save button into the folders chosen for the download feature, using the configured filename template.",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
@@ -6810,7 +7041,7 @@
     },
     {
       "name": "NewX: Translator",
-      "description": "Adds a Translate post-menu option and optional inline translation with free or custom translators (Google, FxTwitter, OpenAI-compatible, DeepL, LibreTranslate).",
+      "description": "Adds a Translate post-menu option and optional inline/auto translation across timelines, replies, quoted posts, X Articles, Community Notes, bios, and notifications with free or custom translators (Google, Bing, Lingva, FxTwitter, OpenAI-compatible, Anthropic, Gemini, DeepL, DeepLX, LibreTranslate).",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
@@ -6969,7 +7200,7 @@
     },
     {
       "name": "NewX: Video player enhancements",
-      "description": "Adds default video quality and playback speed controls, hold-to-speed-up, resume position, HEVC preference, refresh-rate switch blocking, and playback tuning flags.",
+      "description": "Adds default video quality and playback speed controls, hold-to-speed-up, resume position, HEVC preference, refresh-rate switch blocking, overlay auto-hide timer, double-tap-to-like blocking, Force PiP, and playback tuning flags.",
       "default": true,
       "category": "NewX patches",
       "compatiblePackages": [
