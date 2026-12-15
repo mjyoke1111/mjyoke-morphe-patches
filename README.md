@@ -58,28 +58,24 @@ github.com/mjyoke1111/mjyoke1111-morphe-patches
 </tr>
 <tr>
 <td><b>Google Photos</b><br/><code>com.google.android.apps.photos</code></td>
-<td><code>8.0.0 – 8.3.0</code></td>
-<td>3</td>
-<td>Morphe Core (unlimited backup, backup controls, Pixel spoof, flag manager, toolkit), AMOLED dark theme, custom branding</td>
+<td><code>8.0.0 – 8.4.0</code></td>
+<td>22</td>
+<td>Unlimited backup &amp; Pixel spoof, DCIM/folder backup control, timeline filter, Phenotype flag manager + snapshots, USB media scanner, Full-Speed network, Backup Health, Storage Rescue, Library Power, Comfort &amp; Cleanup, EXIF scrubber, telemetry removal, AMOLED theme, custom branding</td>
 </tr>
 </table>
 
 <img src="docs/brand/poster.png" alt="What this source brings" width="100%" />
 
-### Google Photos full feature set
+### Google Photos
 
-The unlimited-backup suite (Full-Speed v2 network, Backup Health, Storage Rescue, Library Power)
-still lives in the companion source, added the same one-tap way:
+The full Google Photos feature set ships in this source — 22 patches covering unlimited backup
+and Pixel spoofing, DCIM/folder backup control, timeline filtering, Phenotype flag management
+with snapshots, USB media scanning, the Full-Speed background network, Backup Health, Storage
+Rescue, Library Power, Comfort & Cleanup, EXIF scrubbing, telemetry removal, AMOLED theming and
+custom branding. Every extra ships OFF until you toggle it.
 
-<p>
-  <a href="https://morphe.software/add-source?github=mjyoke1111/gphotos-ultimate&name=GPhotos%20Ultimate">
-    <img src="https://img.shields.io/badge/Add%20GPhotos%20Ultimate-0EA5E9?style=for-the-badge" alt="Add GPhotos Ultimate" />
-  </a>
-  <a href="https://github.com/mjyoke1111/gphotos-ultimate/releases"><img src="https://img.shields.io/github/downloads/mjyoke1111/gphotos-ultimate/total?style=for-the-badge&label=gphotos%20downloads&color=FC3F3C" alt="GPhotos downloads" /></a>
-</p>
-
-It stays a separate source because its patch set is compiled against a different Morphe patcher
-generation; folding it in here is tracked in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+The companion `mjyoke1111/gphotos-ultimate` source is superseded; the release history stays
+archived there.
 
 ## 🧩 What "stock-first" means
 
@@ -130,7 +126,7 @@ so Morphe picks the update up on its own. Release notes come from
 Auto-generated from [`patches-list.json`](patches-list.json) on every release:
 
 <!-- PATCHES_START -->
-> **[v3.1.0](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/releases/tag/v3.1.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;136 patches total
+> **[v3.1.0](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/releases/tag/v3.1.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;155 patches total
 <details>
 <summary>📦 NewX&nbsp;&nbsp;•&nbsp;&nbsp;56 patches</summary>
 <br>
@@ -202,19 +198,38 @@ Auto-generated from [`patches-list.json`](patches-list.json) on every release:
 </details>
 
 <details>
-<summary>📦 Google Photos&nbsp;&nbsp;•&nbsp;&nbsp;3 patches</summary>
+<summary>📦 Google Photos&nbsp;&nbsp;•&nbsp;&nbsp;22 patches</summary>
 <br>
 
 **🎯 Supported versions:**
 
-| 🧪&nbsp;8.3.0.1032258758 | 🧪&nbsp;8.2.1.1030301731 | 🧪&nbsp;8.2.1.1030128190 | 🧪&nbsp;8.2.0.1026567706 | 🧪&nbsp;8.2.0.1023899193 | 🧪&nbsp;8.1.0.1023737660 | 🧪&nbsp;8.1.0.1020990585 | 8.0.0.1011730683 |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 🧪&nbsp;8.4.0.1038368332 | 🧪&nbsp;8.3.0.1035852144 | 🧪&nbsp;8.3.0.1034681970 | 8.3.0.1032258758 | 🧪&nbsp;8.2.1.1030301731 | 🧪&nbsp;8.2.1.1030128190 | 🧪&nbsp;8.2.0.1026567706 | 🧪&nbsp;8.2.0.1023899193 | 🧪&nbsp;8.1.0.1023737660 | 🧪&nbsp;8.1.0.1020990585 | 8.0.0.1011730683 |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |----------|----------------|-----------|
 | [AMOLED dark theme](#amoled-dark-theme) | Makes Google Photos dark surfaces true black while keeping light mode untouched. |  |
-| [Custom branding](#custom-branding) | Customizes the Google Photos app name, and optionally replaces launcher icon and in-app logos with custom branding (violet / teal / indigo / slate pinwheel, hand-drawn style). | • Application name<br>• Package name<br>• Change launcher icon & branding |
-| [Morphe Core](#morphe-core) | The GPhotos Ultimate core engine: adds an in-app Material 3 Morphe Settings panel with Pixel feature & unlimited backup spoofing (Pixel XL / Pixel 5 / Original Device profiles), DCIM & per-folder backup controls, timeline folder filtering, opt-in Full-Speed Background Network engine with time-window scheduler & timed boost, Backup Health & Pipeline Ledger, Storage Rescue Dry-Run Planner, Library Power (Smart Views, Date-Drift Audit & Manifest Export), Comfort & Cleanup declutter filters, Flag Manager with Snapshots/JSON import-export, native Toolkit, and media engine & AI fixes. Stock-first: every extra ships OFF until toggled. |  |
+| [Auto-download AI models](#auto-download-ai-models) | Auto-seeds Gemini Nano, Magic Eraser, and MDD editing models so on-device AI tools work without Play Store MDD waits. Leave off for stock on-demand downloads, or enable with bypass mode for manual control in Morphe Settings. | • Bypass auto-download (manual only) |
+| [Backup Health & Pipeline Ledger](#backup-health-pipeline-ledger) | Adds a read-only Backup Health console for failed uploads plus a local pipeline & storage ledger self-check (spoofed profile, GmsCore binding, local/cloud counts, Doze status). |  |
+| [Comfort & Cleanup](#comfort-cleanup) | Quiet Google Photos: per-card declutter toggles for Explore/Memories promos, photo puzzles, hero banners, suggestion chips, and Google One upsell rings. |  |
+| [Custom branding](#custom-branding) | Customizes the Google Photos app name, and optionally replaces launcher icon and in-app logos with custom branding (violet / teal / indigo / slate pinwheel, hand-drawn style). | • Application name<br>• Change launcher icon & branding |
+| [DCIM & backup folder control](#dcim-backup-folder-control) | Prevents Camera/DCIM folders from auto-backing up unless enabled, restores independent Camera folder backup controls & upload status badges, and optionally adds the 'Upload photos only' toggle inside Morphe Settings. | • Decouple DCIM folders by default<br>• Upload photos only control |
+| [External storage & USB media scanner](#external-storage-usb-media-scanner) | High-speed 2-phase USB pendrive & external storage media scanner for Google Photos with built-in SAF folder picker UI in Photos Settings, instant replug restore, passthrough zero-overhead default mode, LRU SAF cache, and >200MB video support. | • Bypass 200MB backup file size limit<br>• Always mirror native MediaStore<br>• Custom scan folders (optional) |
+| [Flag Snapshots & Diff](#flag-snapshots-diff) | Save, diff with risk labels, import/export JSON, and roll back Phenotype flag experiments in one tap. Keeps up to 15 local snapshots. |  |
+| [Floating tab bar](#floating-tab-bar) | Enables Floating Menu Bar style switching (Stock / Compact / Minimal), adjustable both at patch time and inside Morphe Settings. | • Default floating bar style |
+| [Full-Speed Background Network](#full-speed-background-network) | Keeps Google Photos at foreground-service priority with optional high-performance Wi-Fi and partial wake locks so uploads and downloads keep full throughput while unfocused. Supports a time-window scheduler, timed boost, and Wi-Fi/charging guards. Default OFF. |  |
+| [GmsCore support](#gmscore-support) | Enables GmsCore / MicroG support and renames package for non-root installs. Leave enabled for standard non-root installs; disable only for rooted system installs using genuine Google Play Services. | • Package name |
+| [Google Photos toolkit](#google-photos-toolkit) | Enables the Native Media Toolkit, Safe Offload, Storage Cleaner, and resumable Batch Export Queue inside Morphe Settings. |  |
+| [Library Power](#library-power) | Smart Views, date-drift audit and a versioned local library manifest export for the on-device photo library. |  |
+| [Morphe settings](#morphe-settings) | Adds the in-app Morphe Settings hub inside Google Photos Settings, including diagnostics, session logs, and shared settings screens for other Morphe patches. |  |
+| [Phenotype flag manager](#phenotype-flag-manager) | Enables the in-app Phenotype Flag Manager, curated feature flag presets (Ultra Pixel, Modern UI, Editor), and automatic curated flag overrides on startup. | • Apply curated flag presets on startup |
+| [Remove telemetry & analytics](#remove-telemetry-analytics) | Strips AD_ID permission and Primes/Install analytics receivers and disables HTTP/Firebase telemetry metadata while keeping backups and notifications working. |  |
+| [Restore Made for You & creation downloads](#restore-made-for-you-creation-downloads) | Restores the Made for You carousel in the Create tab and enables local saving of Creations and Stories without cloud upload. |  |
+| [Share privacy & EXIF scrubber](#share-privacy-exif-scrubber) | Strips tracking parameters (utm_*, fbclid, gclid, si, igsh) from shared links and losslessly scrubs GPS, EXIF, XMP, IPTC, and Motion Photo trailers on outgoing JPEG shares. |  |
+| [Spoof features](#spoof-features) | Spoofs a Pixel XL / Pixel 5 device identity for unlimited Google Photos backup, includes Exynos video encoder compatibility fixes, and works standalone with Auto profile selection. | • Default backup profile |
+| [Storage Rescue Planner](#storage-rescue-planner) | Dry-run quota and verified free-space audit of on-device photos with keep-recent-days, RAW/HEIC and video skip rules. Never deletes anything without explicit confirmation. |  |
+| [Story fonts & Memory carousel](#story-fonts-memory-carousel) | Fetches Google Sans story fonts on demand for Skottie rendering and enables the organic scrapbook Memory carousel styling and typography. |  |
+| [Timeline folder filter](#timeline-folder-filter) | Adds per-folder allowlist / blocklist filtering in Morphe Settings to customize which local device folders appear in the main Photos timeline. |  |
 
 </details>
 
@@ -318,7 +333,7 @@ This source stands on other people's work and says so plainly.
 - **[Piko](https://github.com/crimera/piko)** by crimera — the X patch set, the settings
   framework and the resolver tooling this project builds on. GPL-3.0.
 - **[MGP / morphe-google-photos](https://github.com/Akash-Sriram/morphe-google-photos)** — the
-  Google Photos foundation behind the companion source.
+  Google Photos foundation this bundle's 22 Photos patches build on.
 - **[Morphe](https://github.com/MorpheApp)** — the patcher, manager and patch library.
 - Every upstream contributor listed in [`CREDITS.md`](CREDITS.md).
 
