@@ -1,3 +1,9 @@
+## [3.4.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.3.0...v3.4.0) (2026-12-15)
+
+### ✨ New Features
+
+* **newx:** auto-translate comment lists and articles, add animated GIF export, and polish settings ([bc586ba](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/bc586ba4ba845655665f395f1f1b0bc900651bc8))
+
 ## [3.3.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.2.6...v3.3.0) (2026-12-15)
 
 ### ✨ New Features
