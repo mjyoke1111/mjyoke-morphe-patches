@@ -1,3 +1,9 @@
+## [3.2.1](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.2.0...v3.2.1) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* **newx:** install the crash handler before every other startup initializer ([c935e78](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/commit/c935e7847b7bbbffc8d10ae65bfc2ef9c841c5df))
+
 ## [3.2.0](https://github.com/mjyoke1111/mjyoke1111-morphe-patches/compare/v3.1.0...v3.2.0) (2026-12-15)
 
 ### 🐛 Bug Fixes
