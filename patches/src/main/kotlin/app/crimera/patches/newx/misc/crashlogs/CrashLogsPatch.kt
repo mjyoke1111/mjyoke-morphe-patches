@@ -2,7 +2,7 @@ package app.crimera.patches.newx.misc.crashlogs
 
 import app.crimera.patches.newx.utils.unsupportedOnMount
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
-import app.crimera.patches.newx.misc.extension.newXInitHook
+import app.morphe.patches.all.misc.extension.SHARED_UTILS_EXTENSION_CLASS
 import app.crimera.patches.newx.misc.postoptions.newXPostOption
 import app.crimera.patches.newx.settings.Categories
 import app.crimera.patches.newx.settings.Groups
@@ -15,9 +15,11 @@ import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
 import app.crimera.patches.newx.utils.Constants.EXTENSION_PACKAGE
 import app.crimera.bytecode.insertHook
 import app.crimera.bytecode.methodReference
-import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.AccessFlags
+import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.p0Register
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.patch.resourceXml
 
 private const val CRASH_HANDLER_DESCRIPTOR = "$EXTENSION_PACKAGE/misc/NewXCrashHandler;"
@@ -82,20 +84,25 @@ val newXCrashLogsPatch =
         )
 
         execute {
-            newXInitHook.fingerprint.method.apply {
-                // Install the handler at the very top of Application.onCreate. Every feature patch
-                // inserts its own initializer there, and a throw from any of them happens before a
-                // handler installed after invoke-super would ever see it, which is exactly how a
-                // patched build ends up dying with the bare system crash dialog and no log.
-                insertHook(
-                    index = 0,
-                    relocateBranchTargets = false,
-                ) {
-                    invokeStatic(
-                        methodReference("$CRASH_HANDLER_DESCRIPTOR->install(Landroid/content/Context;)V"),
-                        p0Register,
-                    )
-                }
-            }
+            installNewXCrashHandler(mutableClassDefBy(SHARED_UTILS_EXTENSION_CLASS).methods)
         }
     }
+
+internal fun installNewXCrashHandler(methods: Iterable<MutableMethod>) {
+    // Shared extension finalize prepends setContext ahead of every feature execute hook.
+    // Install at its entry, before shared logging/settings initialization. This still cannot
+    // capture verification or class-initialization failures that occur before method entry.
+    methods.single {
+        it.definingClass == SHARED_UTILS_EXTENSION_CLASS &&
+            it.name == "setContext" &&
+            it.parameterTypes == listOf("Landroid/content/Context;") &&
+            it.returnType == "V" && AccessFlags.STATIC.isSet(it.accessFlags)
+    }.apply {
+        insertHook(index = 0, relocateBranchTargets = false) {
+            invokeStatic(
+                methodReference("$CRASH_HANDLER_DESCRIPTOR->install(Landroid/content/Context;)V"),
+                p0Register,
+            )
+        }
+    }
+}

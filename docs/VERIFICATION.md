@@ -1,6 +1,27 @@
 # Verification
 
-This page records how the `v3.13.0-dev.3` release was verified against stock X `12.51.0-prod.01`.
+## Startup investigation (2026-12-15)
+
+Startup after the repair remains **unverified on Android**. Two device crash reports now confirm the previous startup failure: `SettingsRegistry.load()` throws `Resources$NotFoundException` for `piko_newx_settings_title` while creating `XApplication`.
+
+The complete latest APK contained the NewX code and activity but no `piko_newx_*` strings. The resource finalizer added shared defaults, then stopped at the absent translation `values-af-rZA/shared/strings.xml` before adding NewX defaults. This bundle has partial translations; the collector had assumed a full 78-locale catalog.
+
+The repair requires default strings but skips missing translations and unavailable built-in target locale folders, allowing Android to use default strings. Existing non-built-in locale creation is preserved. The crash handler now installs at shared `Utils.setContext(Context)` entry, ahead of shared initialization and application feature hooks.
+
+Verification:
+
+- The original collector reproduced the exact missing-file exception using Morphe's real resource context and stock X base APK; shared defaults were present and NewX defaults were absent.
+- The repaired collector completed using the same backend, compiled `resources.apk`, and the compiled resource table contained `piko_newx_settings_title`.
+- The unified JVM suite passed **131 tests**, with zero failures, errors, or skips. Android extension resource generation was excluded on this ARM host; the published unchanged extension supplied the runtime fixture.
+- Emitted-Dalvik regression tests cover early handler ordering and low/high register calls. Locale policy tests cover required defaults, optional translations, unavailable built-in locales, and non-built-in locale creation.
+
+The saved older `X-12.51.0-prod.01-patched.apk` had SHA-256 `52830d698cc8873a5b49278c954104c4b27082d700f003ef8a3f95309cf07d06` and a separate packaging defect: no native libraries and retained required splits. The latest inspected APK included all 19 ARM64 libraries and had a valid signature; that older packaging defect does not explain the confirmed missing-resource crash.
+
+Repatch the complete stock APKM with the updated bundle and launch on Android to verify end-to-end startup. Build, signing, resource compilation, and JVM tests do not establish launch success.
+
+## Historical checks
+
+The following records concern `v3.13.0-dev.3` and stock X `12.51.0-prod.01`.
 
 ## Build
 
