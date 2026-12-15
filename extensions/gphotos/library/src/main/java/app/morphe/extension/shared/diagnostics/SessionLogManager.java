@@ -81,7 +81,9 @@ public final class SessionLogManager {
     private static final Object BUFFER_LOCK = new Object();
     private static volatile String sLastAppendedMessage = null;
     private static volatile int sAppendedRepeatCount = 0;
-    private static Thread.UncaughtExceptionHandler sOriginalCrashHandler;
+    private static volatile Thread.UncaughtExceptionHandler sOriginalCrashHandler;
+    private static final AtomicBoolean sCrashHandlerInstalled = new AtomicBoolean(false);
+    private static final ThreadLocal<Boolean> sHandlingCrash = new ThreadLocal<>();
 
     public static class SessionInfo {
         public final String id;
@@ -167,32 +169,53 @@ public final class SessionLogManager {
     }
 
     private static void setupCrashHandler() {
-        sOriginalCrashHandler = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+        if (!sCrashHandlerInstalled.compareAndSet(false, true)) {
+            return;
+        }
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        sOriginalCrashHandler = previous;
+        final Thread.UncaughtExceptionHandler[] selfRef = new Thread.UncaughtExceptionHandler[1];
+        selfRef[0] = (thread, throwable) -> {
+            if (Boolean.TRUE.equals(sHandlingCrash.get())) {
+                if (previous != null && previous != selfRef[0]) {
+                    previous.uncaughtException(thread, throwable);
+                }
+                return;
+            }
+            sHandlingCrash.set(Boolean.TRUE);
             try {
                 handleCrash(thread, throwable);
             } catch (Throwable t) {
                 SafeLog.e(TAG, "Failed inside crash handler", t);
             } finally {
-                if (sOriginalCrashHandler != null) {
-                    sOriginalCrashHandler.uncaughtException(thread, throwable);
+                sHandlingCrash.remove();
+                Thread.UncaughtExceptionHandler next = sOriginalCrashHandler;
+                if (next != null && next != selfRef[0]) {
+                    next.uncaughtException(thread, throwable);
                 }
             }
-        });
+        };
+        Thread.setDefaultUncaughtExceptionHandler(selfRef[0]);
     }
 
     private static void handleCrash(Thread thread, Throwable throwable) {
         try {
             StringWriter sw = new StringWriter();
             PrintWriter pw = new PrintWriter(sw);
-            throwable.printStackTrace(pw);
+            if (throwable != null) {
+                throwable.printStackTrace(pw);
+            } else {
+                pw.println("<null throwable>");
+            }
             String stackTrace = sw.toString();
 
             StringBuilder crashDump = new StringBuilder();
             crashDump.append("\n=======================================================\n");
             crashDump.append("[FATAL UNCAUGHT EXCEPTION] CRASH DUMP\n");
             crashDump.append("Timestamp: ").append(new Date().toString()).append("\n");
-            crashDump.append("Thread: ").append(thread.getName()).append(" (ID: ").append(thread.getId()).append(")\n");
+            String threadName = thread != null ? thread.getName() : "unknown";
+            long threadId = thread != null ? thread.getId() : -1L;
+            crashDump.append("Thread: ").append(threadName).append(" (ID: ").append(threadId).append(")\n");
             crashDump.append("Exception: ").append(throwable.getClass().getName()).append(": ").append(throwable.getMessage()).append("\n");
 
             Activity currentAct = Utils.getActivity();

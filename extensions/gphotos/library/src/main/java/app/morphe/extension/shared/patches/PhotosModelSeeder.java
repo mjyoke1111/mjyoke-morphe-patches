@@ -289,6 +289,7 @@ public final class PhotosModelSeeder {
     }
 
     private static volatile boolean sCrashGuardInstalled = false;
+    private static final ThreadLocal<Boolean> sInCrashGuard = new ThreadLocal<>();
 
     public static void installMddCrashGuard() {
         if (sCrashGuardInstalled) return;
@@ -296,16 +297,32 @@ public final class PhotosModelSeeder {
             if (sCrashGuardInstalled) return;
             try {
                 final Thread.UncaughtExceptionHandler defaultHandler = Thread.getDefaultUncaughtExceptionHandler();
-                Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
-                    if (isMddOrModelException(thread, throwable)) {
-                        Logger.printInfo(() -> "MddCrashGuard: Safely intercepted and suppressed fatal MDD exception on thread [" +
-                                (thread != null ? thread.getName() : "unknown") + "]: " + throwable);
+                final Thread.UncaughtExceptionHandler[] guardRef = new Thread.UncaughtExceptionHandler[1];
+                guardRef[0] = (thread, throwable) -> {
+                    if (Boolean.TRUE.equals(sInCrashGuard.get())) {
+                        if (defaultHandler != null && defaultHandler != guardRef[0]) {
+                            defaultHandler.uncaughtException(thread, throwable);
+                        }
                         return;
                     }
-                    if (defaultHandler != null) {
+                    sInCrashGuard.set(Boolean.TRUE);
+                    boolean suppressed = false;
+                    try {
+                        if (isMddOrModelException(thread, throwable)) {
+                            Logger.printInfo(() -> "MddCrashGuard: Safely intercepted and suppressed fatal MDD exception on thread [" +
+                                    (thread != null ? thread.getName() : "unknown") + "]: " + throwable);
+                            suppressed = true;
+                        }
+                    } catch (Throwable ignored) {
+                        // Never block propagation to the default crash handler.
+                    } finally {
+                        sInCrashGuard.remove();
+                    }
+                    if (!suppressed && defaultHandler != null && defaultHandler != guardRef[0]) {
                         defaultHandler.uncaughtException(thread, throwable);
                     }
-                });
+                };
+                Thread.setDefaultUncaughtExceptionHandler(guardRef[0]);
                 sCrashGuardInstalled = true;
                 Logger.printInfo(() -> "PhotosModelSeeder: MDD thread crash guard successfully installed");
             } catch (Throwable t) {
@@ -647,20 +664,34 @@ public final class PhotosModelSeeder {
         }
     }
 
+    private static final Pattern MDD_SHARED_FILE_ENTRY_PATTERN =
+            Pattern.compile("<string name=\"([0-9a-f]{40})\\|0\">([^<]+)</string>");
+    private static final Pattern MDD_DATA_DOWNLOAD_FILE_PATTERN =
+            Pattern.compile("datadownloadfile_\\d+");
+    private static final Pattern MDD_GROUP_ENTRY_PATTERN =
+            Pattern.compile("<string name=\"([^\"]+)\">([^<]+)</string>");
+    private static final Pattern MDD_URL_PATTERN =
+            Pattern.compile("https?://[^\\s\\u0000-\\u001f\"<>()]+");
+    private static final Pattern MDD_SHA1_PATTERN =
+            Pattern.compile("[0-9a-f]{40}");
+    private static final Pattern MDD_GROUP_NAME_FALLBACK_PATTERN =
+            Pattern.compile("^[\\u0000-\\u001f]*([a-zA-Z0-9_\\-]+)");
+    private static final Pattern MDD_XML_STRING_ENTRY_PATTERN =
+            Pattern.compile("<string\\s+name=\"([^\"]+)\">([^<]+)</string>");
+
     private static volatile Map<String, String> sCachedShaToFile = null;
     private static volatile Map<String, String> sCachedFileToSha = null;
     private static volatile Map<String, String> sCachedUrlToFile = null;
     private static volatile Map<String, String> sCachedFileToUrl = null;
 
     public static Map<String, String> parseShaToFileMapping() {
-        if (sCachedShaToFile != null) return sCachedShaToFile;
+        Map<String, String> cached = sCachedShaToFile;
+        if (cached != null) return cached;
         Map<String, String> shaToFile = new HashMap<>();
         String sharedFilesXml = MddManifests.MANIFESTS.get(MDD_FILES_XML);
-        if (sharedFilesXml == null) return shaToFile;
+        if (sharedFilesXml == null) return Collections.emptyMap();
 
-        Pattern pattern = Pattern.compile("<string name=\"([0-9a-f]{40})\\|0\">([^<]+)</string>");
-        Matcher matcher = pattern.matcher(sharedFilesXml);
-        Pattern filePattern = Pattern.compile("datadownloadfile_\\d+");
+        Matcher matcher = MDD_SHARED_FILE_ENTRY_PATTERN.matcher(sharedFilesXml);
 
         while (matcher.find()) {
             String sha = matcher.group(1);
@@ -668,18 +699,20 @@ public final class PhotosModelSeeder {
             try {
                 byte[] decoded = Base64.decode(base64Val, Base64.DEFAULT);
                 String decodedStr = new String(decoded, "ISO-8859-1");
-                Matcher fm = filePattern.matcher(decodedStr);
+                Matcher fm = MDD_DATA_DOWNLOAD_FILE_PATTERN.matcher(decodedStr);
                 if (fm.find()) {
                     shaToFile.put(sha, fm.group());
                 }
             } catch (Exception ignored) {}
         }
-        sCachedShaToFile = shaToFile;
-        return shaToFile;
+        Map<String, String> snapshot = Collections.unmodifiableMap(shaToFile);
+        sCachedShaToFile = snapshot;
+        return snapshot;
     }
 
     public static Map<String, String> parseFileToShaMapping() {
-        if (sCachedFileToSha != null) return sCachedFileToSha;
+        Map<String, String> cached = sCachedFileToSha;
+        if (cached != null) return cached;
         Map<String, String> fileToSha = new HashMap<>();
         Map<String, List<ModelEntry>> groupMap = parseAllGroupsFromManifests();
         for (List<ModelEntry> entries : groupMap.values()) {
@@ -689,12 +722,14 @@ public final class PhotosModelSeeder {
                 }
             }
         }
-        sCachedFileToSha = fileToSha;
-        return fileToSha;
+        Map<String, String> snapshot = Collections.unmodifiableMap(fileToSha);
+        sCachedFileToSha = snapshot;
+        return snapshot;
     }
 
     public static Map<String, String> parseUrlToFileMapping() {
-        if (sCachedUrlToFile != null) return sCachedUrlToFile;
+        Map<String, String> cached = sCachedUrlToFile;
+        if (cached != null) return cached;
         Map<String, String> urlToFile = new LinkedHashMap<>();
         Map<String, List<ModelEntry>> groupMap = parseAllGroupsFromManifests();
         for (List<ModelEntry> entries : groupMap.values()) {
@@ -702,18 +737,21 @@ public final class PhotosModelSeeder {
                 urlToFile.put(entry.url, entry.filename);
             }
         }
-        sCachedUrlToFile = urlToFile;
-        return urlToFile;
+        Map<String, String> snapshot = Collections.unmodifiableMap(urlToFile);
+        sCachedUrlToFile = snapshot;
+        return snapshot;
     }
 
     public static Map<String, String> parseFileToUrlMapping() {
-        if (sCachedFileToUrl != null) return sCachedFileToUrl;
+        Map<String, String> cached = sCachedFileToUrl;
+        if (cached != null) return cached;
         Map<String, String> fileToUrl = new HashMap<>();
         for (Map.Entry<String, String> e : parseUrlToFileMapping().entrySet()) {
             fileToUrl.put(e.getValue(), e.getKey());
         }
-        sCachedFileToUrl = fileToUrl;
-        return fileToUrl;
+        Map<String, String> snapshot = Collections.unmodifiableMap(fileToUrl);
+        sCachedFileToUrl = snapshot;
+        return snapshot;
     }
 
     public static Map<String, List<ModelEntry>> parseAllGroupsFromManifests() {
@@ -722,10 +760,7 @@ public final class PhotosModelSeeder {
         String groupsXml = MddManifests.MANIFESTS.get(MDD_GROUPS_XML);
         if (groupsXml == null || shaToFile.isEmpty()) return groupMap;
 
-        Pattern entryPattern = Pattern.compile("<string name=\"([^\"]+)\">([^<]+)</string>");
-        Matcher entryMatcher = entryPattern.matcher(groupsXml);
-        Pattern urlPattern = Pattern.compile("https?://[^\\s\\u0000-\\u001f\"<>()]+");
-        Pattern shaPattern = Pattern.compile("[0-9a-f]{40}");
+        Matcher entryMatcher = MDD_GROUP_ENTRY_PATTERN.matcher(groupsXml);
 
         while (entryMatcher.find()) {
             String keyB64 = entryMatcher.group(1).trim();
@@ -742,7 +777,7 @@ public final class PhotosModelSeeder {
                 }
                 if ("unknown".equals(groupName)) {
                     String decKey = new String(rawKey, "ISO-8859-1");
-                    Matcher m = Pattern.compile("^[\\u0000-\\u001f]*([a-zA-Z0-9_\\-]+)").matcher(decKey);
+                    Matcher m = MDD_GROUP_NAME_FALLBACK_PATTERN.matcher(decKey);
                     if (m.find()) groupName = m.group(1);
                 }
             } catch (Exception ignored) {}
@@ -755,7 +790,7 @@ public final class PhotosModelSeeder {
                 byte[] rawVal = Base64.decode(valB64, Base64.DEFAULT);
                 String decVal = new String(rawVal, "ISO-8859-1");
 
-                Matcher um = urlPattern.matcher(decVal);
+                Matcher um = MDD_URL_PATTERN.matcher(decVal);
                 List<Integer> urlIndices = new ArrayList<>();
                 List<String> urls = new ArrayList<>();
                 while (um.find()) {
@@ -770,7 +805,7 @@ public final class PhotosModelSeeder {
                     int end = (i + 1 < urlIndices.size()) ? urlIndices.get(i + 1) : decVal.length();
                     String sub = decVal.substring(start, end);
 
-                    Matcher sm = shaPattern.matcher(sub);
+                    Matcher sm = MDD_SHA1_PATTERN.matcher(sub);
                     if (sm.find()) {
                         String sha = sm.group();
                         String filename = shaToFile.get(sha);
@@ -842,8 +877,6 @@ public final class PhotosModelSeeder {
         File[] xmlFiles = manifestsDir.listFiles();
         if (xmlFiles == null) return;
 
-        Pattern entryPattern = Pattern.compile("<string\\s+name=\"([^\"]+)\">([^<]+)</string>");
-
         for (File xml : xmlFiles) {
             if (!xml.getName().endsWith(".xml")) continue;
             // MDD manifest patcher must ONLY operate on MDD manifest files, NEVER phenotype or account files
@@ -851,7 +884,7 @@ public final class PhotosModelSeeder {
             if (xml.getName().contains("phenotype") || xml.getName().contains("account")) continue;
             try {
                 String content = readFileToString(xml);
-                Matcher m = entryPattern.matcher(content);
+                Matcher m = MDD_XML_STRING_ENTRY_PATTERN.matcher(content);
                 if (!m.find()) {
                     continue; // Skip files without <string name="..."> entries (e.g. metadata with only ints/booleans)
                 }

@@ -99,17 +99,24 @@ public final class GooglePhotosAccountAvatar {
     };
     private static final Set<String> FETCHING_ACCOUNTS = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
     private static final AtomicBoolean WINDOW_SCAN_ERROR_LOGGED = new AtomicBoolean();
-    private static final Set<View> OBSERVED_WINDOW_ROOTS = Collections.newSetFromMap(new WeakHashMap<>());
-    private static final Set<View> WATCHED_TOOLBAR_VIEWS = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final int MAX_RES_ID_CACHE_ENTRIES = 512;
+    private static final Set<View> OBSERVED_WINDOW_ROOTS = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Set<View> WATCHED_TOOLBAR_VIEWS = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Map<ImageView, Integer> APPLIED_AVATAR_HASHES = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<ImageView, Integer> APPLIED_AVATAR_IDENTITY = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<String, Integer> RES_ID_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, Integer> RES_ID_CACHE = Collections.synchronizedMap(
+            new java.util.LinkedHashMap<String, Integer>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) {
+                    return size() > MAX_RES_ID_CACHE_ENTRIES;
+                }
+            });
 
     private static volatile long lastWindowScanUptime;
     private static volatile long lastGlobalLayoutUptime;
     private static final long GLOBAL_LAYOUT_THROTTLE_MILLIS = 300L;
     private static volatile String activeSelectedEmail = null;
-    private static boolean lifecycleRegistered = false;
+    private static volatile boolean lifecycleRegistered = false;
     private static SharedPreferences.OnSharedPreferenceChangeListener sAccountsListener;
 
     private GooglePhotosAccountAvatar() {
@@ -984,23 +991,27 @@ public final class GooglePhotosAccountAvatar {
     private static Bitmap downloadAvatar(String token) throws Exception {
         Logger.printDebug(() -> "Requesting userinfo: " + USER_INFO_URL);
         HttpURLConnection conn = (HttpURLConnection) new URL(USER_INFO_URL).openConnection();
-        conn.setRequestMethod("GET");
-        // This authenticated API has a fixed endpoint; never forward its token on redirects.
-        conn.setInstanceFollowRedirects(false);
-        conn.setRequestProperty("Authorization", "Bearer " + token);
-        conn.setRequestProperty("Accept", "application/json");
-        conn.setConnectTimeout(10000);
-        conn.setReadTimeout(10000);
-        int respCode = conn.getResponseCode();
-        Logger.printDebug(() -> "userinfo HTTP response code: " + respCode);
-        if (respCode != HttpURLConnection.HTTP_OK) { conn.disconnect(); return null; }
-
         StringBuilder sb = new StringBuilder();
-        try (BufferedReader r = new BufferedReader(
-                new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = r.readLine()) != null) sb.append(line);
-        } finally { conn.disconnect(); }
+        try {
+            conn.setRequestMethod("GET");
+            // This authenticated API has a fixed endpoint; never forward its token on redirects.
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestProperty("Authorization", "Bearer " + token);
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(10000);
+            int respCode = conn.getResponseCode();
+            Logger.printDebug(() -> "userinfo HTTP response code: " + respCode);
+            if (respCode != HttpURLConnection.HTTP_OK) return null;
+
+            try (BufferedReader r = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null) sb.append(line);
+            }
+        } finally {
+            conn.disconnect();
+        }
 
         String json = sb.toString();
         Logger.printDebug(() -> "userinfo response: " + DiagnosticRedactor.sanitize(json));
