@@ -89,9 +89,9 @@ final class PostFilterRuleAdapter extends BaseAdapter {
         root.setGravity(Gravity.CENTER_VERTICAL);
         root.setMinimumHeight(Theme.dpToPx(context, 72f));
         root.setPadding(
-                Theme.dpToPx(context, 20f),
+                Theme.dpToPx(context, 24f),
                 Theme.dpToPx(context, 10f),
-                Theme.dpToPx(context, 16f),
+                Theme.dpToPx(context, 24f),
                 Theme.dpToPx(context, 10f)
         );
         SettingsUi.applyRippleBackground(root);

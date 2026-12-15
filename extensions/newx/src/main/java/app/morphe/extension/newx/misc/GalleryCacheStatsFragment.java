@@ -169,12 +169,14 @@ public final class GalleryCacheStatsFragment extends CustomScreenFragment {
 
     private void addSection(CharSequence title, List<CharSequence> lines) {
         Context context = requireContext();
-        TextView header = SettingsUi.titleText(context);
-        header.setText(title);
-        LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, -2);
-        headerParams.topMargin = rows.getChildCount() == 0 ? 0 : Theme.dpToPx(context, 16f);
-        headerParams.bottomMargin = Theme.dpToPx(context, 4f);
-        rows.addView(header, headerParams);
+        TextView header = Theme.sectionHeader(context, title);
+        header.setPadding(
+                0,
+                rows.getChildCount() == 0 ? 0 : Theme.dpToPx(context, 16f),
+                0,
+                Theme.dpToPx(context, 6f)
+        );
+        rows.addView(header, new LinearLayout.LayoutParams(-1, -2));
         for (CharSequence line : lines) {
             TextView row = SettingsUi.summaryText(context);
             row.setText(line);

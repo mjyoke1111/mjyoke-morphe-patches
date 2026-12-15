@@ -17,11 +17,14 @@ final class DownloadSettings {
     static final String VIDEOS_DISPLAY_PATH = "newx.content.inline_download.videos_display_path";
     static final String FILENAME_TEMPLATE = "newx.content.inline_download.filename_template";
     static final String CONFLICT_POLICY = "newx.content.inline_download_conflict";
+    static final String GIF_FORMAT = "newx.content.inline_download.gif_format";
     static final String REDIRECT_NATIVE_DOWNLOADS = "newx.content.inline_download.redirect_native";
 
     static final String CONFLICT_OVERWRITE = "overwrite";
     static final String CONFLICT_RENAME = "rename";
     static final String CONFLICT_SKIP = "skip";
+    static final String GIF_FORMAT_MP4 = "mp4";
+    static final String GIF_FORMAT_GIF = "gif";
 
     private DownloadSettings() {
     }
@@ -68,6 +71,11 @@ final class DownloadSettings {
     static boolean redirectNativeDownloads() {
         ensureLoaded();
         return SettingsRegistry.getBooleanOrDefault(REDIRECT_NATIVE_DOWNLOADS, true);
+    }
+
+    static boolean exportGifAsAnimatedGif() {
+        ensureLoaded();
+        return GIF_FORMAT_GIF.equals(SettingsRegistry.getStringOrDefault(GIF_FORMAT, GIF_FORMAT_MP4));
     }
 
     static void setString(String settingId, String value) {

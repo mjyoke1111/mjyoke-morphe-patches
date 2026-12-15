@@ -12,12 +12,14 @@ import android.widget.TextView;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -33,46 +35,70 @@ import app.morphe.extension.newx.misc.NewXPostOptionActions;
 import app.morphe.extension.newx.misc.NewXPostOptions;
 import app.morphe.extension.newx.settings.NewXLogger;
 import app.morphe.extension.newx.utils.NewXUtils;
+import app.morphe.extension.shared.StringRef;
 import app.morphe.extension.shared.Utils;
 
 /**
- * Runs the selected translation provider for NewX's "Translate" post-menu option and for NewX's
- * inline translate button. The post menu keeps the original text visible while the request runs,
- * then replaces it in a bottom sheet that can copy the result. The inline path publishes into
- * NewX's Grok UI state and uses Google when the selected provider cannot translate arbitrary text.
+ * Runs the selected translation provider for NewX's "Translate" post-menu option, inline translate
+ * button, and automatic post/reply translation across timelines, stacked comment lists, and
+ * focused post details.
  */
 public final class PostTranslator {
     public static final String MENU_SETTING = "newx.translation.menu_option";
     public static final String FORCE_BUTTON_SETTING = "newx.translation.force_button";
     public static final String INLINE_SETTING = "newx.translation.inline";
     public static final String AUTO_SETTING = "newx.translation.auto";
-    private static final String AUTO_TRANSLATION_FEATURE =
-            "grok_translations_post_auto_translation_is_enabled";
     private static final String OPTION_NAME = NewXPostOptionActions.TRANSLATE_ACTION;
-    private static final String OPTION_LABEL = "Translate";
     private static final String URT_POST_CLASS = "com.x.models.timelines.items.UrtTimelinePost";
     private static final int MAX_POLL_CHOICES = 4;
-    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static volatile Handler mainHandler;
     private static final AtomicLong NEXT_GENERATION = new AtomicLong();
     private static final Map<Object, Long> LATEST_GENERATION =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<Object> AUTO_TRANSLATION_STARTED =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final LinkedHashMap<String, Object> TIMELINE_STATES =
+            new LinkedHashMap<String, Object>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Object> eldest) {
+                    return size() > 256;
+                }
+            };
+    private static final Set<String> TIMELINE_IN_FLIGHT = ConcurrentHashMap.newKeySet();
+    private static final Object TIMELINE_FAILED = new Object();
     private static final ThreadPoolExecutor EXECUTOR = new ThreadPoolExecutor(
-            2,
-            2,
+            3,
+            3,
             30L,
             TimeUnit.SECONDS,
-            new ArrayBlockingQueue<>(16),
+            new ArrayBlockingQueue<>(128),
             new TranslationThreadFactory(),
             new ThreadPoolExecutor.AbortPolicy()
     );
 
     static {
         EXECUTOR.allowCoreThreadTimeOut(true);
+        TranslationCache.addClearListener(PostTranslator::clearTimelineStates);
     }
 
     private PostTranslator() {
+    }
+
+    private static Handler mainHandler() {
+        Handler current = mainHandler;
+        if (current == null) {
+            current = new Handler(Looper.getMainLooper());
+            mainHandler = current;
+        }
+        return current;
+    }
+
+    static void clearTimelineStates() {
+        synchronized (TIMELINE_STATES) {
+            TIMELINE_STATES.clear();
+        }
+        TIMELINE_IN_FLIGHT.clear();
+        AUTO_TRANSLATION_STARTED.clear();
     }
 
     public static List<?> addOption(List<?> groups) {
@@ -80,7 +106,9 @@ public final class PostTranslator {
     }
 
     public static String labelFor(Object action, Object originalLabel) {
-        if (isTranslateAction(action)) return OPTION_LABEL;
+        if (isTranslateAction(action)) {
+            return strOrFallback("piko_newx_translation_menu_action", "Translate");
+        }
         return originalLabel instanceof String ? (String) originalLabel : null;
     }
 
@@ -96,28 +124,44 @@ public final class PostTranslator {
             Context context = presenterData.getContext();
             Object post = presenterData.getValue();
             if (context == null || post == null) {
-                Utils.showToastShort("Could not find the selected post");
+                Utils.showToastShort(strOrFallback(
+                        "piko_newx_translation_error_no_post",
+                        "Could not find the selected post"
+                ));
                 return true;
             }
 
             Activity activity = NewXUtils.findUsableActivity(context);
             if (activity == null) {
-                Utils.showToastShort("Could not find the active screen");
+                Utils.showToastShort(strOrFallback(
+                        "piko_newx_translation_error_no_screen",
+                        "Could not find the active screen"
+                ));
                 return true;
             }
 
-            String text = visibleText(readCanonicalPostOrNull(post), readPostTextOrNull(post));
+            Object canonicalPost = readCanonicalPostOrNull(post);
+            String text = visibleText(canonicalPost, readPostTextOrNull(post));
             if (text == null || text.trim().isEmpty()) {
-                Utils.showToastShort("This post has no text to translate");
+                Utils.showToastShort(strOrFallback(
+                        "piko_newx_translation_error_no_text",
+                        "This post has no text to translate"
+                ));
                 return true;
             }
             String postId = NewXUtils.identifierToString(readPostIdOrNull(post));
+            String sourceLanguage = canonicalPost == null
+                    ? null
+                    : normalizeLanguage(readModelSourceLanguageOrNull(canonicalPost));
 
-            NewXUtils.runOnUiThread(() -> showSheet(activity, text, postId));
+            NewXUtils.runOnUiThread(() -> showSheet(activity, text, postId, sourceLanguage));
             return true;
         } catch (IllegalAccessException | RuntimeException exception) {
             NewXLogger.printException(() -> "Failed to open NewX translation", exception);
-            Utils.showToastShort("Could not translate this post");
+            Utils.showToastShort(strOrFallback(
+                    "piko_newx_translation_error_generic",
+                    "Could not translate this post"
+            ));
             return true;
         }
     }
@@ -178,13 +222,14 @@ public final class PostTranslator {
     /**
      * Keeps NewX's automatic post translation enabled when the auto-translate preference is on, and
      * hides the remote Grok translation settings while the inline translator replaces them.
-     *
-     * <p>NewX asks this value for `grok_translations_post_auto_translation_is_enabled`. Returning
-     * true makes NewX request a translation for every eligible post, and that request is answered by
-     * {@link #translate(Object, Object)} through the selected provider instead of Grok.
      */
     public static boolean useOriginalSettings(boolean original) {
         if (autoTranslateEnabled()) return true;
+        return original && !inlineEnabled();
+    }
+
+    /** Hides X's remote Grok auto-translate settings gear on timeline/comment cards when replaced. */
+    public static boolean useTimelineOriginalSettings(boolean original) {
         return original && !inlineEnabled();
     }
 
@@ -193,17 +238,173 @@ public final class PostTranslator {
         return SettingsRegistry.getBooleanOrDefault(AUTO_SETTING, false);
     }
 
-    /** Forces X's own remote auto-translation feature switch on when the setting is enabled. */
-    public static boolean maybeForceAutoFeature(String key, boolean original) {
-        if (original) return true;
-        return autoTranslateEnabled() && AUTO_TRANSLATION_FEATURE.equals(key);
+    /**
+     * Resolves provider-backed automatic translation for X's timeline and stacked comment-list
+     * presenter. When auto-translate is enabled and the post language differs from the target,
+     * subscribes the composable to a per-post Compose MutableState and returns a synthesized
+     * Available translation model as soon as the selected provider completes (or synchronously on
+     * cache hit). While a request is in flight, returns null so the presenter does not freeze an
+     * untranslated or Grok-supplied payload in its unkeyed remember slot.
+     */
+    public static Object resolveTimelineTranslation(Object timelinePresenter, Object originalTranslation) {
+        if (!autoTranslateEnabled() || timelinePresenter == null) return originalTranslation;
+        try {
+            Object post = readTimelinePostModel(timelinePresenter);
+            if (post == null) return originalTranslation;
+
+            String source = normalizeLanguage(readModelSourceLanguageOrNull(post));
+            String target = resolveTargetLanguage();
+            if (source == null || TranslatorConfig.sameTranslationLanguage(source, target)) {
+                return originalTranslation;
+            }
+
+            String text = visibleText(post, readModelTextOrNull(post));
+            List<String> pollChoices = snapshotPollChoices(readModelPollChoicesOrNull(post));
+            if ((text == null || text.trim().isEmpty()) && pollChoices.isEmpty()) {
+                return originalTranslation;
+            }
+
+            TranslationProvider provider = inlineTextProvider();
+            String postText = text == null ? "" : text;
+            String postId = NewXUtils.identifierToString(readModelIdOrNull(post));
+            String stateKey = timelineStateKey(provider, target, postId, postText);
+            Object stateHolder = getOrCreateTimelineState(stateKey);
+            Object current = readComposeState(stateHolder);
+            if (current == TIMELINE_FAILED) {
+                return originalTranslation;
+            }
+            if (current != null) {
+                return current;
+            }
+
+            Object cachedAvailable = buildCachedTimelineAvailable(provider, postText, pollChoices, source, target);
+            if (cachedAvailable != null) {
+                return cachedAvailable;
+            }
+
+            if (TIMELINE_IN_FLIGHT.add(stateKey)) {
+                try {
+                    EXECUTOR.execute(() -> runTimelineTranslation(
+                            stateKey,
+                            stateHolder,
+                            provider,
+                            postText,
+                            pollChoices,
+                            source,
+                            target
+                    ));
+                } catch (RejectedExecutionException exception) {
+                    TIMELINE_IN_FLIGHT.remove(stateKey);
+                }
+            }
+            return null;
+        } catch (RuntimeException exception) {
+            NewXLogger.printException(() -> "NewX timeline auto-translation failed", exception);
+            return originalTranslation;
+        }
+    }
+
+    /** Appends the active provider name to timeline/comment translation attribution labels. */
+    public static String formatTimelineSourceLabel(String localizedLanguage) {
+        if (!inlineEnabled()) return localizedLanguage;
+        String providerName = inlineTextProvider().displayName();
+        if (localizedLanguage == null || localizedLanguage.isEmpty()) return providerName;
+        String suffix = " · " + providerName;
+        if (localizedLanguage.endsWith(suffix)) return localizedLanguage;
+        return localizedLanguage + suffix;
+    }
+
+    private static String timelineStateKey(
+            TranslationProvider provider,
+            String targetLanguage,
+            String postId,
+            String postText
+    ) {
+        String identity = (postId != null && !postId.isEmpty()) ? postId : Integer.toHexString(postText.hashCode());
+        return provider.id() + "|" + provider.displayName() + "|" + targetLanguage + "|" + identity;
+    }
+
+    private static Object getOrCreateTimelineState(String stateKey) {
+        synchronized (TIMELINE_STATES) {
+            Object existing = TIMELINE_STATES.get(stateKey);
+            if (existing != null) return existing;
+            Object created = createComposeState(null);
+            TIMELINE_STATES.put(stateKey, created);
+            return created;
+        }
+    }
+
+    private static Object buildCachedTimelineAvailable(
+            TranslationProvider provider,
+            String text,
+            List<String> pollChoices,
+            String sourceLanguage,
+            String targetLanguage
+    ) {
+        String translatedText = "";
+        String detectedSource = sourceLanguage;
+        if (!text.trim().isEmpty()) {
+            TranslationResult cachedText = TranslationCache.get(provider, sourceLanguage, targetLanguage, text);
+            if (cachedText == null) return null;
+            translatedText = cachedText.text;
+            if (detectedSource == null) detectedSource = cachedText.sourceLanguage;
+        }
+        List<String> translatedPolls = new ArrayList<>(pollChoices.size());
+        for (String choice : pollChoices) {
+            TranslationResult cachedPoll = TranslationCache.get(provider, detectedSource, targetLanguage, choice);
+            if (cachedPoll == null) return null;
+            translatedPolls.add(cachedPoll.text);
+        }
+        return createAvailableTranslation(translatedText, translatedPolls);
+    }
+
+    private static void runTimelineTranslation(
+            String stateKey,
+            Object stateHolder,
+            TranslationProvider provider,
+            String text,
+            List<String> pollChoices,
+            String sourceLanguage,
+            String targetLanguage
+    ) {
+        try {
+            TranslationResult postResult = text.trim().isEmpty()
+                    ? new TranslationResult("", null)
+                    : translateTextCached(provider, text, sourceLanguage, targetLanguage);
+            String translatedText = postResult.text;
+            List<String> translatedPolls = new ArrayList<>(pollChoices.size());
+            String detectedSource = postResult.sourceLanguage;
+            for (String choice : pollChoices) {
+                String sourceHint = sourceLanguage == null ? detectedSource : sourceLanguage;
+                TranslationResult pollResult = translateTextCached(provider, choice, sourceHint, targetLanguage);
+                translatedPolls.add(pollResult.text);
+                if (detectedSource == null) detectedSource = pollResult.sourceLanguage;
+            }
+            Object available = createAvailableTranslation(translatedText, translatedPolls);
+            mainHandler().post(() -> {
+                try {
+                    writeComposeState(stateHolder, available);
+                } catch (RuntimeException exception) {
+                    NewXLogger.printException(() -> "Failed to publish NewX timeline translation", exception);
+                }
+            });
+        } catch (Exception exception) {
+            NewXLogger.printException(() -> "NewX timeline translation request failed", exception);
+            mainHandler().post(() -> {
+                try {
+                    writeComposeState(stateHolder, TIMELINE_FAILED);
+                } catch (RuntimeException ignored) {
+                }
+            });
+        } finally {
+            TIMELINE_IN_FLIGHT.remove(stateKey);
+        }
     }
 
     /**
-     * Starts a translation for an idle post whenever auto-translate is on and the post language
-     * differs from the target. Called from X's shared translation UI on every post surface, including
-     * reply threads and the focused post screen. The request is posted so Compose state is not
-     * mutated during composition.
+     * Starts a translation for an idle focused post whenever auto-translate is on and the post
+     * language differs from the target. The request is posted so Compose state is not mutated
+     * during composition.
      */
     public static void maybeAutoTranslate(Object presenter, Object state) {
         if (!autoTranslateEnabled() || presenter == null || state == null) return;
@@ -214,7 +415,7 @@ public final class PostTranslator {
             if (source == null || TranslatorConfig.sameTranslationLanguage(source, target)) return;
             Object handler = readAutoEventHandler(state);
             if (handler == null || !AUTO_TRANSLATION_STARTED.add(handler)) return;
-            MAIN_HANDLER.post(() -> {
+            mainHandler().post(() -> {
                 try {
                     Object event = autoTranslationRequestEvent(state);
                     handler.getClass().getMethod("invoke", Object.class).invoke(handler, event);
@@ -243,6 +444,76 @@ public final class PostTranslator {
 
     private static boolean isIdleAutoState(Object translationState) {
         throw new IllegalStateException("Unpatched auto-translation bridge");
+    }
+
+    // Replaced at patch time with X's Compose MutableState (ParcelableSnapshotMutableState) calls.
+    static Object createComposeState(Object initialValue) {
+        throw new IllegalStateException("Unpatched Compose state bridge");
+    }
+
+    static Object readComposeState(Object stateHolder) {
+        throw new IllegalStateException("Unpatched Compose state bridge");
+    }
+
+    static void writeComposeState(Object stateHolder, Object newValue) {
+        throw new IllegalStateException("Unpatched Compose state bridge");
+    }
+
+    // Replaced at patch time for timeline/comment-card presenter (grok/c) and Available model (l3).
+    private static Object readTimelinePostModel(Object timelinePresenter) {
+        throw new IllegalStateException("Unpatched timeline translation bridge");
+    }
+
+    private static String readModelText(Object postModel) {
+        throw new IllegalStateException("Unpatched timeline translation bridge");
+    }
+
+    private static String readModelSourceLanguage(Object postModel) {
+        throw new IllegalStateException("Unpatched timeline translation bridge");
+    }
+
+    private static List<String> readModelPollChoices(Object postModel) {
+        throw new IllegalStateException("Unpatched timeline translation bridge");
+    }
+
+    private static Object readModelId(Object postModel) {
+        throw new IllegalStateException("Unpatched timeline translation bridge");
+    }
+
+    private static Object createAvailableTranslation(String translatedText, List<String> translatedPolls) {
+        throw new IllegalStateException("Unpatched timeline translation bridge");
+    }
+
+    private static String readModelTextOrNull(Object postModel) {
+        try {
+            return readModelText(postModel);
+        } catch (ClassCastException exception) {
+            return null;
+        }
+    }
+
+    private static String readModelSourceLanguageOrNull(Object postModel) {
+        try {
+            return readModelSourceLanguage(postModel);
+        } catch (ClassCastException exception) {
+            return null;
+        }
+    }
+
+    private static List<String> readModelPollChoicesOrNull(Object postModel) {
+        try {
+            return readModelPollChoices(postModel);
+        } catch (ClassCastException exception) {
+            return Collections.emptyList();
+        }
+    }
+
+    private static Object readModelIdOrNull(Object postModel) {
+        try {
+            return readModelId(postModel);
+        } catch (ClassCastException exception) {
+            return null;
+        }
     }
 
     /** Resolves ordered poll labels from NewX's stable card-binding map through patch-time accessors. */
@@ -286,17 +557,13 @@ public final class PostTranslator {
         return Collections.unmodifiableList(choices);
     }
 
-    private static TranslationResult translateTextCached(
+    static TranslationResult translateTextCached(
             TranslationProvider provider,
             String text,
             String sourceLanguage,
             String targetLanguage
-    ) throws java.io.IOException {
-        TranslationResult cached = TranslationCache.get(provider, sourceLanguage, targetLanguage, text);
-        if (cached != null) return cached;
-        TranslationResult result = provider.translateText(text, sourceLanguage, targetLanguage);
-        TranslationCache.put(provider, sourceLanguage, targetLanguage, text, result);
-        return result;
+    ) throws IOException {
+        return TranslationCache.getOrLoadText(provider, sourceLanguage, targetLanguage, text);
     }
 
     private static void translateRequest(
@@ -360,14 +627,8 @@ public final class PostTranslator {
         return bindings.containsKey("choice5_label");
     }
 
-    private static String normalizeLanguage(String language) {
-        if (language == null || language.trim().isEmpty()) return null;
-        String normalized = language.trim().replace('_', '-');
-        Locale locale = Locale.forLanguageTag(normalized);
-        String languageCode = locale.getLanguage();
-        if (languageCode.isEmpty() || "und".equals(languageCode)) return null;
-        String languageTag = locale.toLanguageTag();
-        return "und".equals(languageTag) ? null : languageTag;
+    static String normalizeLanguage(String language) {
+        return TranslatorConfig.normalizeLanguage(language);
     }
 
     private static String localizeSourceLanguage(
@@ -395,7 +656,7 @@ public final class PostTranslator {
     }
 
     private static void postIfCurrent(Object presenter, long generation, Runnable action) {
-        boolean posted = MAIN_HANDLER.post(() -> {
+        boolean posted = mainHandler().post(() -> {
             Long current = LATEST_GENERATION.get(presenter);
             if (current == null || current != generation) return;
             try {
@@ -415,7 +676,7 @@ public final class PostTranslator {
     }
 
     /** Uses the selected provider when it can translate arbitrary text, otherwise Google. */
-    private static TranslationProvider inlineTextProvider() {
+    static TranslationProvider inlineTextProvider() {
         TranslationProvider selected = TranslatorConfig.shared().selected();
         if (selected.supportsText()) return selected;
         return googleProvider();
@@ -428,7 +689,7 @@ public final class PostTranslator {
         throw new IllegalStateException("Google translation provider is not registered");
     }
 
-    private static String resolveTargetLanguage() {
+    static String resolveTargetLanguage() {
         String target = normalizeLanguage(TranslatorConfig.shared().resolvedTargetLanguage());
         return target == null ? Locale.getDefault().toLanguageTag() : target;
     }
@@ -448,11 +709,16 @@ public final class PostTranslator {
     }
 
     private static String subtitleFor(String providerName, String sourceLanguage, String targetLanguage) {
-        if (sourceLanguage == null) return "Translated by " + providerName;
-        String source = Locale.forLanguageTag(sourceLanguage).getLanguage();
-        String target = Locale.forLanguageTag(targetLanguage).getLanguage();
-        if (source.equals(target)) {
-            return "Already in " + displayLanguage(targetLanguage) + " · " + providerName;
+        if (sourceLanguage == null) {
+            return strOrFallback("piko_newx_translation_sheet_by", "Translated by %1$s", providerName);
+        }
+        if (TranslatorConfig.sameTranslationLanguage(sourceLanguage, targetLanguage)) {
+            return strOrFallback(
+                    "piko_newx_translation_sheet_already_in",
+                    "Already in %1$s · %2$s",
+                    displayLanguage(targetLanguage),
+                    providerName
+            );
         }
         return displayLanguage(sourceLanguage) + " → " + displayLanguage(targetLanguage) + " · " + providerName;
     }
@@ -462,7 +728,7 @@ public final class PostTranslator {
         return displayName == null || displayName.isEmpty() ? languageTag : displayName;
     }
 
-    private static void showSheet(Activity activity, String text, String postId) {
+    private static void showSheet(Activity activity, String text, String postId, String sourceLanguage) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
 
         TranslationProvider provider = TranslatorConfig.shared().selected();
@@ -470,8 +736,8 @@ public final class PostTranslator {
         String target = resolveTargetLanguage();
 
         TrayView sheet = new TrayView(activity);
-        sheet.setTitle("Translation");
-        sheet.setSubtitle("Translating…");
+        sheet.setTitle(strOrFallback("piko_newx_translation_sheet_title", "Translation"));
+        sheet.setSubtitle(strOrFallback("piko_newx_translation_sheet_translating", "Translating…"));
 
         // The original text stays visible until the provider answers.
         TextView body = SettingsUi.titleText(activity);
@@ -489,7 +755,10 @@ public final class PostTranslator {
 
         // Only read and written on the UI thread.
         String[] translatedText = new String[1];
-        ButtonView copy = SettingsUi.sheetButton(activity, "Copy translation");
+        ButtonView copy = SettingsUi.sheetButton(
+                activity,
+                strOrFallback("piko_newx_translation_sheet_copy", "Copy translation")
+        );
         copy.setEnabled(false);
         copy.setOnClickListener(ignored -> {
             String value = translatedText[0];
@@ -497,8 +766,11 @@ public final class PostTranslator {
             ClipboardManager clipboard =
                     (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
             if (clipboard == null) return;
-            clipboard.setPrimaryClip(ClipData.newPlainText("Translation", value));
-            Utils.showToastShort("Copied translation");
+            clipboard.setPrimaryClip(ClipData.newPlainText(
+                    strOrFallback("piko_newx_translation_sheet_title", "Translation"),
+                    value
+            ));
+            Utils.showToastShort(strOrFallback("piko_newx_translation_sheet_copied", "Copied translation"));
         });
         sheet.addButton(copy);
         sheet.show();
@@ -507,13 +779,14 @@ public final class PostTranslator {
             EXECUTOR.execute(() -> {
                 try {
                     TranslationResult result = provider.supportsText()
-                            ? translateTextCached(provider, text, null, target)
-                            : provider.translatePost(postId, text, target);
+                            ? translateTextCached(provider, text, sourceLanguage, target)
+                            : TranslationCache.getOrLoadPost(provider, postId, text, target);
+                    String resolvedSource = result.sourceLanguage != null ? result.sourceLanguage : sourceLanguage;
                     NewXUtils.runOnUiThread(() -> {
                         if (!sheet.isShowing()) return;
                         translatedText[0] = result.text;
                         body.setText(result.text);
-                        sheet.setSubtitle(subtitleFor(providerName, result.sourceLanguage, target));
+                        sheet.setSubtitle(subtitleFor(providerName, resolvedSource, target));
                         copy.setEnabled(true);
                     });
                 } catch (Exception exception) {
@@ -529,9 +802,21 @@ public final class PostTranslator {
         NewXLogger.printException(() -> "NewX translation request failed", exception);
         NewXUtils.runOnUiThread(() -> {
             if (sheet.isShowing()) {
-                sheet.setSubtitle("Could not translate this post. Check your connection and try again.");
+                sheet.setSubtitle(strOrFallback(
+                        "piko_newx_translation_sheet_failed",
+                        "Could not translate this post. Check your connection and try again."
+                ));
             }
         });
+    }
+
+    private static String strOrFallback(String key, String fallback, Object... args) {
+        try {
+            String value = args.length == 0 ? StringRef.str(key) : StringRef.str(key, args);
+            if (value != null && !value.isEmpty() && !value.equals(key)) return value;
+        } catch (RuntimeException ignored) {
+        }
+        return args.length == 0 ? fallback : String.format(Locale.getDefault(), fallback, args);
     }
 
     private static boolean isTranslateAction(Object action) {

@@ -79,4 +79,12 @@ public class NativeTextSelectionMenuTest {
         assertFalse(NativeTextSelectionMenu.isSamsungPriorityTranslator("com.deepl.mobiletranslator"));
         assertFalse(NativeTextSelectionMenu.isSamsungPriorityTranslator(null));
     }
+
+    @Test
+    public void normalizesWebSearchQueryAndRejectsBlankSelections() {
+        assertNull(NativeTextSelectionMenu.normalizeWebSearchQuery(null));
+        assertNull(NativeTextSelectionMenu.normalizeWebSearchQuery(""));
+        assertNull(NativeTextSelectionMenu.normalizeWebSearchQuery("   \n\t  "));
+        assertEquals("hello world", NativeTextSelectionMenu.normalizeWebSearchQuery("  hello world \n"));
+    }
 }

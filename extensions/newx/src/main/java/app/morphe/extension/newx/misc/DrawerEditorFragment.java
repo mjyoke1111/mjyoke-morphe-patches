@@ -244,16 +244,7 @@ public final class DrawerEditorFragment extends CustomScreenFragment {
     }
 
     private TextView sectionHeader(Context context, String titleResourceName) {
-        TextView header = SettingsUi.summaryText(context);
-        header.setText(StringRef.str(titleResourceName));
-        header.setTextColor(Theme.primaryAccent(context));
-        header.setPadding(
-                Theme.dpToPx(context, 24f),
-                Theme.dpToPx(context, 18f),
-                Theme.dpToPx(context, 24f),
-                Theme.dpToPx(context, 8f)
-        );
-        return header;
+        return Theme.sectionHeader(context, StringRef.str(titleResourceName));
     }
 
     private void addShortcutRow(LinearLayout container, Shortcut shortcut) {

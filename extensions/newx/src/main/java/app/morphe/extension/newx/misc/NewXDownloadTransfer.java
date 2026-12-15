@@ -37,7 +37,9 @@ final class NewXDownloadTransfer implements TransferRunner {
             }
             if (state.cancelled) return TransferOutcome.cancelled();
             if (outcome == null || outcome.kind() != TransferOutcome.Kind.SAVED) return outcome;
-            if (!DownloadRemuxer.isGifMp4(request.url(), reservation.fileName(), reservation.mimeType())) {
+            if (!DownloadRemuxer.isGifMp4(request.url(), reservation.fileName(), reservation.mimeType())
+                    && !DownloadRemuxer.isGifConversionTarget(
+                            request.url(), reservation.fileName(), reservation.mimeType())) {
                 return outcome;
             }
             TransferOutcome processed = processor.process(reservation, () -> state.cancelled);

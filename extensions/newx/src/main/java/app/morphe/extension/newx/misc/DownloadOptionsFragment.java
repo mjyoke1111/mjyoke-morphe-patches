@@ -64,6 +64,11 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
         content.setPadding(0, Theme.dpToPx(context, 8f), 0, Theme.dpToPx(context, 32f));
         scroll.addView(content, new ViewGroup.LayoutParams(-1, -2));
 
+        content.addView(
+                Theme.sectionHeader(context, StringRef.str("piko_newx_download_options_folders")),
+                rowParams()
+        );
+
         imagesRow = optionRow(
                 context,
                 StringRef.str("piko_newx_download_options_folder_images"),
@@ -79,6 +84,18 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
                 view -> openPicker(NewXDownloadFolders.MediaKind.VIDEOS)
         );
         content.addView(videosRow, rowParams());
+
+        TextView folderHint = SettingsUi.summaryText(context);
+        folderHint.setText(StringRef.str("piko_newx_download_options_folder_hint"));
+        folderHint.setPadding(
+                Theme.dpToPx(context, 24f),
+                Theme.dpToPx(context, 8f),
+                Theme.dpToPx(context, 24f),
+                Theme.dpToPx(context, 16f)
+        );
+        content.addView(folderHint, rowParams());
+
+        content.addView(SettingsUi.divider(context));
 
         filenameRow = optionRow(
                 context,
@@ -167,9 +184,16 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
         form.addView(input, new LinearLayout.LayoutParams(-1, -2));
 
         TextView preview = SettingsUi.summaryText(activity);
+        preview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(-1, -2);
         previewParams.topMargin = Theme.dpToPx(activity, 12f);
         form.addView(preview, previewParams);
+
+        TextView filenameHint = SettingsUi.summaryText(activity);
+        filenameHint.setText(StringRef.str("piko_newx_download_options_filename_hint"));
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
+        hintParams.topMargin = Theme.dpToPx(activity, 6f);
+        form.addView(filenameHint, hintParams);
 
         HorizontalScrollView chips = new HorizontalScrollView(activity);
         chips.setHorizontalScrollBarEnabled(false);
@@ -180,32 +204,6 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
                 .setTitle(StringRef.str("piko_newx_download_filename_title"))
                 .setScrollableBodyView(form);
         dialog.getDialog().setCanceledOnTouchOutside(true);
-
-        input.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence text, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence text, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable editable) {
-                String value = editable == null ? "" : editable.toString();
-                String error = DownloadFileName.validationError(value);
-                preview.setText(error != null
-                        ? error
-                        : StringRef.str(
-                                "piko_newx_download_options_filename_preview",
-                                DownloadFileName.preview(value)
-                        ));
-            }
-        });
-        preview.setText(StringRef.str(
-                "piko_newx_download_options_filename_preview",
-                DownloadFileName.preview(input.getText().toString())
-        ));
 
         ButtonView reset = SettingsUi.dialogButton(
                 activity,
@@ -220,6 +218,40 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
                 activity,
                 StringRef.str("piko_newx_settings_ok")
         );
+
+        Runnable updatePreview = () -> {
+            String value = input.getText() == null ? "" : input.getText().toString();
+            String error = DownloadFileName.validationError(value);
+            if (error != null) {
+                preview.setText(error);
+                preview.setTextColor(Theme.error(activity));
+                save.setEnabled(false);
+            } else {
+                preview.setText(StringRef.str(
+                        "piko_newx_download_options_filename_preview",
+                        DownloadFileName.preview(value)
+                ));
+                preview.setTextColor(Theme.secondaryText(activity));
+                save.setEnabled(true);
+            }
+        };
+
+        input.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence text, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence text, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable editable) {
+                updatePreview.run();
+            }
+        });
+        updatePreview.run();
+
         save.setOnClickListener(ignored -> {
             String value = input.getText().toString();
             String error = DownloadFileName.validationError(value);
@@ -246,6 +278,7 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
                     ButtonView.ButtonStyle.TONAL,
                     "{" + token + "}"
             );
+            chip.setMinimumHeight(Theme.dpToPx(activity, 48f));
             chip.setOnClickListener(ignored -> insertToken(input, token));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
             params.setMarginEnd(Theme.dpToPx(activity, 8f));
