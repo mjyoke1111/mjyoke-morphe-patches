@@ -49,5 +49,4 @@ java -jar morphe-cli.jar list-versions \
 2. Run `./gradlew buildAndroid generatePatchesList`.
 3. Update `patches-bundle.json` (`version`, `download_url`, `description`).
 4. Commit under the project identity and push to `main`.
-5. Create a release tagged `v<version>` and upload the `.mpp`, patched APK, metadata JSON files,
-   and `SHA256SUMS`.
+5. Publish the patch bundle and its metadata. A pre-patched app is a separate deliverable: verify its complete split/merged package, signature, and actual Android launch before publishing it. The existing bundle-release job does not perform that launch check.

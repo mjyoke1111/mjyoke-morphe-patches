@@ -168,6 +168,18 @@ private enum class BundledResourceType {
     }
 }
 
+internal enum class MissingResourceAction { FAIL, SKIP, CREATE }
+
+internal fun missingStringSourceAction(locale: AppLocale) =
+    if (locale.isDefaultLocale()) MissingResourceAction.FAIL else MissingResourceAction.SKIP
+
+internal fun missingDestinationAction(locale: AppLocale) =
+    when {
+        locale.isDefaultLocale() -> MissingResourceAction.FAIL
+        locale.isBuiltInLanguage -> MissingResourceAction.SKIP
+        else -> MissingResourceAction.CREATE
+    }
+
 private val appsToInclude = mutableSetOf<String>()
 
 /**
@@ -202,8 +214,9 @@ internal val addResourcesPatch = resourcePatch(
             )
 
             if (srcStream == null) {
-                // Localized arrays are optional, but string files are expected.
-                if (resourceType == BundledResourceType.STRINGS) {
+                if (resourceType == BundledResourceType.STRINGS &&
+                    missingStringSourceAction(locale) == MissingResourceAction.FAIL
+                ) {
                     throw IllegalArgumentException("Could not find: $srcSubPath")
                 }
                 return
@@ -212,23 +225,19 @@ internal val addResourcesPatch = resourcePatch(
             srcStream.use {
                 val destFile = this@finalize[destSubPath]
                 if (!destFile.exists()) {
-                    if (locale.isBuiltInLanguage) {
-                        // Either the user provided a bad APKM that doesn't have all languages,
-                        // or something changed and YouTube removed a language from the universal APK releases.
-                        throw IllegalStateException(
-                            "\n\n!!!\n" +
-                                    "!!! User provided APKM / unsplit file does not contain all region localizations and is not suitable for patching.\n" +
-                                    "!!! Please provide an original universal APK file.\n" +
-                                    "!!!\n\n" +
-                                    "locale: $locale does not exist in provided app file: $destFile"
+                    when (missingDestinationAction(locale)) {
+                        MissingResourceAction.FAIL -> throw IllegalStateException(
+                            "Default resource file does not exist in input APK: $destFile",
                         )
+                        MissingResourceAction.SKIP -> return
+                        MissingResourceAction.CREATE -> {
+                            destFile.parentFile?.mkdirs()
+                            if (!destFile.createNewFile()) throw IllegalStateException()
+                            destFile.writeText(
+                                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n</resources>",
+                            )
+                        }
                     }
-
-                    destFile.parentFile?.mkdirs()
-                    if (!destFile.createNewFile()) throw IllegalStateException()
-                    destFile.writeText(
-                        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n</resources>"
-                    )
                 }
 
                 document(destSubPath).use { destDoc ->
