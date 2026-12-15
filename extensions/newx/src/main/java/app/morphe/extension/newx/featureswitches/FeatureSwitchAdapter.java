@@ -131,7 +131,14 @@ final class FeatureSwitchAdapter extends BaseAdapter {
                 Typeface.create(row.valueTypeface, overridden ? Typeface.BOLD : Typeface.NORMAL)
         );
         row.key.setText(highlightedKey(entry.getKey()));
-        row.value.setText(valueText(entry.getEffectiveValue()));
+        if (entry.hasMismatchedUserOverride()) {
+            row.value.setTextColor(Theme.error(context));
+            row.value.setText(valueText(entry.getEffectiveValue()) + " \u2022 "
+                    + StringRef.str("piko_newx_feature_switch_type_mismatch_badge"));
+        } else {
+            row.value.setTextColor(Theme.secondaryText(context));
+            row.value.setText(valueText(entry.getEffectiveValue()));
+        }
 
         if (entry.isNew()) {
             row.newDot.setVisibility(View.VISIBLE);

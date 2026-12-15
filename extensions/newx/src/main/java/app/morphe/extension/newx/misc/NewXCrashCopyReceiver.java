@@ -18,7 +18,7 @@ public final class NewXCrashCopyReceiver extends BroadcastReceiver {
             NewXCrashHandler.showToast(context, "Crash log is no longer available");
             return;
         }
-        String text = NewXCrashHandler.readBounded(report, NewXCrashHandler.MAX_REPORT_CHARS);
+        String text = NewXCrashHandler.readSanitizedBounded(report, NewXCrashHandler.MAX_REPORT_CHARS);
         if (text == null || text.isEmpty()) {
             NewXCrashHandler.showToast(context, "Could not read crash log");
             return;

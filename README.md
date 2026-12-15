@@ -35,18 +35,12 @@ Stock-first. Every extra is opt-in, live, and reversible.
 
 | Patch set | App | Target | Patches |
 | --- | --- | --- | --- |
-| **[X Enhanced](https://github.com/mjyoke1111/x-enhanced)** | X `com.twitter.android` | `12.51.0-prod.01` | 133 (57 NewX + 77 legacy, one shared) |
+| **[X Enhanced](https://github.com/mjyoke1111/x-enhanced)** | X `com.twitter.android` | `12.51.0-prod.01` | 150 (74 NewX + 77 legacy, one shared) |
 | **[G Photos Ultimate](https://github.com/mjyoke1111/gphotos-ultimate)** | Google Photos `com.google.android.apps.photos` | `8.0.0` – `8.4.0` | 22 |
 
 G Photos Ultimate also ships on its own with the same code. This source installs either set or both.
 
-**X Enhanced** — timeline cleanup, media downloads (with customizable folders, filename templates,
-and optional animated `.gif` export alongside MP4), in-app translation (Google, FxTwitter, DeepL,
-LibreTranslate or your own OpenAI-compatible endpoint) with provider-backed automatic translation of
-timeline posts, stacked reply/comment lists, post details, and **X Articles**, shared 512-entry
-deduplicated translation caching, custom BCP-47 target languages, drawer editor, bookmark folders,
-vanity and feature-flag tools, a Web search action in the native text selection menu, and polished,
-localized, accessible settings screens inside X.
+**X Enhanced** — 74 NewX patches (150 with legacy Twitter) covering timeline cleanup & ad/recommendation/Grok/AI filtering, post-type & granular verified-account filters, regex/whole-word keyword muting, media downloads (custom folders, author subfolders, lossless PNG/WebP, audio `.m4a` extraction, direct share without saving, quoted-post media, external downloaders like Seal/YTDLnis/1DM, and delta-compressed animated `.gif` export with quality presets), full-featured in-app translation (Google, FxTwitter, DeepL with native batching, LibreTranslate, or keyless/keyed OpenAI-compatible endpoints including Ollama/reasoning models) with provider-backed automatic translation across timelines, replies, post details, X Articles, Community Notes, profile bios, and notifications plus bilingual mode and excluded languages, video player controls & immersive fullscreen system bars, app lock (biometric/PIN + `FLAG_SECURE`), custom deep links & external browser hygiene, count exact-numbers, hide post metrics, confirm-before-like/repost/follow, quick copy post text/Markdown, AMOLED black & custom accent presets, Explore/Notifications/NavBar/Profile/Drawer editors, client-side bookmark folders with SAF JSON/Markdown export, login token import/export, and hardened backup/restore & sanitized crash/bug-report exports.
 
 **G Photos Ultimate** — unlimited backup with Pixel spoofing, DCIM/folder backup control, timeline
 filter, Phenotype flag manager with snapshots, USB media scanner, Full-Speed background network,

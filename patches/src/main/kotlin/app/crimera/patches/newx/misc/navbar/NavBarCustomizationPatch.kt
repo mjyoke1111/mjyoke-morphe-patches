@@ -6,11 +6,13 @@ import app.crimera.patches.newx.misc.drawer.mutableMethod
 import app.crimera.patches.newx.misc.drawer.requireDrawerItemModel
 import app.crimera.patches.newx.misc.drawer.toJavaClassName
 import app.crimera.patches.newx.misc.extension.newXExtensionPatch
+import app.crimera.patches.newx.misc.featureflags.featureFlagPatch
 import app.crimera.patches.newx.settings.Categories
 import app.crimera.patches.settings.SettingsRegistrationState
 import app.crimera.patches.settings.choice
 import app.crimera.patches.newx.settings.newXCustomScreen
 import app.crimera.patches.newx.settings.newXMultiChoice
+import app.crimera.patches.newx.settings.newXToggle
 import app.crimera.patches.settings.settingStrings
 import app.crimera.patches.newx.utils.Constants.COMPATIBILITY_NEW_X
 import app.crimera.patches.newx.utils.Constants.NAV_BAR_FILTER_DESCRIPTOR
@@ -64,6 +66,8 @@ private const val REGISTER_DESTINATION_ITEM_DESCRIPTOR =
     "$NAV_BAR_CATALOG_DESCRIPTOR->registerDestinationItem($STRING_DESCRIPTOR$STRING_DESCRIPTOR)V"
 private const val CAPTURE_ITEM_CLICK_DESCRIPTOR =
     "$NAV_BAR_REPLACEMENT_DESCRIPTOR->captureItemClick($OBJECT_DESCRIPTOR$FUNCTION0_DESCRIPTOR)V"
+private const val APPLY_FEATURE_FLAG_OVERRIDES_DESCRIPTOR =
+    "$NAV_BAR_REPLACEMENT_DESCRIPTOR->applyFeatureFlagOverrides()V"
 private const val TAB_DATA_FILTER_DESCRIPTOR =
     "$NAV_BAR_FILTER_DESCRIPTOR->filter(Ljava/util/Map;)Ljava/util/Map;"
 private const val MAP_DESCRIPTOR = "Ljava/util/Map;"
@@ -117,7 +121,7 @@ val customizeNewXNavBarPatch =
         unsupportedOnMount()
         compatibleWith(COMPATIBILITY_NEW_X)
         category("NewX patches")
-        dependsOn(newXExtensionPatch)
+        dependsOn(newXExtensionPatch, featureFlagPatch)
 
         newXCustomScreen(
             id = "newx.navigation.editor",
@@ -136,6 +140,24 @@ val customizeNewXNavBarPatch =
             defaultValue = emptySet(),
             visible = false,
             options = NAV_BAR_NATIVE_TAB_OPTIONS.map { (name, labelResourceName) -> choice(name, labelResourceName) },
+        )
+
+        newXToggle(
+            id = "newx.navigation.glass_bottom_nav",
+            category = Categories.NAVIGATION,
+            strings = settingStrings("piko_newx_glass_bottom_nav"),
+            order = 115,
+            defaultValue = false,
+            rebootApp = true,
+        )
+
+        newXToggle(
+            id = "newx.navigation.persistent_bottom_nav_dm",
+            category = Categories.NAVIGATION,
+            strings = settingStrings("piko_newx_persistent_bottom_nav_dm"),
+            order = 120,
+            defaultValue = false,
+            rebootApp = true,
         )
 
         execute {
@@ -392,6 +414,7 @@ private fun injectSettingsRegistrations(
             constString(2, labelResourceName)
             invokeStatic(registerTab, 0, 1, 2)
         }
+        invokeStatic(methodReference(APPLY_FEATURE_FLAG_OVERRIDES_DESCRIPTOR))
     }
 }
 

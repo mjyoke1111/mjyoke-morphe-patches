@@ -42,8 +42,8 @@ final class NeuQuant {
     private static final int ALPHA_RAD_B_SHIFT = ALPHA_BIAS_SHIFT + RAD_BIAS_SHIFT;
     private static final int ALPHA_RAD_BIAS = 1 << ALPHA_RAD_B_SHIFT;
 
-    private final byte[] picture;
-    private final int lengthCount;
+    private byte[] picture;
+    private int lengthCount;
     private int sampleFactor;
 
     private final int[][] network = new int[NET_SIZE][4];
@@ -51,8 +51,17 @@ final class NeuQuant {
     private final int[] bias = new int[NET_SIZE];
     private final int[] freq = new int[NET_SIZE];
     private final int[] radPower = new int[INIT_RAD];
+    private final byte[] colorMapBuf = new byte[3 * NET_SIZE];
+    private final int[] indexBuf = new int[NET_SIZE];
+
+    NeuQuant() {
+    }
 
     NeuQuant(byte[] bgrPixels, int length, int sample) {
+        reset(bgrPixels, length, sample);
+    }
+
+    void reset(byte[] bgrPixels, int length, int sample) {
         picture = bgrPixels;
         lengthCount = length;
         sampleFactor = Math.max(1, Math.min(30, sample));
@@ -65,6 +74,15 @@ final class NeuQuant {
             freq[i] = INT_BIAS / NET_SIZE;
             bias[i] = 0;
         }
+    }
+
+    /** Returns the Manhattan RGB distance between (b, g, r) and the quantized palette entry. */
+    int colorDistance(int b, int g, int r, int paletteIndex) {
+        int off = (paletteIndex & 0xFF) * 3;
+        int pr = colorMapBuf[off] & 0xFF;
+        int pg = colorMapBuf[off + 1] & 0xFF;
+        int pb = colorMapBuf[off + 2] & 0xFF;
+        return Math.abs(pr - r) + Math.abs(pg - g) + Math.abs(pb - b);
     }
 
     byte[] process() {
@@ -129,19 +147,17 @@ final class NeuQuant {
     }
 
     private byte[] colorMap() {
-        byte[] map = new byte[3 * NET_SIZE];
-        int[] index = new int[NET_SIZE];
         for (int i = 0; i < NET_SIZE; i++) {
-            index[network[i][3]] = i;
+            indexBuf[network[i][3]] = i;
         }
         int k = 0;
         for (int i = 0; i < NET_SIZE; i++) {
-            int j = index[i];
-            map[k++] = (byte) network[j][2];
-            map[k++] = (byte) network[j][1];
-            map[k++] = (byte) network[j][0];
+            int j = indexBuf[i];
+            colorMapBuf[k++] = (byte) network[j][2];
+            colorMapBuf[k++] = (byte) network[j][1];
+            colorMapBuf[k++] = (byte) network[j][0];
         }
-        return map;
+        return colorMapBuf;
     }
 
     private void inxBuild() {

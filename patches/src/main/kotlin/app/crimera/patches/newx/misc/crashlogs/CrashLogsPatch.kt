@@ -24,6 +24,7 @@ import app.morphe.patcher.patch.resourceXml
 
 private const val CRASH_HANDLER_DESCRIPTOR = "$EXTENSION_PACKAGE/misc/NewXCrashHandler;"
 private const val CRASH_SETTINGS_ACTION_DESCRIPTOR = "$EXTENSION_PACKAGE/settings/NewXCrashSettingsAction;"
+private const val BUG_REPORT_EXPORTER_DESCRIPTOR = "$EXTENSION_PACKAGE/misc/BugReportExporter;"
 private const val CRASH_POST_OPTION_HANDLER_DESCRIPTOR = "$EXTENSION_PACKAGE/misc/NewXCrashPostOptionHandler;"
 private const val CRASH_APP_ACTION = "AppealWarning"
 
@@ -66,6 +67,12 @@ val newXCrashLogsPatch =
                         strings = settingStrings("piko_newx_crash_app"),
                         order = 250,
                         handlerClassDescriptor = CRASH_SETTINGS_ACTION_DESCRIPTOR,
+                    )
+                    action(
+                        id = "newx.advanced.export_bug_report",
+                        strings = settingStrings("piko_newx_export_bug_report"),
+                        order = 255,
+                        handlerClassDescriptor = BUG_REPORT_EXPORTER_DESCRIPTOR,
                     )
                     toggle(
                         id = "newx.advanced.debug_tools.crash_post_option",

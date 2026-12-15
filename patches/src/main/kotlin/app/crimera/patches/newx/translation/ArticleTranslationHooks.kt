@@ -11,6 +11,7 @@ import app.crimera.patches.newx.models.requirePublicFields
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.classDefByOrNull
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.string
 import app.morphe.patcher.util.getReference
@@ -18,6 +19,7 @@ import app.morphe.patcher.util.numberOfParameterRegisters
 import app.morphe.patcher.util.p0Register
 import app.morphe.patcher.util.proxy.mutableTypes.MutableClass
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import app.morphe.patcher.util.registersUsed
 import app.morphe.util.cloneMutable
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
@@ -37,6 +39,7 @@ private const val ARTICLE_LIST_DESCRIPTOR = "Ljava/util/List;"
 private const val ARTICLE_ARRAY_LIST_DESCRIPTOR = "Ljava/util/ArrayList;"
 private const val ARTICLE_MODIFIER_DESCRIPTOR = "Landroidx/compose/ui/Modifier;"
 private const val ARTICLE_COMPOSER_DESCRIPTOR = "Landroidx/compose/runtime/Composer;"
+private const val STRING_BUILDER_DESCRIPTOR = "Ljava/lang/StringBuilder;"
 
 private val FIELD_WRITE_OPCODES =
     setOf(
@@ -60,17 +63,16 @@ private val FIELD_READ_OPCODES =
         Opcode.IGET_SHORT,
     )
 
+private sealed interface ToStringToken {
+    data class Literal(val value: String) : ToStringToken
+    data class Field(val reference: FieldReference) : ToStringToken
+    data object Other : ToStringToken
+}
+
 private fun Method.stringLiterals(): Set<String> =
     implementation?.instructions?.mapNotNull { ins ->
         ins.getReference<StringReference>()?.string
     }?.toSet().orEmpty()
-
-private fun Method.orderedInstanceFieldReads(ownerDescriptor: String): List<FieldReference> =
-    implementation?.instructions?.mapNotNull { ins ->
-        if (ins.opcode !in FIELD_READ_OPCODES) return@mapNotNull null
-        val ref = ins.getReference<FieldReference>() ?: return@mapNotNull null
-        ref.takeIf { it.definingClass == ownerDescriptor }
-    }.orEmpty()
 
 private object ArticleContentFingerprint : Fingerprint(
     definingClass = ARTICLE_PACKAGE,
@@ -80,7 +82,7 @@ private object ArticleContentFingerprint : Fingerprint(
     filters = listOf(string("ArticleContent(articleId=")),
     custom = { method, _ ->
         val literals = method.stringLiterals()
-        ", title=" in literals && ", summary=" in literals && ", blocks=" in literals
+        ", title=" in literals && ", summary=" in literals && ", isDraft=" in literals && ", blocks=" in literals
     },
 )
 
@@ -156,23 +158,27 @@ internal fun patchArticleAutoTranslation() {
     }
 
     val contentInstanceFields = contentClass.fields.filter { !AccessFlags.STATIC.isSet(it.accessFlags) }
-    val contentToStringReads = contentMatch.originalMethod.orderedInstanceFieldReads(contentClass.type)
-    if (contentToStringReads.size < 4) {
-        throw PatchException(
-            "Unexpected NewX ArticleContent toString field sequence: ${contentToStringReads.joinToString { "${it.name}:${it.type}" }}",
-        )
-    }
-    val (articleIdField, titleField, summaryField, grokEligibleField) = contentToStringReads.take(4)
-    if (articleIdField.type != ARTICLE_STRING_DESCRIPTOR ||
-        titleField.type != ARTICLE_STRING_DESCRIPTOR ||
-        summaryField.type != ARTICLE_STRING_DESCRIPTOR ||
-        grokEligibleField.type != "Z"
-    ) {
-        throw PatchException(
-            "Unexpected NewX ArticleContent toString leading field types: " +
-                listOf(articleIdField, titleField, summaryField, grokEligibleField).joinToString { "${it.name}:${it.type}" },
-        )
-    }
+    val contentToStringTokens = contentMatch.originalMethod.flattenToStringTokens()
+    val articleIdField = contentToStringTokens.requireFieldAfterLabel(
+        "ArticleContent(articleId=",
+        ARTICLE_STRING_DESCRIPTOR,
+        "NewX ArticleContent articleId field",
+    )
+    val titleField = contentToStringTokens.requireFieldAfterLabel(
+        ", title=",
+        ARTICLE_STRING_DESCRIPTOR,
+        "NewX ArticleContent title field",
+    )
+    val summaryField = contentToStringTokens.requireFieldAfterLabel(
+        ", summary=",
+        ARTICLE_STRING_DESCRIPTOR,
+        "NewX ArticleContent summary field",
+    )
+    val isDraftField = contentToStringTokens.requireFieldAfterLabel(
+        ", isDraft=",
+        "Z",
+        "NewX ArticleContent isDraft field",
+    )
     val postTextField = requireExactlyOne(
         "NewX article content postText field",
         contentInstanceFields.filter { it.type == textBlockClass.type },
@@ -189,7 +195,10 @@ internal fun patchArticleAutoTranslation() {
         },
     )
     val contentCtorFields = resolveConstructorParameterFields(contentCtor, contentClass.type)
-    contentClass.requirePublicFields(contentCtorFields)
+    contentClass.requirePublicFields(
+        (contentCtorFields + listOf(articleIdField, titleField, summaryField, isDraftField))
+            .distinctBy { it.toString() },
+    )
 
     val summaryInstanceFields = summaryClass.fields.filter { !AccessFlags.STATIC.isSet(it.accessFlags) }
     val summaryTextField = requireExactlyOne(
@@ -276,13 +285,14 @@ internal fun patchArticleAutoTranslation() {
             val reg = bridge.p0Register
             checkCast(reg, owner)
             iget(reg, reg, field)
-            returnObject(reg)
+            if (returnType == "Z") returnValue(reg) else returnObject(reg)
         }
     }
 
     readFieldBridge("readArticleId", contentClass.type, articleIdField, ARTICLE_STRING_DESCRIPTOR)
     readFieldBridge("readArticleTitle", contentClass.type, titleField, ARTICLE_STRING_DESCRIPTOR)
     readFieldBridge("readArticleSummary", contentClass.type, summaryField, ARTICLE_STRING_DESCRIPTOR)
+    readFieldBridge("isArticleDraft", contentClass.type, isDraftField, "Z")
     readFieldBridge("readArticlePostText", contentClass.type, postTextField, ARTICLE_OBJECT_DESCRIPTOR)
     readFieldBridge("readArticleBlocks", contentClass.type, blocksField, ARTICLE_ARRAY_LIST_DESCRIPTOR)
     readFieldBridge("readSummaryText", summaryClass.type, summaryTextField, ARTICLE_STRING_DESCRIPTOR)
@@ -375,7 +385,7 @@ internal fun patchArticleAutoTranslation() {
         "$ARTICLE_OBJECT_DESCRIPTOR$ARTICLE_STRING_DESCRIPTOR",
         ARTICLE_OBJECT_DESCRIPTOR,
     ).withWideLocals(extensionClass, 4)
-    val mediaCaptionFirst = mediaCtor.parameterTypes[0].toString() == ARTICLE_STRING_DESCRIPTOR
+    val mediaCaptionFirst = mediaCtor.parameterTypes.firstOrNull()?.toString() == ARTICLE_STRING_DESCRIPTOR
     copyMedia.patchBridge {
         val orig = copyMedia.p0Register
         val newCaption = orig + 1
@@ -393,10 +403,89 @@ internal fun patchArticleAutoTranslation() {
         returnObject(1)
     }
 
-    // Hook the native article content composable right after startRestartGroup so Compose
-    // tracks the MutableState read in this scope and recomposes with the translated model.
+    // Hook the native article content composable right after startRestartGroup (and its optional
+    // move-result-object) so Compose tracks MutableState reads in this scope and recomposes.
     val articleReaderMethod = resolveArticleReaderComposable(contentClass.type, summaryClass.type)
     hookArticleReaderComposable(articleReaderMethod, contentClass.type, summaryClass.type)
+}
+
+/**
+ * Flattens both direct `StringBuilder` writes and chained R8-outlined static `StringBuilder`
+ * formatter helpers into the exact emission order of literals and instance fields in `toString()`.
+ */
+private fun Method.flattenToStringTokens(): List<ToStringToken> {
+    val insns = implementation?.instructions?.toList()
+        ?: throw PatchException("toString method has no implementation: $this")
+
+    fun tokenForRegister(callIndex: Int, register: Int): ToStringToken {
+        var currentRegister = register
+        for (index in callIndex - 1 downTo 0) {
+            val ins = insns[index]
+            if (ins.opcode in MOVE_OPCODES && ins is TwoRegisterInstruction && ins.registerA == currentRegister) {
+                currentRegister = ins.registerB
+                continue
+            }
+            if (ins is OneRegisterInstruction && ins.opcode.setsWideRegister() && ins.registerA + 1 == currentRegister) {
+                return ToStringToken.Other
+            }
+            if (ins is OneRegisterInstruction && ins.opcode.setsRegister() && ins.registerA == currentRegister) {
+                return when (ins.opcode) {
+                    Opcode.CONST_STRING, Opcode.CONST_STRING_JUMBO ->
+                        ins.getReference<StringReference>()?.string?.let(ToStringToken::Literal)
+                            ?: ToStringToken.Other
+                    in FIELD_READ_OPCODES ->
+                        ins.getReference<FieldReference>()
+                            ?.takeIf { it.definingClass == definingClass }
+                            ?.let(ToStringToken::Field)
+                            ?: ToStringToken.Other
+                    else -> ToStringToken.Other
+                }
+            }
+        }
+        return ToStringToken.Other
+    }
+
+    val tokens = mutableListOf<ToStringToken>()
+    for ((callIndex, ins) in insns.withIndex()) {
+        val ref = ins.getReference<MethodReference>() ?: continue
+        when {
+            ref.definingClass == STRING_BUILDER_DESCRIPTOR &&
+                ((ref.name == "<init>" && ref.parameterTypes.size == 1) || ref.name == "append") -> {
+                val argReg = ins.registersUsed.getOrNull(1) ?: continue
+                tokens += tokenForRegister(callIndex, argReg)
+            }
+            ins.opcode in setOf(Opcode.INVOKE_STATIC, Opcode.INVOKE_STATIC_RANGE) -> {
+                val helperOrder = classDefByOrNull(ref.definingClass)?.methods
+                    ?.singleOrNull { it.toMethodReference().toString() == ref.toString() }
+                    ?.stringBuilderParameterOrder() ?: continue
+                val args = ins.registersUsed
+                for (slot in helperOrder) {
+                    val argReg = args.getOrNull(slot) ?: continue
+                    tokens += tokenForRegister(callIndex, argReg)
+                }
+            }
+        }
+    }
+    return tokens
+}
+
+private fun List<ToStringToken>.requireFieldAfterLabel(
+    label: String,
+    expectedType: String,
+    diagnosticName: String,
+): FieldReference {
+    val candidates = zipWithNext().mapNotNull { (prev, next) ->
+        if (prev is ToStringToken.Literal && prev.value == label && next is ToStringToken.Field) {
+            next.reference
+        } else {
+            null
+        }
+    }.distinctBy { it.toString() }
+    val field = requireExactlyOne(diagnosticName, candidates)
+    if (field.type != expectedType) {
+        throw PatchException("Unexpected $diagnosticName type: expected $expectedType, found $field")
+    }
+    return field
 }
 
 private fun patchCopyArticleContentBridge(
@@ -512,10 +601,17 @@ private fun hookArticleReaderComposable(
         },
     ).index
 
+    val hookIndex =
+        if (instructions.getOrNull(startRestartIndex + 1)?.opcode == Opcode.MOVE_RESULT_OBJECT) {
+            startRestartIndex + 2
+        } else {
+            startRestartIndex + 1
+        }
+
     val contentReg = method.articleParameterRegister(contentParamIndex)
     val summaryReg = method.articleParameterRegister(summaryParamIndex)
 
-    method.insertHook(index = startRestartIndex + 1, relocateBranchTargets = true) {
+    method.insertHook(index = hookIndex, relocateBranchTargets = true) {
         val contentScratch = scratchRegister(RegisterLimit.FOUR_BIT)
         val summaryScratch = scratchRegister(RegisterLimit.FOUR_BIT)
 

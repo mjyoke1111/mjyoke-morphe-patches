@@ -10,7 +10,9 @@ import app.crimera.patches.newx.models.requireSingle
 import app.crimera.patches.newx.models.resolveFieldAccessor
 import app.crimera.patches.newx.utils.Constants.TIMELINE_FILTER_DESCRIPTOR
 import app.crimera.bytecode.Target
+import app.crimera.patches.common.requireAtMostOne
 import app.crimera.patches.common.scopedMatchAll
+import app.crimera.patches.common.scopedMatchAllOrNull
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.mutableClassDefBy
@@ -64,6 +66,30 @@ private object EventSummaryModelFingerprint : Fingerprint(
     filters = listOf(string("EventSummary(title="), string(", promotedMetadata=")),
 )
 
+private object UrtTimelineUserModelFingerprint : Fingerprint(
+    definingClass = "Lcom/x/models/timelines/items/",
+    name = "toString",
+    returnType = STRING_DESCRIPTOR,
+    parameters = emptyList(),
+    filters = listOf(string("UrtTimelineUser(user="), string(", promotedMetadata=")),
+)
+
+private object UrtTimelineMessagePromptModelFingerprint : Fingerprint(
+    definingClass = "Lcom/x/models/timelines/items/",
+    name = "toString",
+    returnType = STRING_DESCRIPTOR,
+    parameters = emptyList(),
+    filters = listOf(string("UrtTimelineMessagePrompt(timelineMessagePrompt=")),
+)
+
+private object UrtTimelineRelevancePromptModelFingerprint : Fingerprint(
+    definingClass = "Lcom/x/models/timelines/items/",
+    name = "toString",
+    returnType = STRING_DESCRIPTOR,
+    parameters = emptyList(),
+    filters = listOf(string("UrtTimelineRelevancePrompt(timelineRelevancePrompt=")),
+)
+
 internal val newXTimelineAdModelAdapterPatch =
     patch(default = false) {
         dependsOn(newXTimelineModelAdapterPatch)
@@ -79,6 +105,7 @@ internal val newXTimelineAdModelAdapterPatch =
 
             patchAdModelBridges(adMatches.single().classDef.type)
             patchExploreAdModelBridges()
+            patchUserAndPromptModelBridges()
         }
     }
 
@@ -213,6 +240,166 @@ private fun patchExploreAdModelBridges() {
         label(NULL_RESULT_LABEL)
         constInt(receiver, 0)
         returnObject(receiver)
+    }
+}
+
+private const val PROMPT_CHECK_RELEVANCE_LABEL = "cond_prompt_relevance"
+private const val PROMPT_TRUE_LABEL = "cond_prompt_true"
+
+private fun patchUserAndPromptModelBridges() {
+    val filterClass = mutableClassDefBy(TIMELINE_FILTER_DESCRIPTOR)
+
+    val urtUserMatch =
+        requireAtMostOne(
+            "NewX URT timeline user model",
+            UrtTimelineUserModelFingerprint.scopedMatchAllOrNull().orEmpty(),
+        )
+    if (urtUserMatch != null) {
+        val urtUserClass = mutableClassDefBy(urtUserMatch.originalClassDef.type)
+        val userEntryIdAccessor =
+            urtUserClass.resolveFieldAccessor(urtUserMatch.fieldForToStringLabel(", entryId="), "URT user entry ID")
+        val userClientEventInfoAccessor =
+            urtUserClass.resolveFieldAccessor(
+                urtUserMatch.fieldForToStringLabel(", clientEventInfo="),
+                "URT user client-event info",
+            )
+        val userPromotedMetadataAccessor =
+            urtUserClass.resolveFieldAccessor(
+                urtUserMatch.fieldForToStringLabel(", promotedMetadata="),
+                "URT user promoted metadata",
+            )
+
+        val isTimelineUser = filterClass.requireBridge("isTimelineUser", OBJECT_DESCRIPTOR, "Z")
+        isTimelineUser.patchBridge {
+            val receiver = isTimelineUser.p0Register
+            instanceOf(receiver, receiver, urtUserClass.type)
+            returnValue(receiver)
+        }
+        filterClass.patchObjectAccessorGetter(
+            "getUserEntryId",
+            urtUserClass.type,
+            userEntryIdAccessor,
+            STRING_DESCRIPTOR,
+        )
+        filterClass.patchObjectAccessorGetter(
+            "getUserClientEventInfo",
+            urtUserClass.type,
+            userClientEventInfoAccessor,
+        )
+        filterClass.patchObjectAccessorGetter(
+            "getUserPromotedMetadata",
+            urtUserClass.type,
+            userPromotedMetadataAccessor,
+        )
+    }
+
+    val messagePromptMatch =
+        requireAtMostOne(
+            "NewX URT message prompt model",
+            UrtTimelineMessagePromptModelFingerprint.scopedMatchAllOrNull().orEmpty(),
+        )
+    val relevancePromptMatch =
+        requireAtMostOne(
+            "NewX URT relevance prompt model",
+            UrtTimelineRelevancePromptModelFingerprint.scopedMatchAllOrNull().orEmpty(),
+        )
+    if (messagePromptMatch != null || relevancePromptMatch != null) {
+        val msgClass = messagePromptMatch?.let { mutableClassDefBy(it.originalClassDef.type) }
+        val relClass = relevancePromptMatch?.let { mutableClassDefBy(it.originalClassDef.type) }
+        val msgEntryAccessor =
+            messagePromptMatch?.let {
+                msgClass!!.resolveFieldAccessor(it.fieldForToStringLabel(", entryId="), "URT message prompt entry ID")
+            }
+        val msgEventAccessor =
+            messagePromptMatch?.let {
+                msgClass!!.resolveFieldAccessor(
+                    it.fieldForToStringLabel(", clientEventInfo="),
+                    "URT message prompt client-event info",
+                )
+            }
+        val relEntryAccessor =
+            relevancePromptMatch?.let {
+                relClass!!.resolveFieldAccessor(
+                    it.fieldForToStringLabel(", entryId="),
+                    "URT relevance prompt entry ID",
+                )
+            }
+        val relEventAccessor =
+            relevancePromptMatch?.let {
+                relClass!!.resolveFieldAccessor(
+                    it.fieldForToStringLabel(", clientEventInfo="),
+                    "URT relevance prompt client-event info",
+                )
+            }
+
+        val isTimelinePrompt = filterClass.requireBridge("isTimelinePrompt", OBJECT_DESCRIPTOR, "Z")
+        isTimelinePrompt.patchBridge {
+            val receiver = isTimelinePrompt.p0Register
+            val check = scratchRegister()
+            if (msgClass != null) {
+                instanceOf(check, receiver, msgClass.type)
+                ifNez(check, Target.Local(PROMPT_TRUE_LABEL))
+            }
+            if (relClass != null) {
+                instanceOf(check, receiver, relClass.type)
+                ifNez(check, Target.Local(PROMPT_TRUE_LABEL))
+            }
+            constInt(check, 0)
+            returnValue(check)
+            label(PROMPT_TRUE_LABEL)
+            constInt(check, 1)
+            returnValue(check)
+        }
+
+        val getPromptEntryId =
+            filterClass.requireBridge("getPromptEntryId", OBJECT_DESCRIPTOR, STRING_DESCRIPTOR)
+        getPromptEntryId.patchBridge {
+            val receiver = getPromptEntryId.p0Register
+            val check = scratchRegister()
+            if (msgClass != null && msgEntryAccessor != null) {
+                instanceOf(check, receiver, msgClass.type)
+                ifEqz(check, Target.Local(PROMPT_CHECK_RELEVANCE_LABEL))
+                checkCast(receiver, msgClass.type)
+                readModelAccessor(msgEntryAccessor, receiver)
+                returnObject(receiver)
+                label(PROMPT_CHECK_RELEVANCE_LABEL)
+            }
+            if (relClass != null && relEntryAccessor != null) {
+                instanceOf(check, receiver, relClass.type)
+                ifEqz(check, Target.Local(NULL_RESULT_LABEL))
+                checkCast(receiver, relClass.type)
+                readModelAccessor(relEntryAccessor, receiver)
+                returnObject(receiver)
+            }
+            label(NULL_RESULT_LABEL)
+            constInt(receiver, 0)
+            returnObject(receiver)
+        }
+
+        val getPromptClientEventInfo =
+            filterClass.requireBridge("getPromptClientEventInfo", OBJECT_DESCRIPTOR, OBJECT_DESCRIPTOR)
+        getPromptClientEventInfo.patchBridge {
+            val receiver = getPromptClientEventInfo.p0Register
+            val check = scratchRegister()
+            if (msgClass != null && msgEventAccessor != null) {
+                instanceOf(check, receiver, msgClass.type)
+                ifEqz(check, Target.Local(PROMPT_CHECK_RELEVANCE_LABEL))
+                checkCast(receiver, msgClass.type)
+                readModelAccessor(msgEventAccessor, receiver)
+                returnObject(receiver)
+                label(PROMPT_CHECK_RELEVANCE_LABEL)
+            }
+            if (relClass != null && relEventAccessor != null) {
+                instanceOf(check, receiver, relClass.type)
+                ifEqz(check, Target.Local(NULL_RESULT_LABEL))
+                checkCast(receiver, relClass.type)
+                readModelAccessor(relEventAccessor, receiver)
+                returnObject(receiver)
+            }
+            label(NULL_RESULT_LABEL)
+            constInt(receiver, 0)
+            returnObject(receiver)
+        }
     }
 }
 

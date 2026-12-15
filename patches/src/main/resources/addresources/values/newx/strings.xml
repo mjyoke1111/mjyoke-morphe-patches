@@ -659,4 +659,369 @@
     <string name="piko_newx_bookmark_folders_sort_oldest">Oldest first</string>
     <string name="piko_newx_bookmark_folders_move_up">Move up</string>
     <string name="piko_newx_bookmark_folders_move_down">Move down</string>
+
+    <!-- NewX: Handle custom Twitter links -->
+    <string name="piko_newx_handle_custom_domains_title">Handle custom Twitter links</string>
+    <string name="piko_newx_handle_custom_domains_summary">Opens fxtwitter, vxtwitter, fixupx, xcancel, and similar proxy links directly inside X</string>
+
+    <!-- NewX: External browser & link hygiene -->
+    <string name="piko_newx_always_external_browser_title">Always open links in external browser</string>
+    <string name="piko_newx_always_external_browser_summary">Opens web links directly in your default browser instead of the in-app browser</string>
+    <string name="piko_newx_disable_link_sheet_title">Disable link bottom sheet</string>
+    <string name="piko_newx_disable_link_sheet_summary">Prevents external links from opening in X\'s slide-up post detail sheet</string>
+    <string name="piko_newx_disable_webview_prefetch_title">Disable WebView preloading &amp; link attribution</string>
+    <string name="piko_newx_disable_webview_prefetch_summary">Disables background WebView preloading/prefetching, card destination URL parameters, and share link attribution</string>
+
+    <!-- NewX: App lock -->
+    <string name="piko_newx_app_lock_enabled_title">App lock</string>
+    <string name="piko_newx_app_lock_enabled_summary">Requires biometric or device credential authentication to open X</string>
+    <string name="piko_newx_app_lock_timeout_title">App lock timeout</string>
+    <string name="piko_newx_app_lock_timeout_summary">How long X can stay in the background before locking again</string>
+    <string name="piko_newx_app_lock_timeout_immediately">Immediately</string>
+    <string name="piko_newx_app_lock_timeout_1m">1 minute</string>
+    <string name="piko_newx_app_lock_timeout_5m">5 minutes</string>
+    <string name="piko_newx_app_lock_timeout_15m">15 minutes</string>
+    <string name="piko_newx_app_lock_blank_recents_title">Hide content in recents</string>
+    <string name="piko_newx_app_lock_blank_recents_summary">Blanks X\'s preview in Android\'s recent apps switcher and blocks screenshots</string>
+    <string name="piko_newx_app_lock_prompt_title">Unlock X</string>
+    <string name="piko_newx_app_lock_prompt_subtitle">Confirm your identity to continue</string>
+    <string name="piko_newx_app_lock_cover_hint">Authenticate to continue</string>
+    <string name="piko_newx_app_lock_unlock_button">Unlock</string>
+
+    <!-- NewX: Video player enhancements -->
+    <string name="piko_newx_video_default_quality_title">Default video quality</string>
+    <string name="piko_newx_video_default_quality_summary">Preferred starting resolution for videos instead of automatic selection</string>
+    <string name="piko_newx_video_quality_auto">Auto</string>
+    <string name="piko_newx_video_quality_480p">480p</string>
+    <string name="piko_newx_video_quality_720p">720p</string>
+    <string name="piko_newx_video_quality_1080p">1080p HD</string>
+    <string name="piko_newx_video_quality_2160p">Maximum HD</string>
+    <string name="piko_newx_video_default_speed_title">Default playback speed</string>
+    <string name="piko_newx_video_default_speed_summary">Preferred starting playback speed for videos and prevents automatic speed resets</string>
+    <string name="piko_newx_video_speed_default">Default</string>
+    <string name="piko_newx_video_speed_0_5">0.5x</string>
+    <string name="piko_newx_video_speed_1_0">1.0x</string>
+    <string name="piko_newx_video_speed_1_25">1.25x</string>
+    <string name="piko_newx_video_speed_1_5">1.5x</string>
+    <string name="piko_newx_video_speed_2_0">2.0x</string>
+    <string name="piko_newx_video_speed_2_5">2.5x</string>
+    <string name="piko_newx_video_speed_3_0">3.0x</string>
+    <string name="piko_newx_video_hold_speed_title">Hold to speed up videos</string>
+    <string name="piko_newx_video_hold_speed_summary">Enables press-and-hold fast playback in the media gallery video player</string>
+    <string name="piko_newx_video_resume_position_title">Resume video playback position</string>
+    <string name="piko_newx_video_resume_position_summary">Remembers and resumes videos from where you left off with fast start</string>
+    <string name="piko_newx_video_prefer_hevc_title">Prefer HEVC video streams</string>
+    <string name="piko_newx_video_prefer_hevc_summary">Prefers HEVC (H.265) video renditions when available</string>
+    <string name="piko_newx_video_disable_fps_switch_title">Disable display refresh-rate switching</string>
+    <string name="piko_newx_video_disable_fps_switch_summary">Prevents the video player from changing display frame rate to avoid screen flicker</string>
+    <string name="piko_newx_video_disable_abr_cap_title">Disable adaptive bitrate caps</string>
+    <string name="piko_newx_video_disable_abr_cap_summary">Disables conservative ABR bandwidth fractions and soft rendition caps for higher quality</string>
+    <string name="piko_newx_video_suppress_autoplay_scroll_title">Suppress autoplay while scrolling</string>
+    <string name="piko_newx_video_suppress_autoplay_scroll_summary">Suppresses video autoplay during fast flings and scrolling on Home, Profile, and Search timelines</string>
+    <string name="piko_newx_video_hide_short_countdown_title">Hide short video countdown</string>
+    <string name="piko_newx_video_hide_short_countdown_summary">Hides the duration countdown badge on short videos</string>
+
+    <!-- NewX: Translation enhancements -->
+    <string name="piko_newx_translation_fallback_google_title">Fallback to Google Translate</string>
+    <string name="piko_newx_translation_fallback_google_summary">Automatically falls back to Google Translate when a custom translator fails or is rate-limited.</string>
+    <string name="piko_newx_translation_bilingual_title">Bilingual mode</string>
+    <string name="piko_newx_translation_bilingual_summary">Shows both the translated text and the original text together for inline, timeline, and menu translations.</string>
+    <string name="piko_newx_translation_community_notes_auto_title">Auto-translate Community Notes</string>
+    <string name="piko_newx_translation_community_notes_auto_summary">Enables automatic translation for Community Notes on posts.</string>
+    <string name="piko_newx_translation_bio_auto_title">Auto-translate profile bios</string>
+    <string name="piko_newx_translation_bio_auto_summary">Enables automatic translation for profile bios written in other languages.</string>
+    <string name="piko_newx_translation_notifications_auto_title">Auto-translate notifications</string>
+    <string name="piko_newx_translation_notifications_auto_summary">Automatically translates posts and replies shown inside the Notifications tab.</string>
+    <string name="piko_newx_translation_sheet_show_original">Show original</string>
+    <string name="piko_newx_translation_sheet_show_translation">Show translation</string>
+    <string name="piko_newx_translation_sheet_retry">Retry</string>
+    <string name="piko_newx_translator_section_excluded">Never auto-translate</string>
+    <string name="piko_newx_translator_excluded_title">Excluded languages</string>
+    <string name="piko_newx_translator_excluded_summary">Languages you already read that will be skipped by automatic translation.</string>
+    <string name="piko_newx_translator_excluded_none">None</string>
+    <string name="piko_newx_translator_excluded_clear">Clear all</string>
+    <string name="piko_newx_translator_missing_api_key">API key missing — tap Edit to add it</string>
+    <string name="piko_newx_translator_api_key_show">Show</string>
+    <string name="piko_newx_translator_api_key_hide">Hide</string>
+    <string name="piko_newx_translator_field_system_prompt">System prompt (optional)</string>
+    <string name="piko_newx_translator_system_prompt_hint">Leave blank for the default prompt. Supports {target} and {source} placeholders.</string>
+
+    <!-- Backup restore post-setup notice -->
+    <string name="piko_newx_restore_notice_title">Additional setup required</string>
+    <string name="piko_newx_restore_notice_message">Settings were restored, but the following items require manual setup:</string>
+    <string name="piko_newx_restore_notice_translator_keys">Custom translator API keys are not included in backups. Re-enter them in Content &gt; Translation.</string>
+    <string name="piko_newx_restore_notice_download_folders">Download folder permissions must be granted again in Posts and media &gt; Inline download.</string>
+    <string name="piko_newx_restore_notice_custom_fonts">Custom font .ttf files are not included in backups. Re-import them in Appearance &gt; Fonts.</string>
+
+    <!-- Navigation bar, profile tabs & drawer editors -->
+    <string name="piko_newx_nav_editor_move_up">Move up</string>
+    <string name="piko_newx_nav_editor_move_down">Move down</string>
+    <string name="piko_newx_nav_editor_min_one">At least one navigation tab must remain visible</string>
+    <string name="piko_newx_nav_editor_max_shown">Maximum of 5 visible navigation tabs reached</string>
+    <string name="piko_newx_nav_editor_reset">Reset to defaults</string>
+    <string name="piko_newx_nav_editor_reset_title">Reset navigation bar?</string>
+    <string name="piko_newx_nav_editor_reset_message">Restore the default navigation bar tab order, visibility, and destinations?</string>
+    <string name="piko_newx_nav_editor_reset_confirm">Reset</string>
+    <string name="piko_newx_profile_tabs_editor_move_up">Move up</string>
+    <string name="piko_newx_profile_tabs_editor_move_down">Move down</string>
+    <string name="piko_newx_drawer_editor_reset">Reset to defaults</string>
+    <string name="piko_newx_drawer_editor_reset_title">Reset drawer items?</string>
+    <string name="piko_newx_drawer_editor_reset_message">Restore all navigation drawer items to their default visibility?</string>
+    <string name="piko_newx_drawer_editor_reset_confirm">Reset</string>
+
+    <!-- Navigation bar feature toggles -->
+    <string name="piko_newx_glass_bottom_nav_title">Glass bottom navigation bar</string>
+    <string name="piko_newx_glass_bottom_nav_summary">Enable X\'s translucent Haze glass bottom navigation bar</string>
+    <string name="piko_newx_persistent_bottom_nav_dm_title">Persistent bottom bar in DMs</string>
+    <string name="piko_newx_persistent_bottom_nav_dm_summary">Keep the bottom navigation bar visible while browsing Direct Messages</string>
+
+    <!-- Sanitized bug report export -->
+    <string name="piko_newx_export_bug_report_title">Export sanitized bug report</string>
+    <string name="piko_newx_export_bug_report_summary">Save redacted crash logs, server error logs, app info, and non-sensitive active settings to Downloads</string>
+    <string name="piko_newx_export_bug_report_saved">Sanitized bug report saved to Download/piko-bug-report.txt</string>
+    <string name="piko_newx_export_bug_report_failed">Could not save sanitized bug report</string>
+
+    <!-- Custom font -->
+    <string name="piko_newx_font_picker_unavailable">No file picker app is available on this device</string>
+
+    <!-- Theme & custom accent color -->
+    <string name="piko_newx_theme_amoled_black">AMOLED Pure Black (Static)</string>
+    <string name="piko_newx_accent_color_title">Custom accent color</string>
+    <string name="piko_newx_accent_color_summary">Override the primary accent color across X and Piko settings</string>
+    <string name="piko_newx_accent_color_default">Default</string>
+    <string name="piko_newx_accent_color_twitter_blue">Twitter Blue</string>
+    <string name="piko_newx_accent_color_emerald">Emerald</string>
+    <string name="piko_newx_accent_color_amber">Amber</string>
+    <string name="piko_newx_accent_color_crimson">Crimson</string>
+    <string name="piko_newx_accent_color_violet">Violet</string>
+    <string name="piko_newx_accent_color_orange">Orange</string>
+
+    <!-- Disable RTL layout -->
+    <string name="piko_newx_disable_rtl_title">Disable RTL layout</string>
+    <string name="piko_newx_disable_rtl_summary">Force left-to-right (LTR) layout direction even when using an RTL system language</string>
+
+    <!-- Text selection search engine & translate -->
+    <string name="piko_newx_text_selection_search_engine_title">Text selection search engine</string>
+    <string name="piko_newx_text_selection_search_engine_summary">Choose which engine handles Web search in the text selection menu</string>
+    <string name="piko_newx_text_selection_search_system">System default (browser fallback)</string>
+    <string name="piko_newx_text_selection_search_google">Google</string>
+    <string name="piko_newx_text_selection_search_duckduckgo">DuckDuckGo</string>
+    <string name="piko_newx_text_selection_search_perplexity">Perplexity</string>
+    <string name="piko_newx_text_selection_search_kagi">Kagi</string>
+    <string name="piko_newx_text_selection_search_x">X Search</string>
+    <string name="piko_newx_text_selection_search_custom">Custom URL</string>
+    <string name="piko_newx_text_selection_search_custom_url_title">Custom search URL template</string>
+    <string name="piko_newx_text_selection_search_custom_url_summary" formatted="false">URL template with %s where the selected query should be inserted (used when engine is set to Custom URL)</string>
+    <string name="piko_newx_text_selection_search_custom_url_invalid" formatted="false">Enter an http:// or https:// URL containing %s</string>
+    <string name="piko_newx_text_selection_translate_title">Show Translate in text selection</string>
+    <string name="piko_newx_text_selection_translate_summary">Add an in-app Translate action to the floating text selection menu</string>
+    <string name="piko_newx_text_selection_translate_action">Translate</string>
+
+    <!-- Quick copy post actions -->
+    <string name="piko_newx_quick_copy_actions_title">Quick copy post actions</string>
+    <string name="piko_newx_quick_copy_actions_summary">Add Copy post text and Copy as Markdown options to the post menu</string>
+    <string name="piko_newx_post_option_copy_text">Copy post text</string>
+    <string name="piko_newx_post_option_copy_markdown">Copy as Markdown</string>
+    <string name="piko_newx_post_copied_text">Post text copied</string>
+    <string name="piko_newx_post_copied_markdown">Copied as Markdown</string>
+    <string name="piko_newx_quick_copy_no_post">Could not find the selected post</string>
+    <string name="piko_newx_quick_copy_no_text">This post has no text to copy</string>
+    <string name="piko_newx_quick_copy_failed">Could not copy post</string>
+
+    <!-- Media & downloads enhancements -->
+    <string name="piko_newx_inline_download_gif_quality_title">Animated GIF quality</string>
+    <string name="piko_newx_inline_download_gif_quality_summary">Resolution and frame rate used when converting GIFs to .gif files</string>
+    <string name="piko_newx_inline_download_gif_quality_compact">Compact (360p, 12 fps)</string>
+    <string name="piko_newx_inline_download_gif_quality_balanced">Balanced (480p, 15 fps)</string>
+    <string name="piko_newx_inline_download_gif_quality_high">High (640p, 20 fps)</string>
+    <string name="piko_newx_inline_download_author_subfolder_title">Group downloads by author</string>
+    <string name="piko_newx_inline_download_author_subfolder_summary">Save each post\'s media into an @username subfolder inside your download folder</string>
+    <string name="piko_newx_inline_download_external_downloader_package_title">External downloader package</string>
+    <string name="piko_newx_inline_download_external_downloader_package_summary">Package name of the external downloader app opened from the media picker</string>
+    <string name="piko_newx_download_options_external_downloader">External downloader app</string>
+    <string name="piko_newx_download_options_external_downloader_chooser">Always ask (system chooser)</string>
+    <string name="piko_newx_download_options_external_downloader_hint">Enter an app package name or pick a preset below. Leave empty to use the Android share chooser.</string>
+    <string name="piko_newx_download_options_external_downloader_clear">Clear</string>
+    <string name="piko_newx_disable_video_auto_advance_title">Disable video auto-advance</string>
+    <string name="piko_newx_disable_video_auto_advance_summary">Loop immersive videos instead of automatically advancing to the next post</string>
+
+    <!-- NewX: Disable count abbreviations -->
+    <string name="piko_newx_disable_count_abbreviations_title">Disable count abbreviations</string>
+    <string name="piko_newx_disable_count_abbreviations_summary">Show exact grouped numbers like 1,234 instead of 1.2K</string>
+
+    <!-- NewX: Hide post metrics -->
+    <string name="piko_newx_hide_post_metrics_title">Hide post metrics</string>
+    <string name="piko_newx_hide_post_metrics_summary">Hide selected engagement counts while keeping action buttons clickable</string>
+
+    <!-- NewX: Confirm before like, repost, or follow -->
+    <string name="piko_newx_confirm_like_title">Confirm before liking</string>
+    <string name="piko_newx_confirm_like_summary">Ask for confirmation before liking a post</string>
+    <string name="piko_newx_confirm_like_dialog_title">Like this post?</string>
+    <string name="piko_newx_confirm_like_dialog_message">Confirm that you want to like this post.</string>
+    <string name="piko_newx_confirm_like_dialog_action">Like</string>
+    <string name="piko_newx_confirm_repost_title">Confirm before reposting</string>
+    <string name="piko_newx_confirm_repost_summary">Ask for confirmation before reposting a post</string>
+    <string name="piko_newx_confirm_repost_dialog_title">Repost this post?</string>
+    <string name="piko_newx_confirm_repost_dialog_message">Confirm that you want to repost this post.</string>
+    <string name="piko_newx_confirm_repost_dialog_action">Repost</string>
+    <string name="piko_newx_confirm_follow_title">Confirm before following</string>
+    <string name="piko_newx_confirm_follow_summary">Ask for confirmation before following an account</string>
+    <string name="piko_newx_confirm_follow_dialog_title">Follow this account?</string>
+    <string name="piko_newx_confirm_follow_dialog_message">Confirm that you want to follow this account.</string>
+    <string name="piko_newx_confirm_follow_dialog_action">Follow</string>
+
+    <!-- NewX: Hide system bars in fullscreen video -->
+    <string name="piko_newx_hide_fullscreen_system_bars_title">Hide system bars in fullscreen video</string>
+    <string name="piko_newx_hide_fullscreen_system_bars_summary">Hide the status and navigation bars with transient swipe reveal when fullscreen controls hide</string>
+
+    <!-- NewX: Customize Explore & Notification tabs -->
+    <string name="piko_newx_hidden_explore_tabs_title">Hide Explore tabs</string>
+    <string name="piko_newx_hidden_explore_tabs_summary">Choose which Explore tabs to hide (at least one tab always stays visible)</string>
+    <string name="piko_newx_explore_tab_for_you">For You</string>
+    <string name="piko_newx_explore_tab_trending">Trending</string>
+    <string name="piko_newx_explore_tab_news">News</string>
+    <string name="piko_newx_explore_tab_sports">Sports</string>
+    <string name="piko_newx_explore_tab_entertainment">Entertainment</string>
+    <string name="piko_newx_hidden_notification_tabs_title">Hide Notification tabs</string>
+    <string name="piko_newx_hidden_notification_tabs_summary">Choose which Notification tabs to hide (at least one tab always stays visible)</string>
+    <string name="piko_newx_notification_tab_all">All</string>
+    <string name="piko_newx_notification_tab_verified">Verified</string>
+    <string name="piko_newx_notification_tab_mentions">Mentions</string>
+    <string name="piko_newx_notification_tab_priority">Priority</string>
+
+    <!-- NewX: Import & export login token -->
+    <string name="piko_newx_login_token_title">Import &amp; export login token</string>
+    <string name="piko_newx_login_token_summary">Back up or restore your X OAuth login credentials as JSON</string>
+    <string name="piko_newx_login_token_chooser_message">Export your current OAuth login token to a JSON file, or import a previously exported token.</string>
+    <string name="piko_newx_login_token_export">Export</string>
+    <string name="piko_newx_login_token_import">Import</string>
+    <string name="piko_newx_login_token_export_warning_title">Sensitive credentials</string>
+    <string name="piko_newx_login_token_export_warning_message">This file contains your OAuth login token and secret, which grant full access to your X account without your password. Keep it private and never share it with anyone.</string>
+    <string name="piko_newx_login_token_export_warning_confirm">Continue export</string>
+    <string name="piko_newx_login_token_select_account_title">Select account to export</string>
+    <string name="piko_newx_login_token_no_accounts">No logged-in X accounts found</string>
+    <string name="piko_newx_login_token_export_success">Login token exported</string>
+    <string name="piko_newx_login_token_export_failed">Failed to export login token</string>
+    <string name="piko_newx_login_token_import_failed">Failed to import login token</string>
+    <string name="piko_newx_login_token_import_success_title">Login token imported</string>
+    <string name="piko_newx_login_token_import_success_message">Your account credentials were added. Restart X to use the imported account.</string>
+
+    <!-- Timeline: Following default & For You snapback -->
+    <string name="piko_newx_disable_for_you_snapback_title">Stop For You snapback</string>
+    <string name="piko_newx_disable_for_you_snapback_summary">Prevents X from automatically switching back to the For You tab after restarting the app</string>
+    <string name="piko_newx_default_following_tab_title">Default to Following tab</string>
+    <string name="piko_newx_default_following_tab_summary">Opens the Following tab on startup instead of For You</string>
+
+    <!-- Timeline: Post-type filters -->
+    <string name="piko_newx_hide_reposts_title">Hide reposts</string>
+    <string name="piko_newx_hide_reposts_summary">Choose where reposted posts are hidden from timelines</string>
+    <string name="piko_newx_hide_reposts_off">Off</string>
+    <string name="piko_newx_hide_reposts_for_you">For You only</string>
+    <string name="piko_newx_hide_reposts_all">All timelines</string>
+    <string name="piko_newx_hide_quote_tweets_title">Hide quote posts</string>
+    <string name="piko_newx_hide_quote_tweets_summary">Hides posts that quote another post</string>
+    <string name="piko_newx_hide_social_proof_title">Hide social-proof recommendations</string>
+    <string name="piko_newx_hide_social_proof_summary">Hides recommended posts shown with liked, followed, or topic social context</string>
+
+    <!-- Content: Recommendation modules -->
+    <string name="piko_newx_hidden_recommendation_modules_title">Hide recommendation modules</string>
+    <string name="piko_newx_hidden_recommendation_modules_summary">Choose additional timeline recommendation modules to hide</string>
+    <string name="piko_newx_rec_module_stories">Today\'s news</string>
+    <string name="piko_newx_rec_module_community_to_join">Communities to join</string>
+    <string name="piko_newx_rec_module_who_to_subscribe">Who to subscribe to</string>
+    <string name="piko_newx_rec_module_bookmarked">Revisit bookmarks</string>
+    <string name="piko_newx_rec_module_pinned_tweets">Pinned posts</string>
+    <string name="piko_newx_rec_module_message_prompt">Promos &amp; message prompts</string>
+    <string name="piko_newx_rec_module_top_people_search">Top people in search</string>
+
+    <!-- Content: Granular verified account filtering -->
+    <string name="piko_newx_hide_verified_blue_title">Hide Blue verified</string>
+    <string name="piko_newx_hide_verified_blue_summary">Hides posts and replies from Blue-verified user accounts</string>
+    <string name="piko_newx_hide_verified_business_title">Hide Business verified</string>
+    <string name="piko_newx_hide_verified_business_summary">Hides posts and replies from gold/business verified accounts</string>
+    <string name="piko_newx_hide_verified_government_title">Hide Government verified</string>
+    <string name="piko_newx_hide_verified_government_summary">Hides posts and replies from grey/government verified accounts</string>
+    <string name="piko_newx_hide_verified_allow_followed_title">Auto-allow followed accounts</string>
+    <string name="piko_newx_hide_verified_allow_followed_summary">Always keep posts and replies from verified accounts you follow</string>
+    <string name="piko_newx_filtered_replies_whitelist_blank">Could not whitelist this account (missing username and ID)</string>
+
+    <!-- Content: Grok & AI UI -->
+    <string name="piko_newx_hide_grok_everywhere_title">Hide Grok &amp; AI UI</string>
+    <string name="piko_newx_hide_grok_everywhere_summary">Disables Grok analysis, image editing, composer AI, Grok chat bots, and Grok tab feature switches</string>
+
+    <!-- Content: Clean UI feature flags -->
+    <string name="piko_newx_hide_community_notes_title">Hide Community Notes</string>
+    <string name="piko_newx_hide_community_notes_summary">Disables Community Notes consumption and contribution prompts</string>
+    <string name="piko_newx_hide_sports_election_clutter_title">Hide sports &amp; election clutter</string>
+    <string name="piko_newx_hide_sports_election_clutter_summary">Disables NFL/MLB hub tabs, sports drawer item, and sports/election post context banners</string>
+    <string name="piko_newx_disable_branded_effects_title">Disable branded effects</string>
+    <string name="piko_newx_disable_branded_effects_summary">Disables branded hashmojis and custom branded like animations</string>
+    <string name="piko_newx_enable_articles_audio_title">Enable Articles audio</string>
+    <string name="piko_newx_enable_articles_audio_summary">Enables audio playback support for X Articles</string>
+    <string name="piko_newx_nested_quote_previews_title">Nested quote previews</string>
+    <string name="piko_newx_nested_quote_previews_summary">Enables previews for nested quoted posts</string>
+
+    <!-- Links: Custom sharing domain presets -->
+    <string name="piko_newx_custom_sharing_domain_preset_title">Sharing domain preset</string>
+    <string name="piko_newx_custom_sharing_domain_preset_summary">Quickly pick a sharing embed proxy or use your custom domain</string>
+    <string name="piko_newx_custom_sharing_domain_preset_custom">Custom domain</string>
+    <string name="piko_newx_custom_sharing_domain_preset_fxtwitter">fxtwitter.com</string>
+    <string name="piko_newx_custom_sharing_domain_preset_vxtwitter">vxtwitter.com</string>
+    <string name="piko_newx_custom_sharing_domain_preset_fixupx">fixupx.com</string>
+    <string name="piko_newx_custom_sharing_domain_preset_xcancel">xcancel.com</string>
+
+    <!-- Advanced: Privacy & telemetry -->
+    <string name="piko_newx_block_telemetry_title">Block telemetry &amp; linger logging</string>
+    <string name="piko_newx_block_telemetry_summary">Disables client scribe linger, immersive session logging, ranking signals, and device/infra telemetry flags</string>
+    <string name="piko_newx_hide_permission_nags_title">Hide notification permission nags</string>
+    <string name="piko_newx_hide_permission_nags_summary">Disables notification permission banners, prompts, and return-push nudges</string>
+    <string name="piko_newx_expose_dm_read_receipts_title">Expose native privacy toggles</string>
+    <string name="piko_newx_expose_dm_read_receipts_summary">Exposes X\'s native DM read-receipts and hide-precise-location settings</string>
+
+    <!-- Bookmarks: SAF export/import, Markdown archive, unique folder validation -->
+    <string name="piko_newx_bookmark_folders_duplicate_name">A folder with that name already exists</string>
+    <string name="piko_newx_bookmark_folders_export_file">Export JSON file</string>
+    <string name="piko_newx_bookmark_folders_export_file_summary">Save all bookmark folders to a JSON file</string>
+    <string name="piko_newx_bookmark_folders_import_file">Import JSON file</string>
+    <string name="piko_newx_bookmark_folders_import_file_summary">Merge bookmark folders from a JSON file</string>
+    <string name="piko_newx_bookmark_folders_export_markdown">Export Markdown archive</string>
+    <string name="piko_newx_bookmark_folders_export_markdown_summary">Save all folders and bookmarked posts as a readable Markdown file</string>
+    <string name="piko_newx_bookmark_folders_exported_file">Bookmarks exported to JSON file</string>
+    <string name="piko_newx_bookmark_folders_exported_markdown">Bookmarks exported to Markdown file</string>
+    <string name="piko_newx_bookmark_folders_export_failed">Could not export bookmark folders</string>
+    <string name="piko_newx_bookmark_folders_file_picker_unavailable">No document picker app available</string>
+
+    <!-- Post filtering: Match modes, extra scopes, bulk add, JSON import/export, corruption recovery -->
+    <string name="piko_newx_post_filtering_match_mode">Match mode</string>
+    <string name="piko_newx_post_filtering_mode_substring">Substring</string>
+    <string name="piko_newx_post_filtering_mode_whole_word">Whole word</string>
+    <string name="piko_newx_post_filtering_mode_regex">Regex</string>
+    <string name="piko_newx_post_filtering_case_sensitive">Case sensitive</string>
+    <string name="piko_newx_post_filtering_match_display_names">Display name</string>
+    <string name="piko_newx_post_filtering_match_urls">URL / domain</string>
+    <string name="piko_newx_post_filtering_scope_display_names">Display names</string>
+    <string name="piko_newx_post_filtering_scope_urls">URLs</string>
+    <string name="piko_newx_post_filtering_error_invalid_regex">Invalid regular expression syntax.</string>
+    <string name="piko_newx_post_filtering_error_regex_too_long">Regular expression is too long (max 256 characters).</string>
+    <string name="piko_newx_post_filtering_remove_confirm_title">Remove rule?</string>
+    <string name="piko_newx_post_filtering_remove_confirm_message">Remove filter rule \"%s\"?</string>
+    <string name="piko_newx_post_filtering_bulk_add">Bulk add</string>
+    <string name="piko_newx_post_filtering_bulk_add_title">Bulk add rules</string>
+    <string name="piko_newx_post_filtering_bulk_add_hint">One phrase or pattern per line</string>
+    <string name="piko_newx_post_filtering_bulk_added">Added %1$d rules (%2$d skipped)</string>
+    <string name="piko_newx_post_filtering_export">Export</string>
+    <string name="piko_newx_post_filtering_import">Import</string>
+    <string name="piko_newx_post_filtering_export_success">Post-filter rules exported</string>
+    <string name="piko_newx_post_filtering_export_failed">Could not export post-filter rules</string>
+    <string name="piko_newx_post_filtering_import_success">Imported %d post-filter rules</string>
+    <string name="piko_newx_post_filtering_import_failed">Could not import post-filter rules</string>
+    <string name="piko_newx_post_filtering_file_picker_unavailable">No document picker app available</string>
+    <string name="piko_newx_post_filtering_corrupted_title">Filter rules storage unreadable</string>
+    <string name="piko_newx_post_filtering_corrupted_summary">Your saved filter rules could not be parsed. Import a backup or reset storage to continue editing.</string>
+    <string name="piko_newx_post_filtering_reset">Reset rules</string>
+
+    <!-- Feature switches: Mismatch surfacing & picker error -->
+    <string name="piko_newx_feature_switch_file_picker_unavailable">No document picker app available</string>
+    <string name="piko_newx_feature_switch_type_mismatch_badge">Type mismatch</string>
+    <string name="piko_newx_feature_switch_type_mismatch_notice">A saved override uses type %s and is ignored. Save a new value or remove it.</string>
 </resources>

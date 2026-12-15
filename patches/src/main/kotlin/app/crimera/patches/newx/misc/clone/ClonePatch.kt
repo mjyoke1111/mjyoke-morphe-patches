@@ -93,27 +93,35 @@ val clonePatch = patch(
                 )
             }
 
-            // Rename custom permissions
+            // Rename custom permissions across <uses-permission> and all manifest components
             val permissions = manifest.elements("permission").toList()
-            val usesPermissions = manifest.elements("uses-permission").toList()
-            val services = application.elements("service").toList()
+            val usesPermissions =
+                manifest.elements("uses-permission").toList() +
+                    manifest.elements("uses-permission-sdk-23").toList()
+            val components =
+                listOf(application) +
+                    listOf("activity", "activity-alias", "service", "receiver", "provider")
+                        .flatMap { tag -> application.elements(tag).toList() }
 
             permissions.forEach {
                 val oldName = it.attribute("android:name").orEmpty()
                 val newName = oldName.replace(ORIGINAL_PACKAGE_NAME, newPackageName)
+                if (oldName.isEmpty() || oldName == newName) return@forEach
                 it.setAttribute("android:name", newName)
 
-                // Rename the corresponding uses-permission
-                usesPermissions.firstOrNull { usesPermission -> usesPermission.attribute("android:name") == oldName }
-                    ?.setAttribute("android:name", newName)
+                // Rename every corresponding uses-permission
+                usesPermissions.forEach { usesPermission ->
+                    if (usesPermission.attribute("android:name") == oldName) {
+                        usesPermission.setAttribute("android:name", newName)
+                    }
+                }
 
-                // Rename the corresponding android:permission attribute for components
-                // As of now, custom permissions apply to only one service.
-                // (TwitterAuthenticationService has "com.twitter.android.auth.login.ACCESS" permission)
-                // Therefore, we will only check the services.
-                services.forEach { service ->
-                    if (service.attribute("android:permission") == oldName) {
-                        service.setAttribute("android:permission", newName)
+                // Rename corresponding permission attributes across all application components
+                components.forEach { component ->
+                    for (attr in listOf("android:permission", "android:readPermission", "android:writePermission")) {
+                        if (component.attribute(attr) == oldName) {
+                            component.setAttribute(attr, newName)
+                        }
                     }
                 }
             }

@@ -3,16 +3,14 @@ package app.morphe.extension.newx.translation;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class GoogleProvider implements TranslationProvider {
     private static final String TRANSLATE_ENDPOINT =
@@ -22,9 +20,6 @@ public final class GoogleProvider implements TranslationProvider {
             "Mozilla/5.0 (X11; Ubuntu; Linux i686; rv:56.0) Gecko/20100101 Firefox/56.0";
     private static final String ACCEPT =
             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
-    private static final int CONNECT_TIMEOUT_MILLIS = 10_000;
-    private static final int READ_TIMEOUT_MILLIS = 10_000;
-    private static final int MAX_RESPONSE_CHARS = 2 * 1024 * 1024;
     private static final int MAX_TRANSLATION_CHUNK_CODE_POINTS = 1_500;
 
     @Override
@@ -82,58 +77,33 @@ public final class GoogleProvider implements TranslationProvider {
         return requestChunk(text, targetLanguage, sourceLanguage);
     }
 
+    static String buildEndpointUrl(String sourceLanguage, String targetLanguage) throws IOException {
+        String encodedTarget = URLEncoder.encode(targetLanguage, StandardCharsets.UTF_8.name());
+        String encodedSource = URLEncoder.encode(sourceLanguage, StandardCharsets.UTF_8.name());
+        return TRANSLATE_ENDPOINT
+                + "?client=gtx&sl=" + encodedSource
+                + "&tl=" + encodedTarget
+                + "&dj=1&dt=t&source=popup5";
+    }
+
     private static TranslationResult requestChunk(
             String text,
             String targetLanguage,
             String sourceLanguage
     ) throws IOException {
-        HttpURLConnection connection = null;
-        try {
-            String encodedText = URLEncoder.encode(text, StandardCharsets.UTF_8.name());
-            String encodedTarget = URLEncoder.encode(targetLanguage, StandardCharsets.UTF_8.name());
-            String encodedSource = URLEncoder.encode(sourceLanguage, StandardCharsets.UTF_8.name());
-            URL url = new URL(TRANSLATE_ENDPOINT +
-                    "?client=gtx&sl=" + encodedSource + "&tl=" + encodedTarget +
-                    "&dj=1&dt=t&dt=bd&source=popup5&q=" + encodedText);
-            connection = (HttpURLConnection) url.openConnection();
-            connection.setRequestMethod("GET");
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
-            connection.setReadTimeout(READ_TIMEOUT_MILLIS);
-            connection.setRequestProperty("User-Agent", USER_AGENT);
-            connection.setRequestProperty("Accept", ACCEPT);
-
-            int status = connection.getResponseCode();
-            if (status < HttpURLConnection.HTTP_OK || status >= HttpURLConnection.HTTP_MULT_CHOICE) {
-                throw new IOException("Google Translate returned HTTP " + status);
-            }
-
-            return parseResponse(readResponse(connection.getInputStream()));
-        } catch (IOException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw new IOException("Google Translate request failed", exception);
-        } finally {
-            if (connection != null) connection.disconnect();
-        }
+        String url = buildEndpointUrl(sourceLanguage, targetLanguage);
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("User-Agent", USER_AGENT);
+        headers.put("Accept", ACCEPT);
+        String response = TranslationHttp.postForm(
+                url,
+                headers,
+                Collections.singletonMap("q", text)
+        );
+        return parseResponse(response);
     }
 
-    private static String readResponse(InputStream stream) throws IOException {
-        StringBuilder response = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-            char[] buffer = new char[4096];
-            int count;
-            while ((count = reader.read(buffer)) != -1) {
-                if (response.length() + count > MAX_RESPONSE_CHARS) {
-                    throw new IOException("Google Translate response exceeded the size limit");
-                }
-                response.append(buffer, 0, count);
-            }
-        }
-        return response.toString();
-    }
-
-    private static TranslationResult parseResponse(String response) throws IOException {
+    static TranslationResult parseResponse(String response) throws IOException {
         try {
             JSONObject json = new JSONObject(response);
             JSONArray sentences = json.optJSONArray("sentences");
@@ -142,17 +112,28 @@ public final class GoogleProvider implements TranslationProvider {
             StringBuilder translated = new StringBuilder();
             for (int index = 0; index < sentences.length(); index++) {
                 JSONObject sentence = sentences.optJSONObject(index);
-                if (sentence != null) translated.append(sentence.optString("trans", ""));
+                if (sentence != null) {
+                    translated.append(TranslationHttp.optNonNullString(sentence, "trans", ""));
+                }
             }
             if (translated.length() == 0) throw new IOException("Google Translate returned empty text");
 
-            String source = json.optString("src", null);
+            String source = TranslationHttp.optNonNullString(json, "src");
             return new TranslationResult(translated.toString(), TranslatorConfig.normalizeLanguage(source));
         } catch (IOException exception) {
             throw exception;
         } catch (Exception exception) {
             throw new IOException("Malformed Google Translate response", exception);
         }
+    }
+
+    static List<String> splitChunkTextsForTest(String text) {
+        SegmentedText segmented = splitIntoChunks(text);
+        List<String> result = new ArrayList<>(segmented.chunks.size());
+        for (TranslationChunk chunk : segmented.chunks) {
+            result.add(chunk.text);
+        }
+        return result;
     }
 
     private static SegmentedText splitIntoChunks(String text) {
@@ -200,9 +181,15 @@ public final class GoogleProvider implements TranslationProvider {
         return new SegmentedText(prefix, chunks, suffix);
     }
 
-    private static int findSentenceBoundary(String text, int start, int limit) {
+    static int findSentenceBoundary(String text, int start, int limit) {
         for (int index = limit - 1; index > start; index--) {
             char character = text.charAt(index);
+            if (character == '\u3002' || character == '\uFF01' || character == '\uFF1F') {
+                return index + 1;
+            }
+            if (character == '\n') {
+                return index;
+            }
             if ((character == '.' || character == '!' || character == '?') &&
                     index + 1 < text.length() && Character.isWhitespace(text.charAt(index + 1))) {
                 return index + 1;

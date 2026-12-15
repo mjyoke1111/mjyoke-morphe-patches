@@ -92,6 +92,8 @@ private const val PRESENTER_POST_HELPER = "getPresenterPost"
 private const val CANONICAL_POST_HELPER = "getCanonicalPost"
 private const val CONTEXTUAL_POST_HELPER = "getContextualPost"
 private const val NO_CONTEXTUAL_POST_LABEL = "no_contextual_post"
+private const val QUOTED_POST_HELPER = "getQuotedPost"
+private const val NO_QUOTED_POST_LABEL = "no_quoted_post"
 private const val POST_MEDIA_HELPER = "getPostMedia"
 private const val COMPOSITION_MEDIA_HELPER = "isCompositionDownloadableMedia"
 private const val REPOSTED_POST_HELPER = "getRepostedPost"
@@ -229,13 +231,39 @@ val newXInlineDownloadButtonPatch =
                     singleChoice(
                         id = "newx.content.inline_download.gif_format",
                         strings = settingStrings("piko_newx_inline_download_gif_format"),
-                        order = 380,
+                        order = 375,
                         defaultValue = "mp4",
                         options =
                             listOf(
                                 choice("mp4", "piko_newx_inline_download_gif_format_mp4"),
                                 choice("gif", "piko_newx_inline_download_gif_format_gif"),
                             ),
+                    )
+                    singleChoice(
+                        id = "newx.content.inline_download.gif_quality",
+                        strings = settingStrings("piko_newx_inline_download_gif_quality"),
+                        order = 385,
+                        defaultValue = "balanced",
+                        options =
+                            listOf(
+                                choice("compact", "piko_newx_inline_download_gif_quality_compact"),
+                                choice("balanced", "piko_newx_inline_download_gif_quality_balanced"),
+                                choice("high", "piko_newx_inline_download_gif_quality_high"),
+                            ),
+                    )
+                    toggle(
+                        id = "newx.content.inline_download.author_subfolder",
+                        strings = settingStrings("piko_newx_inline_download_author_subfolder"),
+                        order = 390,
+                        defaultValue = false,
+                    )
+                    // Configured from the Download options screen; hidden from the list so backup carries it.
+                    input(
+                        id = "newx.content.inline_download.external_downloader_package",
+                        strings = settingStrings("piko_newx_inline_download_external_downloader_package"),
+                        order = 395,
+                        defaultValue = "",
+                        visible = false,
                     )
                     singleChoice(
                         id = "newx.content.inline_download_conflict",
@@ -264,7 +292,7 @@ val newXInlineDownloadButtonPatch =
                         id = "newx.content.inline_download.filename_template",
                         strings = settingStrings("piko_newx_inline_download_filename_template"),
                         order = 600,
-                        defaultValue = "{screenName}_{id}",
+                        defaultValue = "{userName}_{id}",
                         visible = false,
                     )
                     // Hidden nodes store the SAF destination for each media type. They are declared
@@ -1022,6 +1050,7 @@ private fun patchPostModelBridges(
         presenterPostField,
     )
     patchContextualPostHelper(extensionClass, postModels, timelineModels)
+    patchQuotedPostHelper(extensionClass, postModels)
     extensionClass.portHelperBody(
         CANONICAL_POST_HELPER,
         listOf(OBJECT_DESCRIPTOR),
@@ -1131,6 +1160,54 @@ private fun patchContextualPostHelper(
         ifEqz(typeCheckRegister, Target.Local(NO_CONTEXTUAL_POST_LABEL))
         returnObject(post)
         label(NO_CONTEXTUAL_POST_LABEL)
+        constInt(workRegister, 0)
+        returnObject(workRegister)
+    }
+}
+
+/**
+ * Reads a contextual post's quoted-post union field and narrows it to a contextual post,
+ * returning null when absent or tombstoned/unavailable.
+ */
+private fun patchQuotedPostHelper(
+    extensionClass: MutableClass,
+    postModels: ResolvedNewXPostModels,
+) {
+    val contextualClass = mutableClassDefBy(postModels.contextualPostDescriptor)
+    val toStringMethod = requireExactlyOne(
+        "NewX contextual-post toString in ${contextualClass.type}",
+        contextualClass.methods.filter { method ->
+            method.name == "toString" && method.parameterTypes.isEmpty()
+        },
+    )
+    val quotedPostField = toStringMethod.fieldForToStringLabel(", quotedPost=")
+    val quotedAccessor = contextualClass.resolveFieldAccessor(quotedPostField, "contextual quoted post")
+    val stub = extensionClass.requireHelper(QUOTED_POST_HELPER, listOf(OBJECT_DESCRIPTOR))
+    val helper =
+        stub.cloneMutable(additionalRegisters = stub.numberOfParameterRegisters + 1).also { expanded ->
+            extensionClass.methods.remove(stub)
+            extensionClass.methods.add(expanded)
+        }
+    val post = helper.p0Register
+    if (post < 2) {
+        throw PatchException("NewX quoted-post helper has no spare registers: $helper")
+    }
+    helper.insertHook(0, relocateBranchTargets = false) {
+        val workRegister = 0
+        val typeCheckRegister = 1
+        ifEqz(post, Target.Local(NO_QUOTED_POST_LABEL))
+        checkCast(post, postModels.contextualPostDescriptor)
+        val getter = quotedAccessor.getter
+        if (getter == null) {
+            iget(post, post, quotedAccessor.field)
+        } else {
+            invokeVirtual(getter, post)
+            moveResult(post, quotedAccessor.field.type)
+        }
+        instanceOf(typeCheckRegister, post, postModels.contextualPostDescriptor)
+        ifEqz(typeCheckRegister, Target.Local(NO_QUOTED_POST_LABEL))
+        returnObject(post)
+        label(NO_QUOTED_POST_LABEL)
         constInt(workRegister, 0)
         returnObject(workRegister)
     }

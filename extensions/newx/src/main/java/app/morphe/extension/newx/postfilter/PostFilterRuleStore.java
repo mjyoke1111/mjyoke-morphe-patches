@@ -26,6 +26,26 @@ public final class PostFilterRuleStore {
         BLANK_PHRASE,
         NO_SCOPE,
         DUPLICATE_PHRASE,
+        INVALID_REGEX,
+        REGEX_TOO_LONG,
+    }
+
+    public static final class BulkAddResult {
+        private final int added;
+        private final int skipped;
+
+        public BulkAddResult(int added, int skipped) {
+            this.added = added;
+            this.skipped = skipped;
+        }
+
+        public int getAdded() {
+            return added;
+        }
+
+        public int getSkipped() {
+            return skipped;
+        }
     }
 
     public static final class ValidationException extends IllegalArgumentException {
@@ -46,22 +66,61 @@ public final class PostFilterRuleStore {
         private final List<PostFilterRule> rules;
         private final List<String> contentPhrases;
         private final List<String> usernamePhrases;
+        private final List<String> displayNamePhrases;
+        private final List<String> urlPhrases;
+        private final List<PostFilterRule> advancedContentRules;
+        private final List<PostFilterRule> advancedUsernameRules;
+        private final List<PostFilterRule> advancedDisplayNameRules;
+        private final List<PostFilterRule> advancedUrlRules;
         // Built once on first filter pass; snapshots are cached, so the
         // automaton cost amortizes across all timeline loads until rules change.
         private volatile PhraseMatcher contentMatcher;
         private volatile PhraseMatcher usernameMatcher;
+        private volatile PhraseMatcher displayNameMatcher;
+        private volatile PhraseMatcher urlMatcher;
 
         private Snapshot(List<PostFilterRule> source) {
             rules = Collections.unmodifiableList(new ArrayList<>(source));
             List<String> content = new ArrayList<>();
             List<String> usernames = new ArrayList<>();
+            List<String> displayNames = new ArrayList<>();
+            List<String> urls = new ArrayList<>();
+            List<PostFilterRule> advContent = new ArrayList<>();
+            List<PostFilterRule> advUsernames = new ArrayList<>();
+            List<PostFilterRule> advDisplayNames = new ArrayList<>();
+            List<PostFilterRule> advUrls = new ArrayList<>();
             for (PostFilterRule rule : rules) {
                 if (!rule.isEnabled()) continue;
-                if (rule.matchesContent()) content.add(rule.getNormalizedPhrase());
-                if (rule.matchesUsernames()) usernames.add(rule.getNormalizedPhrase());
+                boolean fastPath = rule.isFastPathSubstring();
+                if (rule.matchesContent()) {
+                    if (fastPath) content.add(rule.getNormalizedPhrase());
+                    else advContent.add(rule);
+                }
+                if (rule.matchesUsernames()) {
+                    if (fastPath) {
+                        String u = rule.getNormalizedUsernamePhrase();
+                        if (!u.isEmpty()) usernames.add(u);
+                    } else {
+                        advUsernames.add(rule);
+                    }
+                }
+                if (rule.matchesDisplayNames()) {
+                    if (fastPath) displayNames.add(rule.getNormalizedPhrase());
+                    else advDisplayNames.add(rule);
+                }
+                if (rule.matchesUrls()) {
+                    if (fastPath) urls.add(rule.getNormalizedPhrase());
+                    else advUrls.add(rule);
+                }
             }
             contentPhrases = Collections.unmodifiableList(content);
             usernamePhrases = Collections.unmodifiableList(usernames);
+            displayNamePhrases = Collections.unmodifiableList(displayNames);
+            urlPhrases = Collections.unmodifiableList(urls);
+            advancedContentRules = Collections.unmodifiableList(advContent);
+            advancedUsernameRules = Collections.unmodifiableList(advUsernames);
+            advancedDisplayNameRules = Collections.unmodifiableList(advDisplayNames);
+            advancedUrlRules = Collections.unmodifiableList(advUrls);
         }
 
         public List<PostFilterRule> getRules() {
@@ -74,6 +133,22 @@ public final class PostFilterRuleStore {
 
         List<String> usernamePhrases() {
             return usernamePhrases;
+        }
+
+        List<PostFilterRule> advancedContentRules() {
+            return advancedContentRules;
+        }
+
+        List<PostFilterRule> advancedUsernameRules() {
+            return advancedUsernameRules;
+        }
+
+        List<PostFilterRule> advancedDisplayNameRules() {
+            return advancedDisplayNameRules;
+        }
+
+        List<PostFilterRule> advancedUrlRules() {
+            return advancedUrlRules;
         }
 
         PhraseMatcher contentMatcher() {
@@ -92,16 +167,40 @@ public final class PostFilterRuleStore {
             return matcher;
         }
 
+        PhraseMatcher displayNameMatcher() {
+            PhraseMatcher matcher = displayNameMatcher;
+            if (matcher != null) return matcher;
+            matcher = PhraseMatcher.of(displayNamePhrases);
+            displayNameMatcher = matcher;
+            return matcher;
+        }
+
+        PhraseMatcher urlMatcher() {
+            PhraseMatcher matcher = urlMatcher;
+            if (matcher != null) return matcher;
+            matcher = PhraseMatcher.of(urlPhrases);
+            urlMatcher = matcher;
+            return matcher;
+        }
+
         public boolean hasEnabledRules() {
-            return !contentPhrases.isEmpty() || !usernamePhrases.isEmpty();
+            return hasContentRules() || hasUsernameRules() || hasDisplayNameRules() || hasUrlRules();
         }
 
         public boolean hasContentRules() {
-            return !contentPhrases.isEmpty();
+            return !contentPhrases.isEmpty() || !advancedContentRules.isEmpty();
         }
 
         public boolean hasUsernameRules() {
-            return !usernamePhrases.isEmpty();
+            return !usernamePhrases.isEmpty() || !advancedUsernameRules.isEmpty();
+        }
+
+        public boolean hasDisplayNameRules() {
+            return !displayNamePhrases.isEmpty() || !advancedDisplayNameRules.isEmpty();
+        }
+
+        public boolean hasUrlRules() {
+            return !urlPhrases.isEmpty() || !advancedUrlRules.isEmpty();
         }
     }
 
@@ -117,6 +216,7 @@ public final class PostFilterRuleStore {
     private volatile Snapshot cachedSnapshot;
     private volatile boolean cachedEnabled;
     private volatile boolean loaded;
+    private volatile boolean loadCorrupted;
 
     PostFilterRuleStore(Persistence persistence) {
         this.persistence = persistence;
@@ -140,6 +240,19 @@ public final class PostFilterRuleStore {
         return cachedEnabled;
     }
 
+    public boolean isCorrupted() {
+        ensureLoaded();
+        return loadCorrupted;
+    }
+
+    public void resetCorrupted() {
+        ensureLoaded();
+        synchronized (lock) {
+            loadCorrupted = false;
+            publish(Collections.emptyList());
+        }
+    }
+
     public void setEnabled(boolean enabled) {
         ensureLoaded();
         synchronized (lock) {
@@ -150,7 +263,21 @@ public final class PostFilterRuleStore {
     }
 
     public PostFilterRule add(String phrase, boolean matchContent, boolean matchUsernames) {
-        return save(null, phrase, matchContent, matchUsernames);
+        return save(null, phrase, matchContent, matchUsernames, false, false,
+                PostFilterRule.MatchMode.SUBSTRING, false);
+    }
+
+    public PostFilterRule add(
+            String phrase,
+            boolean matchContent,
+            boolean matchUsernames,
+            boolean matchDisplayNames,
+            boolean matchUrls,
+            PostFilterRule.MatchMode matchMode,
+            boolean caseSensitive
+    ) {
+        return save(null, phrase, matchContent, matchUsernames, matchDisplayNames, matchUrls,
+                matchMode, caseSensitive);
     }
 
     public PostFilterRule update(
@@ -159,12 +286,120 @@ public final class PostFilterRuleStore {
             boolean matchContent,
             boolean matchUsernames
     ) {
-        return save(id, phrase, matchContent, matchUsernames);
+        return save(id, phrase, matchContent, matchUsernames, false, false,
+                PostFilterRule.MatchMode.SUBSTRING, false);
+    }
+
+    public PostFilterRule update(
+            String id,
+            String phrase,
+            boolean matchContent,
+            boolean matchUsernames,
+            boolean matchDisplayNames,
+            boolean matchUrls,
+            PostFilterRule.MatchMode matchMode,
+            boolean caseSensitive
+    ) {
+        return save(id, phrase, matchContent, matchUsernames, matchDisplayNames, matchUrls,
+                matchMode, caseSensitive);
+    }
+
+    public BulkAddResult bulkAdd(
+            String multiLineInput,
+            boolean matchContent,
+            boolean matchUsernames,
+            boolean matchDisplayNames,
+            boolean matchUrls,
+            PostFilterRule.MatchMode matchMode,
+            boolean caseSensitive
+    ) {
+        ensureLoaded();
+        if (!matchContent && !matchUsernames && !matchDisplayNames && !matchUrls) {
+            throw new ValidationException(ValidationError.NO_SCOPE);
+        }
+        synchronized (lock) {
+            requireNotCorruptedLocked();
+            List<PostFilterRule> updated = new ArrayList<>(cachedSnapshot.rules);
+            Set<String> seenKeys = new LinkedHashSet<>();
+            for (PostFilterRule existing : updated) {
+                seenKeys.add(dedupKey(existing));
+            }
+            int added = 0;
+            int skipped = 0;
+            if (multiLineInput != null) {
+                for (String rawLine : multiLineInput.split("\r?\n")) {
+                    String trimmed = rawLine.trim();
+                    if (trimmed.isEmpty()) continue;
+                    try {
+                        PostFilterRule candidate = buildValidatedRule(
+                                UUID.randomUUID().toString(),
+                                trimmed,
+                                matchContent,
+                                matchUsernames,
+                                matchDisplayNames,
+                                matchUrls,
+                                matchMode,
+                                caseSensitive,
+                                true
+                        );
+                        String key = dedupKey(candidate);
+                        if (seenKeys.add(key)) {
+                            updated.add(candidate);
+                            added++;
+                        } else {
+                            skipped++;
+                        }
+                    } catch (IllegalArgumentException ignored) {
+                        skipped++;
+                    }
+                }
+            }
+            if (added > 0) {
+                publish(updated);
+            }
+            return new BulkAddResult(added, skipped);
+        }
+    }
+
+    public String exportJson() {
+        ensureLoaded();
+        synchronized (lock) {
+            try {
+                return new JSONObject(serialize(cachedSnapshot.rules)).toString(2);
+            } catch (JSONException exception) {
+                throw new IllegalStateException("Could not export post-filter rules", exception);
+            }
+        }
+    }
+
+    public int importJson(String serialized, boolean replaceExisting) throws JSONException {
+        ensureLoaded();
+        List<PostFilterRule> incoming = deserialize(serialized);
+        synchronized (lock) {
+            List<PostFilterRule> updated = replaceExisting
+                    ? new ArrayList<>()
+                    : new ArrayList<>(cachedSnapshot.rules);
+            Set<String> seenKeys = new LinkedHashSet<>();
+            for (PostFilterRule existing : updated) {
+                seenKeys.add(dedupKey(existing));
+            }
+            int added = 0;
+            for (PostFilterRule rule : incoming) {
+                if (seenKeys.add(dedupKey(rule))) {
+                    updated.add(rule);
+                    added++;
+                }
+            }
+            loadCorrupted = false;
+            publish(updated);
+            return added;
+        }
     }
 
     public void remove(String id) {
         ensureLoaded();
         synchronized (lock) {
+            requireNotCorruptedLocked();
             List<PostFilterRule> updated = new ArrayList<>(cachedSnapshot.rules);
             if (!updated.removeIf(rule -> rule.getId().equals(id))) return;
             publish(updated);
@@ -174,6 +409,7 @@ public final class PostFilterRuleStore {
     public void setRuleEnabled(String id, boolean enabled) {
         ensureLoaded();
         synchronized (lock) {
+            requireNotCorruptedLocked();
             List<PostFilterRule> updated = new ArrayList<>(cachedSnapshot.rules);
             for (int index = 0; index < updated.size(); index++) {
                 PostFilterRule rule = updated.get(index);
@@ -190,25 +426,40 @@ public final class PostFilterRuleStore {
             @Nullable String id,
             String phrase,
             boolean matchContent,
-            boolean matchUsernames
+            boolean matchUsernames,
+            boolean matchDisplayNames,
+            boolean matchUrls,
+            PostFilterRule.MatchMode matchMode,
+            boolean caseSensitive
     ) {
         ensureLoaded();
         String trimmedPhrase = phrase == null ? "" : phrase.trim();
         synchronized (lock) {
-            validate(trimmedPhrase, matchContent, matchUsernames, id);
+            requireNotCorruptedLocked();
             List<PostFilterRule> updated = new ArrayList<>(cachedSnapshot.rules);
             int existingIndex = id == null ? -1 : indexOf(updated, id);
             if (id != null && existingIndex < 0) {
                 throw new IllegalArgumentException("Unknown post-filter rule: " + id);
             }
             boolean enabled = existingIndex < 0 || updated.get(existingIndex).isEnabled();
-            PostFilterRule saved = new PostFilterRule(
+            PostFilterRule saved = buildValidatedRule(
                     id == null ? UUID.randomUUID().toString() : id,
                     trimmedPhrase,
                     matchContent,
                     matchUsernames,
+                    matchDisplayNames,
+                    matchUrls,
+                    matchMode,
+                    caseSensitive,
                     enabled
             );
+            String candidateKey = dedupKey(saved);
+            for (PostFilterRule existing : cachedSnapshot.rules) {
+                if (existing.getId().equals(id)) continue;
+                if (dedupKey(existing).equals(candidateKey)) {
+                    throw new ValidationException(ValidationError.DUPLICATE_PHRASE);
+                }
+            }
             if (existingIndex < 0) {
                 updated.add(saved);
             } else {
@@ -219,24 +470,70 @@ public final class PostFilterRuleStore {
         }
     }
 
-    private void validate(
-            String phrase,
+    private static PostFilterRule buildValidatedRule(
+            String id,
+            String trimmedPhrase,
             boolean matchContent,
             boolean matchUsernames,
-            @Nullable String editedId
+            boolean matchDisplayNames,
+            boolean matchUrls,
+            PostFilterRule.MatchMode matchMode,
+            boolean caseSensitive,
+            boolean enabled
     ) {
-        if (PostFilterRule.normalize(phrase).isEmpty()) {
-            throw new ValidationException(ValidationError.BLANK_PHRASE);
-        }
-        if (!matchContent && !matchUsernames) {
+        if (!matchContent && !matchUsernames && !matchDisplayNames && !matchUrls) {
             throw new ValidationException(ValidationError.NO_SCOPE);
         }
-        String normalized = PostFilterRule.normalize(phrase);
-        for (PostFilterRule rule : cachedSnapshot.rules) {
-            if (rule.getId().equals(editedId)) continue;
-            if (rule.getNormalizedPhrase().equals(normalized)) {
-                throw new ValidationException(ValidationError.DUPLICATE_PHRASE);
+        PostFilterRule.MatchMode resolvedMode =
+                matchMode == null ? PostFilterRule.MatchMode.SUBSTRING : matchMode;
+        if (resolvedMode == PostFilterRule.MatchMode.REGEX) {
+            if (trimmedPhrase.isEmpty()) {
+                throw new ValidationException(ValidationError.BLANK_PHRASE);
             }
+            if (trimmedPhrase.length() > PostFilterRule.MAX_REGEX_LENGTH) {
+                throw new ValidationException(ValidationError.REGEX_TOO_LONG);
+            }
+            try {
+                PostFilterRule.compileRegex(trimmedPhrase, caseSensitive);
+            } catch (IllegalArgumentException exception) {
+                throw new ValidationException(ValidationError.INVALID_REGEX);
+            }
+        } else {
+            boolean usernameOnly = matchUsernames && !matchContent && !matchDisplayNames && !matchUrls;
+            String normalized = usernameOnly
+                    ? PostFilterRule.normalizeUsername(trimmedPhrase)
+                    : PostFilterRule.normalize(trimmedPhrase);
+            if (normalized.isEmpty()) {
+                throw new ValidationException(ValidationError.BLANK_PHRASE);
+            }
+        }
+        return new PostFilterRule(
+                id,
+                trimmedPhrase,
+                matchContent,
+                matchUsernames,
+                matchDisplayNames,
+                matchUrls,
+                resolvedMode,
+                caseSensitive,
+                enabled
+        );
+    }
+
+    private static String dedupKey(PostFilterRule rule) {
+        if (rule.getMatchMode() == PostFilterRule.MatchMode.SUBSTRING && !rule.isCaseSensitive()) {
+            return rule.getNormalizedPhrase();
+        }
+        return rule.getMatchMode().name()
+                + "|" + rule.isCaseSensitive()
+                + "|" + rule.getNormalizedPhrase();
+    }
+
+    private void requireNotCorruptedLocked() {
+        if (loadCorrupted) {
+            throw new IllegalStateException(
+                    "Post-filter rules storage is corrupted; import or reset before mutating"
+            );
         }
     }
 
@@ -254,13 +551,16 @@ public final class PostFilterRuleStore {
         String structured = persistence.readStructuredRules();
         if (structured != null && !structured.isEmpty()) {
             try {
+                loadCorrupted = false;
                 return new Snapshot(deserialize(structured));
             } catch (JSONException | IllegalArgumentException exception) {
+                loadCorrupted = true;
                 NewXLogger.printException(() -> "Failed to read NewX post-filter rules", exception);
                 return Snapshot.EMPTY;
             }
         }
 
+        loadCorrupted = false;
         return Snapshot.EMPTY;
     }
 
@@ -281,6 +581,18 @@ public final class PostFilterRuleStore {
                 serializedRule.put("phrase", rule.getPhrase());
                 serializedRule.put("content", rule.matchesContent());
                 serializedRule.put("usernames", rule.matchesUsernames());
+                if (rule.matchesDisplayNames()) {
+                    serializedRule.put("displayNames", true);
+                }
+                if (rule.matchesUrls()) {
+                    serializedRule.put("urls", true);
+                }
+                if (rule.getMatchMode() != PostFilterRule.MatchMode.SUBSTRING) {
+                    serializedRule.put("matchMode", rule.getMatchMode().name());
+                }
+                if (rule.isCaseSensitive()) {
+                    serializedRule.put("caseSensitive", true);
+                }
                 serializedRule.put("enabled", rule.isEnabled());
                 serializedRules.put(serializedRule);
             }
@@ -300,23 +612,30 @@ public final class PostFilterRuleStore {
 
         JSONArray serializedRules = root.getJSONArray("rules");
         List<PostFilterRule> rules = new ArrayList<>();
-        Set<String> normalizedPhrases = new LinkedHashSet<>();
+        Set<String> seenKeys = new LinkedHashSet<>();
         for (int index = 0; index < serializedRules.length(); index++) {
             JSONObject value = serializedRules.getJSONObject(index);
+            PostFilterRule.MatchMode matchMode =
+                    PostFilterRule.MatchMode.parse(value.optString("matchMode", "SUBSTRING"));
+            boolean caseSensitive = value.optBoolean("caseSensitive", false);
             PostFilterRule rule = new PostFilterRule(
                     value.getString("id"),
                     value.getString("phrase").trim(),
                     value.getBoolean("content"),
                     value.getBoolean("usernames"),
+                    value.optBoolean("displayNames", false),
+                    value.optBoolean("urls", false),
+                    matchMode,
+                    caseSensitive,
                     value.getBoolean("enabled")
             );
             if (rule.getId().isEmpty() || rule.getNormalizedPhrase().isEmpty()) {
                 throw new IllegalArgumentException("Invalid post-filter rule");
             }
-            if (!rule.matchesContent() && !rule.matchesUsernames()) {
+            if (!rule.hasAnyScope()) {
                 throw new IllegalArgumentException("Post-filter rule has no scope");
             }
-            if (!normalizedPhrases.add(rule.getNormalizedPhrase())) {
+            if (!seenKeys.add(dedupKey(rule))) {
                 throw new IllegalArgumentException("Duplicate post-filter phrase");
             }
             rules.add(rule);

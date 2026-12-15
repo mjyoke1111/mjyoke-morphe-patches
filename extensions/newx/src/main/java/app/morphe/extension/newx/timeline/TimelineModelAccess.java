@@ -1,5 +1,7 @@
 package app.morphe.extension.newx.timeline;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
@@ -120,6 +122,34 @@ abstract class TimelineModelAccess {
         return null;
     }
 
+    boolean isUser(Object value) {
+        return false;
+    }
+
+    String getUserEntryId(Object user) {
+        return null;
+    }
+
+    Object getUserClientEventInfo(Object user) {
+        return null;
+    }
+
+    Object getUserPromotedMetadata(Object user) {
+        return null;
+    }
+
+    boolean isPrompt(Object value) {
+        return false;
+    }
+
+    String getPromptEntryId(Object prompt) {
+        return null;
+    }
+
+    Object getPromptClientEventInfo(Object prompt) {
+        return null;
+    }
+
     boolean isPromotedClientEventInfo(Object eventInfo) {
         return eventInfo != null
                 && eventInfo.toString().toLowerCase(Locale.ROOT).contains("promoted");
@@ -157,15 +187,119 @@ abstract class TimelineModelAccess {
         return null;
     }
 
+    String getPostAuthorName(Object post) {
+        Object canonical = getEffectiveCanonicalPost(post);
+        return canonical != null ? getCanonicalPostAuthorName(canonical) : null;
+    }
+
+    boolean isPostAuthorFollowed(Object post) {
+        Object canonical = getEffectiveCanonicalPost(post);
+        return canonical != null && isCanonicalPostAuthorFollowed(canonical);
+    }
+
+    List<String> getPostUrls(Object post) {
+        Object canonical = getEffectiveCanonicalPost(post);
+        return canonical != null ? extractCanonicalPostUrls(canonical) : null;
+    }
+
+    Object getEffectiveCanonicalPost(Object post) {
+        return null;
+    }
+
+    Object getWrapperCanonicalPost(Object post) {
+        return null;
+    }
+
+    Object getQuotedCanonicalPost(Object post) {
+        return null;
+    }
+
+    String getCanonicalPostText(Object canonicalPost) {
+        return null;
+    }
+
+    String getCanonicalPostAuthorScreenName(Object canonicalPost) {
+        return null;
+    }
+
+    String getCanonicalPostAuthorName(Object canonicalPost) {
+        return null;
+    }
+
+    Object getCanonicalPostAuthorVerifiedType(Object canonicalPost) {
+        return null;
+    }
+
+    String getCanonicalPostAuthorId(Object canonicalPost) {
+        return null;
+    }
+
+    boolean isCanonicalPostAuthorFollowed(Object canonicalPost) {
+        return false;
+    }
+
+    List<?> getCanonicalPostUrls(Object canonicalPost) {
+        return null;
+    }
+
+    String getUrlEntityExpandedUrl(Object urlEntity) {
+        return null;
+    }
+
+    String getUrlEntityDisplayUrl(Object urlEntity) {
+        return null;
+    }
+
+    List<String> extractCanonicalPostUrls(Object canonicalPost) {
+        List<?> entities = getCanonicalPostUrls(canonicalPost);
+        if (entities == null || entities.isEmpty()) return null;
+        List<String> urls = new ArrayList<>(entities.size() * 2);
+        for (Object entity : entities) {
+            if (entity == null) continue;
+            if (entity instanceof String s) {
+                if (!s.isEmpty()) urls.add(s);
+                continue;
+            }
+            String expanded = getUrlEntityExpandedUrl(entity);
+            if (expanded != null && !expanded.isEmpty()) urls.add(expanded);
+            String display = getUrlEntityDisplayUrl(entity);
+            if (display != null && !display.isEmpty()) urls.add(display);
+        }
+        return urls.isEmpty() ? null : urls;
+    }
+
+    boolean isPostRepost(Object post) {
+        return false;
+    }
+
+    boolean isPostQuote(Object post) {
+        return false;
+    }
+
+    boolean isPostSocialProof(Object post) {
+        return false;
+    }
+
     String getPostTextForFilter(Object post) {
         String text = getPostText(post);
         if (text == null || text.isEmpty()) return text;
 
+        // Only strip leading reply-prefix @mentions when the post is actually a reply.
+        if (getPostRepliedPostId(post) == null) return text;
+
         List<?> mentions = getPostMentions(post);
         if (mentions == null || mentions.isEmpty()) return text;
 
-        int cursor = 0;
+        List<Object> sortedMentions = new ArrayList<>(mentions.size());
         for (Object mention : mentions) {
+            if (mention != null) sortedMentions.add(mention);
+        }
+        if (sortedMentions.isEmpty()) return text;
+        sortedMentions.sort(Comparator.comparingInt(this::getMentionStartIdx)
+                .thenComparingInt(this::getMentionEndIdx));
+
+        int cursor = 0;
+        for (Object mention : sortedMentions) {
             int start = getMentionStartIdx(mention);
             int end = getMentionEndIdx(mention);
             if (start < cursor || end <= start || end > text.length()) break;
@@ -190,6 +324,14 @@ abstract class TimelineModelAccess {
     }
 
     Object getContentDisclosure(Object post) {
+        return null;
+    }
+
+    Object getWrapperContentDisclosure(Object post) {
+        return null;
+    }
+
+    Object getQuotedContentDisclosure(Object post) {
         return null;
     }
 

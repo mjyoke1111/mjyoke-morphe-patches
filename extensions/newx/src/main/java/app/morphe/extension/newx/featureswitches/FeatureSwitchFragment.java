@@ -216,7 +216,8 @@ public final class FeatureSwitchFragment extends CustomScreenFragment implements
                 entry.getKey(),
                 entry.getType(),
                 entry.getEffectiveValue(),
-                entry.hasUserOverride()
+                entry.hasUserOverride() || entry.hasMismatchedUserOverride(),
+                entry.getMismatchedOverrideType()
         );
     }
 
@@ -295,8 +296,15 @@ public final class FeatureSwitchFragment extends CustomScreenFragment implements
 
         DialogView dialog = new DialogView(context)
                 .setTitle(StringRef.str("piko_newx_feature_switch_add_title"))
-                .setBodyView(form);
+                .setScrollableBodyView(form);
         dialog.getDialog().setCanceledOnTouchOutside(true);
+
+        ButtonView cancel = new ButtonView(
+                context,
+                ButtonView.ButtonStyle.TEXT,
+                StringRef.str("piko_newx_feature_switch_cancel")
+        );
+        cancel.setOnClickListener(ignored -> dialog.dismiss());
 
         ButtonView next = new ButtonView(
                 context,
@@ -313,22 +321,36 @@ public final class FeatureSwitchFragment extends CustomScreenFragment implements
                 showValidation(validation, "piko_newx_feature_switch_duplicate_key");
                 return;
             }
-            FeatureSwitchStore.ValueType valueType =
-                    FeatureSwitchStore.ValueType.values()[type.getSelectedItemPosition()];
+            FeatureSwitchStore.ValueType[] values = FeatureSwitchStore.ValueType.values();
+            int selectedPos = type.getSelectedItemPosition();
+            if (selectedPos < 0 || selectedPos >= values.length) selectedPos = 0;
+            FeatureSwitchStore.ValueType valueType = values[selectedPos];
             dialog.dismiss();
-            showValueEditor(featureKey, valueType, defaultValue(valueType), false);
+            showValueEditor(featureKey, valueType, defaultValue(valueType), false, null);
         });
-        dialog.addButton(next).show();
+        dialog.addButton(cancel).addButton(next).show();
     }
 
     private void showValueEditor(
             String featureKey,
             FeatureSwitchStore.ValueType featureType,
             @Nullable Object effectiveValue,
-            boolean hasUserOverride
+            boolean canRemoveOverride,
+            @Nullable FeatureSwitchStore.ValueType mismatchedOverrideType
     ) {
         Context context = requireContext();
         LinearLayout form = dialogForm(context);
+
+        if (mismatchedOverrideType != null) {
+            TextView mismatchNotice = SettingsUi.summaryText(context);
+            mismatchNotice.setTextColor(Theme.error(context));
+            mismatchNotice.setText(StringRef.str(
+                    "piko_newx_feature_switch_type_mismatch_notice",
+                    typeLabel(mismatchedOverrideType)
+            ));
+            mismatchNotice.setPadding(0, 0, 0, Theme.dpToPx(context, 10f));
+            form.addView(mismatchNotice, new LinearLayout.LayoutParams(-1, -2));
+        }
 
         SettingsUi.SwitchRow booleanValue = null;
         EditText textValue = null;
@@ -362,9 +384,9 @@ public final class FeatureSwitchFragment extends CustomScreenFragment implements
         DialogView dialog = new DialogView(context)
                 .setTitle(StringRef.str("piko_newx_feature_switch_edit_title"))
                 .setSubtitle(featureKey)
-                .setBodyView(form);
+                .setScrollableBodyView(form);
         ButtonView remove = null;
-        if (hasUserOverride) {
+        if (canRemoveOverride) {
             remove = new ButtonView(
                     context,
                     ButtonView.ButtonStyle.TEXT,
@@ -379,6 +401,13 @@ public final class FeatureSwitchFragment extends CustomScreenFragment implements
         }
 
         dialog.getDialog().setCanceledOnTouchOutside(true);
+
+        ButtonView cancel = new ButtonView(
+                context,
+                ButtonView.ButtonStyle.TEXT,
+                StringRef.str("piko_newx_feature_switch_cancel")
+        );
+        cancel.setOnClickListener(ignored -> dialog.dismiss());
 
         ButtonView save = new ButtonView(
                 context,
@@ -397,7 +426,7 @@ public final class FeatureSwitchFragment extends CustomScreenFragment implements
         ));
 
         if (remove != null) dialog.addButton(remove);
-        dialog.addButton(save).show();
+        dialog.addButton(cancel).addButton(save).show();
     }
 
     private LinearLayout dialogForm(Context context) {

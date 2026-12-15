@@ -242,12 +242,18 @@ public final class FilteredRepliesDialog {
             try {
                 VerifiedAccountWhitelistStore.shared().add(screenName);
                 Utils.showToastShort(StringRef.str("piko_newx_filtered_replies_whitelist_added", screenName));
+                updateAuthorButtons(authorButtons, screenName);
             } catch (VerifiedAccountWhitelistStore.ValidationException e) {
-                Utils.showToastShort(StringRef.str("piko_newx_filtered_replies_whitelist_already", screenName));
+                if (e.getError() == VerifiedAccountWhitelistStore.ValidationError.DUPLICATE_ACCOUNT) {
+                    Utils.showToastShort(StringRef.str("piko_newx_filtered_replies_whitelist_already", screenName));
+                    updateAuthorButtons(authorButtons, screenName);
+                } else {
+                    Utils.showToastShort(StringRef.str("piko_newx_filtered_replies_whitelist_blank"));
+                }
             } catch (Exception e) {
-                Utils.showToastShort(StringRef.str("piko_newx_filtered_replies_whitelist_failed", e.getMessage()));
+                String detail = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                Utils.showToastShort(StringRef.str("piko_newx_filtered_replies_whitelist_failed", detail));
             }
-            updateAuthorButtons(authorButtons, screenName);
         });
     }
 

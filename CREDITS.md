@@ -24,10 +24,22 @@ contributors. We are grateful for their effort and preserve their license and no
   timeline refresh, navigation bar, and downloads
 - Makes `NewX: Hide post dividers` degrade gracefully when the legacy reply-facepile renderer is
   not present in 12.51
-- Adds provider-backed auto-translation across timelines, stacked comment lists, post details, and
-  X Articles, plus shared deduplicated translation caching and custom BCP-47 target languages
-- Adds an opt-in animated `.gif` export option for downloaded X GIFs alongside default MP4 output
-- Polishes and localizes NewX settings screens and adds a hardened Web search text-selection action
+- Adds provider-backed auto-translation across timelines, stacked comment lists, post details,
+  X Articles, Community Notes, profile bios, and notifications, plus bilingual mode, excluded languages,
+  custom AI system prompts, DeepL native batching, shared deduplicated caching, and custom BCP-47 target languages
+- Adds an opt-in delta-compressed animated `.gif` export (with quality presets), lossless PNG/WebP
+  downloads, audio-only `.m4a` extraction, direct media sharing, quoted-post media extraction,
+  author subfolders, and external downloader routing
+- Adds 17 new NewX patches: App lock, Video player enhancements, Handle custom Twitter links,
+  External browser & link hygiene, Disable count abbreviations, Hide post metrics, Confirm before
+  like/repost/follow, Hide system bars in fullscreen video, Customize Explore & Notification tabs,
+  Import & export login token, Quick copy post actions, Disable RTL layout, Hide Grok & AI UI,
+  Hide recommendation modules, Timeline post-type filters, Privacy & telemetry controls, and
+  Clean UI feature flags
+- Adds AMOLED true-black theme & 7 custom accent color presets, complete settings backup/restore
+  with post-restore setup notices, and one-tap sanitized bug-report bundle export
+- Polishes and localizes NewX settings screens and adds configurable search engines and in-app
+  Translate to the native text-selection menu
 - Rebrands the repository homepage, release assets, and documentation as **MJYOKE Morphe Patches**
 - Adds build/verification documentation and release automation
 
@@ -46,3 +58,4 @@ project and is not affiliated with, endorsed by, or sponsored by X Corp. or the 
 
 - **Web search in text selection menu** inspired by [AugusDogus/twitter-web-search](https://github.com/AugusDogus/twitter-web-search) (GPL-3.0). This integration uses Android `ACTION_WEB_SEARCH` and the patch's existing text-selection hook.
 - **Animated `.gif` download export option** inspired by [Piel-M/piko-gif-patch](https://github.com/Piel-M/piko-gif-patch) (GPL-3.0). Implemented in pure Java using `MediaMetadataRetriever` frame extraction and an embedded NeuQuant/GIF89a LZW encoder.
+- **Fullscreen video system bars, count abbreviation toggle, and Glass nav bar ideas** inspired by open community discussions and PRs on [crimera/piko](https://github.com/crimera/piko) (GPL-3.0), implemented independently against X `12.51.0-prod.01` DEX targets.
