@@ -1,6 +1,7 @@
 package app.morphe.extension.newx.timeline;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
@@ -285,8 +286,28 @@ public class NewXTimelineFilterTest {
 
         assertEquals(List.of(post), filtered);
         assertEquals(1, models.postTextReads);
-        assertEquals(1, models.postMentionReads);
+        assertEquals(0, models.postMentionReads);
         assertEquals(0, models.authorScreenNameReads);
+
+        CountingModelAccess replyModels = new CountingModelAccess();
+        FakePost replyPost = reply("@other clean body", "rezero", "other");
+        NewXTimelineFilter.filterPostsByKeyword(
+                items(replyPost),
+                true,
+                PostFilterRuleStore.snapshotOf(List.of(rule)),
+                replyModels
+        );
+        assertEquals(1, replyModels.postMentionReads);
+        assertEquals(0, replyModels.authorScreenNameReads);
+    }
+
+    @Test
+    public void nonReplyPostDoesNotStripLeadingMention() {
+        FakePost standalone = post("@rezero is awesome");
+        standalone.mentions = List.of(new FakeMention(0, 7, "rezero"));
+
+        Object filtered = filterByContentKeyword(items(standalone), "rezero");
+        assertTrue(((List<?>) filtered).isEmpty());
     }
 
     @Test
@@ -1002,6 +1023,217 @@ public class NewXTimelineFilterTest {
         assertEquals(4700, expectedPostNumber);
     }
 
+    @Test
+    public void promotedEntryIdUsesTokenSafeCaseInsensitiveBoundaries() {
+        assertFalse(NewXTimelineFilter.isPromotedEntryId("heartbeat-123"));
+        assertFalse(NewXTimelineFilter.isPromotedEntryId("thread-12345"));
+        assertFalse(NewXTimelineFilter.isPromotedEntryId("unpromoted-post-1"));
+        assertFalse(NewXTimelineFilter.isPromotedEntryId("badge-head-read-1"));
+
+        assertTrue(NewXTimelineFilter.isPromotedEntryId("rtb-123"));
+        assertTrue(NewXTimelineFilter.isPromotedEntryId("home-rtb-456"));
+        assertTrue(NewXTimelineFilter.isPromotedEntryId("PROMOTED-tweet-1"));
+        assertTrue(NewXTimelineFilter.isPromotedEntryId("promotedtweet-999"));
+        assertTrue(NewXTimelineFilter.isPromotedEntryId("timeline-ad-456"));
+        assertTrue(NewXTimelineFilter.isPromotedEntryId("ad-789"));
+        assertTrue(NewXTimelineFilter.isPromotedEntryId("SUPERHERO-1"));
+    }
+
+    @Test
+    public void blankTrendPromotedDescriptionIsNotTreatedAsPromoted() {
+        FakeTrend blankDescTrend = new FakeTrend();
+        blankDescTrend.entryId = "trend-organic-1";
+        blankDescTrend.promotedDescription = "   ";
+
+        List<Object> input = items(blankDescTrend);
+        assertSame(input, NewXTimelineFilter.filterPromotedItems(input, true, MODELS));
+    }
+
+    @Test
+    public void removesPromotedUsersAndPrompts() {
+        FakeUser promotedUser = new FakeUser();
+        promotedUser.entryId = "user-1";
+        promotedUser.promotedMetadata = new Object();
+
+        FakeUser organicUser = new FakeUser();
+        organicUser.entryId = "user-2";
+
+        FakePrompt promotedPrompt = new FakePrompt();
+        promotedPrompt.entryId = "promoted-prompt-1";
+
+        FakePrompt organicPrompt = new FakePrompt();
+        organicPrompt.entryId = "messageprompt-welcome";
+
+        List<Object> input = items(promotedUser, organicUser, promotedPrompt, organicPrompt);
+        Object filtered = NewXTimelineFilter.filterPromotedItems(input, true, MODELS);
+        assertEquals(List.of(organicUser, organicPrompt), filtered);
+    }
+
+    @Test
+    public void hidesAllSevenRecommendationModulesWhenSelected() {
+        FakeModule stories = module("stories-today-1", item(post("news")));
+        FakeModule community = module("community-to-join-1", item(post("comm")));
+        FakeModule subscribe = module("who-to-subscribe-1", item(post("sub")));
+        FakeModule bookmarked = module("bookmarked-revisit-1", item(post("bm")));
+        FakeModule pinned = module("pinned-tweets-1", item(post("pin")));
+        FakeModule promptModule = module("messageprompt-promo-1", item(post("promo")));
+        FakePrompt promptItem = new FakePrompt();
+        promptItem.entryId = "messageprompt-banner-2";
+        FakeModule topPeople = module("toptabsrpusermodule-1", item(post("person")));
+        FakePost organic = post("organic");
+
+        List<Object> input = items(
+                stories, community, subscribe, bookmarked, pinned,
+                promptModule, promptItem, topPeople, organic
+        );
+
+        Set<String> allSeven = Set.of(
+                NewXTimelineFilter.REC_MODULE_STORIES,
+                NewXTimelineFilter.REC_MODULE_COMMUNITY_TO_JOIN,
+                NewXTimelineFilter.REC_MODULE_WHO_TO_SUBSCRIBE,
+                NewXTimelineFilter.REC_MODULE_BOOKMARKED,
+                NewXTimelineFilter.REC_MODULE_PINNED_TWEETS,
+                NewXTimelineFilter.REC_MODULE_MESSAGE_PROMPT,
+                NewXTimelineFilter.REC_MODULE_TOP_PEOPLE_SEARCH
+        );
+        assertEquals(List.of(organic), NewXTimelineFilter.filterRecommendationModules(input, allSeven, MODELS));
+        assertSame(input, NewXTimelineFilter.filterRecommendationModules(input, Set.of(), MODELS));
+    }
+
+    @Test
+    public void filtersRepostsQuotesAndSocialProofPostTypes() {
+        FakePost forYouRepost = post("repost fy");
+        forYouRepost.repost = true;
+        forYouRepost.clientEventInfo = "ClientEventInfo(section=for_you, component=suggest_ranked_organic_tweet)";
+
+        FakePost followingRepost = post("repost following");
+        followingRepost.repost = true;
+        followingRepost.clientEventInfo = "ClientEventInfo(section=following)";
+
+        FakePost quotePost = post("quote");
+        quotePost.quote = true;
+
+        FakePost socialProofPost = post("liked by bob");
+        socialProofPost.socialProof = true;
+
+        FakePost normal = post("normal");
+        List<Object> input = items(forYouRepost, followingRepost, quotePost, socialProofPost, normal);
+
+        assertEquals(
+                List.of(followingRepost, quotePost, socialProofPost, normal),
+                NewXTimelineFilter.filterPostTypes(input, NewXTimelineFilter.HIDE_REPOSTS_FOR_YOU, false, false, MODELS)
+        );
+        assertEquals(
+                List.of(quotePost, socialProofPost, normal),
+                NewXTimelineFilter.filterPostTypes(input, NewXTimelineFilter.HIDE_REPOSTS_ALL, false, false, MODELS)
+        );
+        assertEquals(
+                List.of(forYouRepost, followingRepost, normal),
+                NewXTimelineFilter.filterPostTypes(input, NewXTimelineFilter.HIDE_REPOSTS_OFF, true, true, MODELS)
+        );
+    }
+
+    @Test
+    public void repostWrapperAndQuotedPostCannotBypassKeywordAiOrVerifiedFilters() {
+        FakePost cleanEffective = post("clean effective post");
+        cleanEffective.authorScreenName = "cleanuser";
+        cleanEffective.authorVerifiedType = VerifiedType.NotVerified;
+
+        FakePost wrapper = post("RT wrapper");
+        wrapper.authorScreenName = "blockedreposter";
+        wrapper.authorVerifiedType = VerifiedType.User;
+        wrapper.disclosure = new FakeDisclosure(true, AiSource.UserMarked);
+        cleanEffective.wrapperPost = wrapper;
+
+        FakePost quotedHolder = post("commentary");
+        FakePost quoted = post("contains forbidden phrase");
+        quoted.disclosure = new FakeDisclosure(true, AiSource.AutoDetected);
+        quotedHolder.quotedPost = quoted;
+
+        // Wrapper username rule catches reposts by muted reposter.
+        assertTrue(((List<?>) filterByUsernameKeyword(items(cleanEffective), "blockedreposter")).isEmpty());
+        // Quoted content rule catches muted phrase inside quoted post.
+        assertTrue(((List<?>) filterByContentKeyword(items(quotedHolder), "forbidden")).isEmpty());
+        // Wrapper & quoted AI disclosures are both caught.
+        assertTrue(((List<?>) NewXTimelineFilter.filterAiGeneratedPosts(
+                items(cleanEffective, quotedHolder),
+                Set.of("UserMarked", "AutoDetected"),
+                MODELS
+        )).isEmpty());
+        // Verified wrapper catches verified reposter reposting non-verified author.
+        assertTrue(((List<?>) filterByVerifiedType(
+                items(cleanEffective),
+                Set.of("User"),
+                Set.of()
+        )).isEmpty());
+    }
+
+    @Test
+    public void verifiedFilterAutoAllowsFollowedAccountsWhenEnabled() {
+        FakePost followedBlue = verifiedPost("friend", VerifiedType.User, "f-id", "friend");
+        followedBlue.authorFollowed = true;
+        FakePost strangerBlue = verifiedPost("stranger", VerifiedType.User, "s-id", "stranger");
+        strangerBlue.authorFollowed = false;
+
+        List<Object> input = items(followedBlue, strangerBlue);
+        assertEquals(
+                List.of(followedBlue),
+                NewXTimelineFilter.filterPostsByVerifiedType(
+                        input, Set.of("User"), true, true, Set.of(), true, MODELS
+                )
+        );
+        assertEquals(
+                List.of(),
+                NewXTimelineFilter.filterPostsByVerifiedType(
+                        input, Set.of("User"), true, true, Set.of(), false, MODELS
+                )
+        );
+    }
+
+    @Test
+    public void keywordAndAiFiltersRunBeforeFilteredRepliesRecording() {
+        FakePost keywordMatchedVerified = verifiedPost("contains spam", VerifiedType.User, "v1", "v1");
+        keywordMatchedVerified.id = "kw-v1";
+        FakePost aiMatchedVerified = verifiedPost("ai text", VerifiedType.User, "v2", "v2");
+        aiMatchedVerified.id = "ai-v2";
+        aiMatchedVerified.disclosure = new FakeDisclosure(true, AiSource.UserMarked);
+        FakePost pureVerified = verifiedPost("normal verified reply", VerifiedType.User, "v3", "v3");
+        pureVerified.id = "pure-v3";
+        FakePost kept = verifiedPost("kept", VerifiedType.NotVerified, "k1", "k1");
+        kept.id = "kept-1";
+
+        FakeModule conversation = module(
+                "profile-conversation-555-tweet-1",
+                item(keywordMatchedVerified),
+                item(aiMatchedVerified),
+                item(pureVerified),
+                item(kept)
+        );
+
+        assertEquals("555", NewXTimelineFilter.extractConversationRootPostId("profile-conversation-555-tweet-1"));
+
+        PostFilterRule spamRule = new PostFilterRule("spam", "spam", true, false, true);
+        NewXTimelineFilter.filterTimelineItems(
+                items(conversation),
+                false,
+                false,
+                PostFilterRuleStore.snapshotOf(List.of(spamRule)),
+                Set.of("UserMarked"),
+                false,
+                false,
+                Set.of("User"),
+                Set.of(),
+                false,
+                true,
+                MODELS,
+                null
+        );
+
+        // Only pureVerified should be recorded into FilteredRepliesStore; keyword & AI removals must not be.
+        assertEquals(1, FilteredRepliesStore.shared().getCount("555"));
+        assertEquals("pure-v3", FilteredRepliesStore.shared().getReplies("555").get(0).getPostId());
+    }
+
     @SuppressWarnings("unchecked")
     private static List<Object> filterDiscoverMore(Object... values) {
         return (List<Object>) NewXTimelineFilter.filterDiscoverMore(items(values), true, MODELS);
@@ -1034,6 +1266,7 @@ public class NewXTimelineFilterTest {
 
     private static FakePost reply(String text, String authorScreenName, String... mentionScreenNames) {
         FakePost post = new FakePost(text);
+        post.repliedPostId = "replied-parent-id";
         post.authorScreenName = authorScreenName;
         List<FakeMention> mentions = new ArrayList<>();
         int searchFrom = 0;
@@ -1134,14 +1367,33 @@ public class NewXTimelineFilterTest {
         private Object clientEventInfo;
         private FakeDisclosure disclosure;
         private String authorScreenName;
+        private String authorName;
         private String authorId;
         private VerifiedType authorVerifiedType;
+        private boolean authorFollowed;
+        private List<String> urls;
+        private FakePost wrapperPost;
+        private FakePost quotedPost;
+        private boolean repost;
+        private boolean quote;
+        private boolean socialProof;
         private boolean reply;
         private List<FakeMention> mentions;
 
         private FakePost(String text) {
             this.text = text;
         }
+    }
+
+    private static final class FakeUser {
+        private String entryId;
+        private Object clientEventInfo;
+        private Object promotedMetadata;
+    }
+
+    private static final class FakePrompt {
+        private String entryId;
+        private Object clientEventInfo;
     }
 
     private static final class FakeMention {
@@ -1225,6 +1477,13 @@ public class NewXTimelineFilterTest {
         @Override String getEventSummaryEntryId(Object eventSummary) { return ((FakeEventSummary) eventSummary).entryId; }
         @Override Object getEventSummaryClientEventInfo(Object eventSummary) { return ((FakeEventSummary) eventSummary).clientEventInfo; }
         @Override Object getEventSummaryPromotedMetadata(Object eventSummary) { return ((FakeEventSummary) eventSummary).promotedMetadata; }
+        @Override boolean isUser(Object value) { return value instanceof FakeUser; }
+        @Override String getUserEntryId(Object user) { return ((FakeUser) user).entryId; }
+        @Override Object getUserClientEventInfo(Object user) { return ((FakeUser) user).clientEventInfo; }
+        @Override Object getUserPromotedMetadata(Object user) { return ((FakeUser) user).promotedMetadata; }
+        @Override boolean isPrompt(Object value) { return value instanceof FakePrompt; }
+        @Override String getPromptEntryId(Object prompt) { return ((FakePrompt) prompt).entryId; }
+        @Override Object getPromptClientEventInfo(Object prompt) { return ((FakePrompt) prompt).clientEventInfo; }
         @Override Object getModuleItem(Object wrapper) { return ((FakeModuleItem) wrapper).item; }
         @Override boolean isModuleItemDispensable(Object wrapper) {
             return ((FakeModuleItem) wrapper).dispensable;
@@ -1278,7 +1537,40 @@ public class NewXTimelineFilterTest {
         @Override String getPostAuthorId(Object post) {
             return ((FakePost) post).authorId;
         }
+        @Override Object getEffectiveCanonicalPost(Object post) { return post; }
+        @Override Object getWrapperCanonicalPost(Object post) { return ((FakePost) post).wrapperPost; }
+        @Override Object getQuotedCanonicalPost(Object post) { return ((FakePost) post).quotedPost; }
+        @Override String getCanonicalPostText(Object canonicalPost) { return ((FakePost) canonicalPost).text; }
+        @Override String getCanonicalPostAuthorScreenName(Object canonicalPost) {
+            return ((FakePost) canonicalPost).authorScreenName;
+        }
+        @Override String getCanonicalPostAuthorName(Object canonicalPost) {
+            return ((FakePost) canonicalPost).authorName;
+        }
+        @Override Object getCanonicalPostAuthorVerifiedType(Object canonicalPost) {
+            return ((FakePost) canonicalPost).authorVerifiedType;
+        }
+        @Override String getCanonicalPostAuthorId(Object canonicalPost) {
+            return ((FakePost) canonicalPost).authorId;
+        }
+        @Override boolean isCanonicalPostAuthorFollowed(Object canonicalPost) {
+            return ((FakePost) canonicalPost).authorFollowed;
+        }
+        @Override List<?> getCanonicalPostUrls(Object canonicalPost) {
+            return ((FakePost) canonicalPost).urls;
+        }
+        @Override boolean isPostRepost(Object post) { return ((FakePost) post).repost; }
+        @Override boolean isPostQuote(Object post) { return ((FakePost) post).quote; }
+        @Override boolean isPostSocialProof(Object post) { return ((FakePost) post).socialProof; }
         @Override Object getContentDisclosure(Object post) { return ((FakePost) post).disclosure; }
+        @Override Object getWrapperContentDisclosure(Object post) {
+            FakePost wrapper = ((FakePost) post).wrapperPost;
+            return wrapper != null ? wrapper.disclosure : null;
+        }
+        @Override Object getQuotedContentDisclosure(Object post) {
+            FakePost quoted = ((FakePost) post).quotedPost;
+            return quoted != null ? quoted.disclosure : null;
+        }
         @Override boolean hasAiGeneratedDisclosure(Object disclosure) {
             return ((FakeDisclosure) disclosure).aiGenerated;
         }

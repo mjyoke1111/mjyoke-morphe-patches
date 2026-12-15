@@ -42,6 +42,7 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
     private ListItem imagesRow;
     private ListItem videosRow;
     private ListItem filenameRow;
+    private ListItem externalDownloaderRow;
     private Theme.SettingsSnapshot themeSettings;
 
     @Override
@@ -105,6 +106,16 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
         );
         content.addView(filenameRow, rowParams());
 
+        content.addView(SettingsUi.divider(context));
+
+        externalDownloaderRow = optionRow(
+                context,
+                StringRef.str("piko_newx_download_options_external_downloader"),
+                IconView.IconType.EXTERNAL_LINK,
+                view -> showExternalDownloaderEditor()
+        );
+        content.addView(externalDownloaderRow, rowParams());
+
         return scroll;
     }
 
@@ -136,6 +147,16 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
         }
         if (filenameRow != null) {
             filenameRow.setSubtitle(DownloadFileName.preview(DownloadSettings.filenameTemplate()));
+        }
+        if (externalDownloaderRow != null) {
+            String pkg = DownloadSettings.externalDownloaderPackage().trim();
+            if (pkg.isEmpty()) {
+                externalDownloaderRow.setSubtitle(
+                        StringRef.str("piko_newx_download_options_external_downloader_chooser"));
+            } else {
+                String friendly = ExternalDownloaderRouter.displayNameForPackage(pkg);
+                externalDownloaderRow.setSubtitle(friendly != null ? friendly + " (" + pkg + ")" : pkg);
+            }
         }
     }
 
@@ -266,7 +287,90 @@ public final class DownloadOptionsFragment extends CustomScreenFragment {
             refresh();
         });
 
-        dialog.addButton(reset).addButton(save).show();
+        ButtonView cancel = SettingsUi.dialogButton(
+                activity,
+                StringRef.str("piko_newx_settings_cancel")
+        );
+        cancel.setOnClickListener(ignored -> dialog.dismiss());
+
+        dialog.addButton(reset).addButton(cancel).addButton(save).show();
+    }
+
+    private void showExternalDownloaderEditor() {
+        Activity activity = getActivity();
+        if (activity == null) return;
+
+        LinearLayout form = new LinearLayout(activity);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(Theme.dpToPx(activity, 24f), 0, Theme.dpToPx(activity, 24f), 0);
+
+        EditText input = SettingsUi.textInput(activity, null, InputType.TYPE_CLASS_TEXT);
+        input.setHint("com.junkfood.seal");
+        input.setText(DownloadSettings.externalDownloaderPackage());
+        input.setSelection(input.length());
+        form.addView(input, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView hint = SettingsUi.summaryText(activity);
+        hint.setText(StringRef.str("piko_newx_download_options_external_downloader_hint"));
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
+        hintParams.topMargin = Theme.dpToPx(activity, 8f);
+        form.addView(hint, hintParams);
+
+        HorizontalScrollView chips = new HorizontalScrollView(activity);
+        chips.setHorizontalScrollBarEnabled(false);
+        LinearLayout chipRow = new LinearLayout(activity);
+        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (String[] preset : ExternalDownloaderRouter.KNOWN_PRESETS) {
+            ButtonView chip = new ButtonView(
+                    activity,
+                    ButtonView.ButtonStyle.TONAL,
+                    preset[0]
+            );
+            chip.setMinimumHeight(Theme.dpToPx(activity, 48f));
+            chip.setOnClickListener(ignored -> {
+                input.setText(preset[1]);
+                input.setSelection(input.length());
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.setMarginEnd(Theme.dpToPx(activity, 8f));
+            chipRow.addView(chip, params);
+        }
+        chips.addView(chipRow, new ViewGroup.LayoutParams(-2, -2));
+        form.addView(chips, tokenRowParams(activity));
+
+        DialogView dialog = new DialogView(activity)
+                .setTitle(StringRef.str("piko_newx_download_options_external_downloader"))
+                .setScrollableBodyView(form);
+        dialog.getDialog().setCanceledOnTouchOutside(true);
+
+        ButtonView clear = SettingsUi.dialogButton(
+                activity,
+                StringRef.str("piko_newx_download_options_external_downloader_clear")
+        );
+        clear.setOnClickListener(ignored -> {
+            input.setText("");
+        });
+
+        ButtonView cancel = SettingsUi.dialogButton(
+                activity,
+                StringRef.str("piko_newx_settings_cancel")
+        );
+        cancel.setOnClickListener(ignored -> dialog.dismiss());
+
+        ButtonView save = SettingsUi.dialogButton(
+                activity,
+                StringRef.str("piko_newx_settings_ok")
+        );
+        save.setOnClickListener(ignored -> {
+            String value = input.getText() == null ? "" : input.getText().toString().trim();
+            if (!DownloadSettings.externalDownloaderPackage().equals(value)) {
+                DownloadSettings.setString(DownloadSettings.EXTERNAL_DOWNLOADER_PACKAGE, value);
+            }
+            dialog.dismiss();
+            refresh();
+        });
+
+        dialog.addButton(clear).addButton(cancel).addButton(save).show();
     }
 
     private static LinearLayout tokenChips(Activity activity, EditText input) {

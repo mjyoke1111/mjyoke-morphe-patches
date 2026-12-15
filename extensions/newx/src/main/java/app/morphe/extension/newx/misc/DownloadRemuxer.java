@@ -22,8 +22,10 @@ import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
 import app.morphe.extension.crimera.downloader.engine.Reservation;
+import app.morphe.extension.crimera.downloader.engine.TransferObserver;
 import app.morphe.extension.crimera.downloader.engine.TransferOutcome;
 import app.morphe.extension.newx.settings.NewXLogger;
+import app.morphe.extension.newx.utils.NewXUtils;
 
 /**
  * Rewrites freshly saved GIF-class MP4 downloads with the device muxer (piko-newx#122).
@@ -41,6 +43,7 @@ import app.morphe.extension.newx.settings.NewXLogger;
  */
 public final class DownloadRemuxer {
     private static final int COPY_BUFFER_SIZE = 64 * 1024;
+    private static final Object LOG_LOCK = new Object();
 
     private final Context context;
 
@@ -85,8 +88,16 @@ public final class DownloadRemuxer {
                 || (fileName != null && fileName.toLowerCase(Locale.ROOT).endsWith(".gif"));
     }
 
-    // Serialize rewrites and diagnostic appends, but keep completion inside the transfer.
-    synchronized TransferOutcome remux(Reservation reservation, BooleanSupplier cancelled) {
+    TransferOutcome remux(Reservation reservation, BooleanSupplier cancelled) {
+        return remux(reservation, null, cancelled, null);
+    }
+
+    TransferOutcome remux(
+            Reservation reservation,
+            @Nullable File stagedSource,
+            BooleanSupplier cancelled,
+            @Nullable TransferObserver observer
+    ) {
         StringBuilder report = NewXLogger.isLoggingEnabled() ? new StringBuilder(1024) : null;
         if (report != null) {
             report.append("\n--- ").append(DownloadDebugLog.timestamp()).append('\n')
@@ -101,20 +112,36 @@ public final class DownloadRemuxer {
             if (report != null) report.append("status: remux skipped — the saved file has no document URI\n");
             outcome = TransferOutcome.saved();
         } else {
-            outcome = rewrite(documentUri, toAnimatedGif, report, cancelled);
+            outcome = rewrite(documentUri, stagedSource, toAnimatedGif, report, cancelled, observer);
         }
-        if (report != null) DownloadDebugLog.append(context, report.toString());
+        if (report != null) {
+            synchronized (LOG_LOCK) {
+                DownloadDebugLog.append(context, report.toString());
+            }
+        }
         return outcome;
     }
 
-    private TransferOutcome rewrite(Uri documentUri, boolean toAnimatedGif,
-                                    @Nullable StringBuilder report, BooleanSupplier cancelled) {
+    private TransferOutcome rewrite(
+            Uri documentUri,
+            @Nullable File stagedSource,
+            boolean toAnimatedGif,
+            @Nullable StringBuilder report,
+            BooleanSupplier cancelled,
+            @Nullable TransferObserver observer
+    ) {
         long startedAt = System.currentTimeMillis();
         File temporary = null;
         boolean writeBackStarted = false;
         try {
             checkCancelled(cancelled);
-            if (report != null) appendSourceSummary(documentUri, report);
+            if (report != null) {
+                if (stagedSource != null) {
+                    appendStagedSourceSummary(stagedSource, report);
+                } else {
+                    appendSourceSummary(documentUri, report);
+                }
+            }
 
             temporary = File.createTempFile(
                     toAnimatedGif ? "piko-gif-" : "piko-remux-",
@@ -122,9 +149,10 @@ public final class DownloadRemuxer {
                     context.getCacheDir()
             );
             if (toAnimatedGif) {
-                convertToTemporaryGif(documentUri, temporary, report, cancelled);
+                NewXUtils.runOnUiThread(() -> NewXInAppNotification.tryShow("Converting GIF\u2026"));
+                convertToTemporaryGif(documentUri, stagedSource, temporary, report, cancelled, observer);
             } else {
-                muxToTemporaryFile(documentUri, temporary, report, cancelled);
+                muxToTemporaryFile(documentUri, stagedSource, temporary, report, cancelled);
             }
             long containerBytes = temporary.length();
             if (report != null) {
@@ -156,16 +184,39 @@ public final class DownloadRemuxer {
         } catch (CancellationException exception) {
             if (report != null) report.append("status: remux cancelled — download engine will discard the document\n");
             return TransferOutcome.cancelled();
-        } catch (IOException | RuntimeException throwable) {
-            boolean failTransfer = writeBackStarted || toAnimatedGif;
+        } catch (IOException | RuntimeException | OutOfMemoryError throwable) {
+            // For MP4 remux with staged source, fall back to copying the original MP4 so the
+            // user still gets their download. Never write raw MP4 bytes into a .gif destination.
+            Throwable failure = throwable;
+            if (!toAnimatedGif && !writeBackStarted && stagedSource != null && stagedSource.length() > 0) {
+                try {
+                    checkCancelled(cancelled);
+                    try (InputStream input = new FileInputStream(stagedSource);
+                         OutputStream output = openForRewrite(context.getContentResolver(), documentUri)) {
+                        copyIntoDocument(input, output, stagedSource.length(), cancelled);
+                    }
+                    if (report != null) {
+                        report.append("status: remux failed — the original MP4 was copied unchanged\n")
+                                .append("error: ").append(describe(failure)).append('\n');
+                    }
+                    NewXLogger.printException(() -> "Download remux failed; kept original MP4", failure);
+                    return TransferOutcome.saved();
+                } catch (CancellationException cancelEx) {
+                    return TransferOutcome.cancelled();
+                } catch (IOException | RuntimeException copyFailure) {
+                    failure = copyFailure;
+                }
+            }
+            boolean failTransfer = writeBackStarted || toAnimatedGif || stagedSource != null;
             if (report != null) {
                 report.append(failTransfer
                         ? "status: GIF post-processing failed — download engine will discard the document\n"
                         : "status: remux failed — the original file was kept unchanged\n");
-                report.append("error: ").append(describe(throwable)).append('\n');
+                report.append("error: ").append(describe(failure)).append('\n');
             }
-            NewXLogger.printException(() -> toAnimatedGif ? "GIF conversion failed" : "Download remux failed", throwable);
-            return failTransfer ? TransferOutcome.failed(throwable) : TransferOutcome.saved();
+            Throwable logged = failure;
+            NewXLogger.printException(() -> toAnimatedGif ? "GIF conversion failed" : "Download remux failed", logged);
+            return failTransfer ? TransferOutcome.failed(failure) : TransferOutcome.saved();
         } finally {
             if (temporary != null && !temporary.delete()) {
                 NewXLogger.printInfo(() -> "Could not delete the remux temporary file");
@@ -173,18 +224,40 @@ public final class DownloadRemuxer {
         }
     }
 
-    private void convertToTemporaryGif(Uri documentUri, File temporary, @Nullable StringBuilder report,
-                                       BooleanSupplier cancelled) throws IOException {
+    private void convertToTemporaryGif(
+            Uri documentUri,
+            @Nullable File stagedSource,
+            File temporary,
+            @Nullable StringBuilder report,
+            BooleanSupplier cancelled,
+            @Nullable TransferObserver observer
+    ) throws IOException {
+        Mp4ToGifConverter.ProgressCallback progress = observer == null
+                ? null
+                : (completed, total) -> observer.onProgress(completed, total);
+        if (stagedSource != null) {
+            Mp4ToGifConverter.convert(stagedSource, temporary, report, cancelled, progress);
+            return;
+        }
         File cachedSource = copySourceToCache(documentUri, report, cancelled);
         try {
-            Mp4ToGifConverter.convert(cachedSource, temporary, report, cancelled);
+            Mp4ToGifConverter.convert(cachedSource, temporary, report, cancelled, progress);
         } finally {
             deleteCachedSource(cachedSource);
         }
     }
 
-    private void muxToTemporaryFile(Uri documentUri, File temporary, @Nullable StringBuilder report,
-                                    BooleanSupplier cancelled) throws IOException {
+    private void muxToTemporaryFile(
+            Uri documentUri,
+            @Nullable File stagedSource,
+            File temporary,
+            @Nullable StringBuilder report,
+            BooleanSupplier cancelled
+    ) throws IOException {
+        if (stagedSource != null) {
+            Media3GifRemuxer.remux(stagedSource, temporary, report, cancelled);
+            return;
+        }
         File cachedSource = copySourceToCache(documentUri, report, cancelled);
         try {
             Media3GifRemuxer.remux(cachedSource, temporary, report, cancelled);
@@ -193,16 +266,36 @@ public final class DownloadRemuxer {
         }
     }
 
+    private void appendStagedSourceSummary(File stagedSource, StringBuilder report) {
+        report.append("source[staged]: ").append(stagedSource.length()).append(" bytes");
+        byte[] header = new byte[64];
+        int length = 0;
+        try (InputStream input = new FileInputStream(stagedSource)) {
+            while (length < header.length) {
+                int read = input.read(header, length, header.length - length);
+                if (read <= 0) break;
+                length += read;
+            }
+        } catch (IOException | RuntimeException ignored) {
+        }
+        String ftyp = parseFtyp(header, length);
+        if (ftyp != null) {
+            report.append(", ").append(ftyp);
+        }
+        report.append('\n');
+    }
+
     private File copySourceToCache(Uri documentUri, @Nullable StringBuilder report,
                                     BooleanSupplier cancelled) throws IOException {
         File cachedSource = File.createTempFile("piko-remux-source-", ".mp4", context.getCacheDir());
         boolean copied = false;
         try {
             Long sourceBytes = documentSize(documentUri);
+            long expectedSourceBytes = sourceBytes == null || sourceBytes <= 0L ? -1L : sourceBytes;
             try (InputStream input = context.getContentResolver().openInputStream(documentUri);
                  OutputStream output = new FileOutputStream(cachedSource)) {
                 if (input == null) throw new FileNotFoundException("Cannot read the source document");
-                copyIntoDocument(input, output, sourceBytes == null ? -1 : sourceBytes, cancelled);
+                copyIntoDocument(input, output, expectedSourceBytes, cancelled);
             }
             long cachedBytes = cachedSource.length();
             if (cachedBytes == 0) throw new IOException("The cached source is empty");
@@ -244,15 +337,15 @@ public final class DownloadRemuxer {
             output.write(buffer, 0, read);
             copied += read;
         }
-        if (expectedBytes >= 0 && copied != expectedBytes) {
+        if (expectedBytes > 0 && copied != expectedBytes) {
             throw new IOException("Copied " + copied + " of " + expectedBytes + " bytes");
         }
         checkCancelled(cancelled);
     }
 
-    private static OutputStream openForRewrite(ContentResolver resolver, Uri documentUri)
+    static OutputStream openForRewrite(ContentResolver resolver, Uri documentUri)
             throws IOException {
-        OutputStream output = resolver.openOutputStream(documentUri, "rwt");
+        OutputStream output = resolver.openOutputStream(documentUri, "wt");
         if (output == null) {
             throw new FileNotFoundException("The provider did not open " + documentUri);
         }
@@ -279,7 +372,8 @@ public final class DownloadRemuxer {
                 null
         )) {
             if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) {
-                return cursor.getLong(0);
+                long size = cursor.getLong(0);
+                return size > 0L ? size : null;
             }
         } catch (RuntimeException exception) {
             NewXLogger.printException(() -> "Could not read the saved file size", exception);

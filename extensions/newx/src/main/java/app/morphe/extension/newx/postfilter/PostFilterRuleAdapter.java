@@ -8,6 +8,7 @@ import android.widget.BaseAdapter;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -118,11 +119,20 @@ final class PostFilterRuleAdapter extends BaseAdapter {
     }
 
     private CharSequence scopeSummary(PostFilterRule rule) {
-        if (rule.matchesContent() && rule.matchesUsernames()) {
-            return StringRef.str("piko_newx_post_filtering_scope_both");
+        List<String> parts = new ArrayList<>(6);
+        if (rule.matchesContent()) parts.add(StringRef.str("piko_newx_post_filtering_scope_content"));
+        if (rule.matchesUsernames()) parts.add(StringRef.str("piko_newx_post_filtering_scope_usernames"));
+        if (rule.matchesDisplayNames()) parts.add(StringRef.str("piko_newx_post_filtering_scope_display_names"));
+        if (rule.matchesUrls()) parts.add(StringRef.str("piko_newx_post_filtering_scope_urls"));
+        if (rule.getMatchMode() == PostFilterRule.MatchMode.WHOLE_WORD) {
+            parts.add(StringRef.str("piko_newx_post_filtering_mode_whole_word"));
+        } else if (rule.getMatchMode() == PostFilterRule.MatchMode.REGEX) {
+            parts.add(StringRef.str("piko_newx_post_filtering_mode_regex"));
         }
-        if (rule.matchesContent()) return StringRef.str("piko_newx_post_filtering_scope_content");
-        return StringRef.str("piko_newx_post_filtering_scope_usernames");
+        if (rule.isCaseSensitive()) {
+            parts.add(StringRef.str("piko_newx_post_filtering_case_sensitive"));
+        }
+        return String.join(" · ", parts);
     }
 
     private static final class Row {

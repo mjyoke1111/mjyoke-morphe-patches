@@ -10,11 +10,13 @@ import android.widget.TextView;
 import app.morphe.extension.crimera.settings.SettingsRegistry;
 import app.morphe.extension.crimera.settings.SettingsUi;
 import app.morphe.extension.crimera.sheet.SheetTheme;
+import app.morphe.extension.newx.theme.DynamicColorPalette;
 import app.morphe.extension.newx.theme.TwitterTheme;
 
 /**
  * Material design system color tokens and metrics for NewX UI components. Accent roles follow the
- * host's selected Twitter accent; dynamic accent colors remain limited to the patched Blue palette.
+ * configured custom accent, or the host's selected Twitter accent; dynamic accent colors remain
+ * limited to the patched Blue palette.
  */
 public final class Theme {
     private static final String THEME_SETTING = "newx.theme.dark_style";
@@ -22,6 +24,7 @@ public final class Theme {
     private static final String THEME_MATERIAL = "material";
     private static final String THEME_CONTRAST = "contrast";
     private static final String THEME_DIM = "dim";
+    private static final String THEME_AMOLED_BLACK = "amoled_black";
     // Keep elevated surfaces visible against the darkest base surface. Mirrors the host's
     // LIGHTS_OUT highlight background so extension dialogs match the app's own popups. Kept as a
     // literal so the class has no Android calls during static initialization and stays
@@ -67,7 +70,8 @@ public final class Theme {
         boolean dynamicColors =
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                         && !THEME_DIM.equals(theme)
-                        && !THEME_DEFAULT.equals(theme);
+                        && !THEME_DEFAULT.equals(theme)
+                        && !THEME_AMOLED_BLACK.equals(theme);
         return new SettingsSnapshot(dynamicColors, theme);
     }
 
@@ -79,15 +83,16 @@ public final class Theme {
     }
 
     /**
-     * Maps the stored chooser value to a known theme. Unregistered (patch absent), legacy
-     * AMOLED, and unknown values resolve to high contrast, which keeps the previous pure-black
-     * dark surfaces. The Default theme shares those fixed surfaces with static accents.
+     * Maps the stored chooser value to a known theme. When the Theme patch is excluded
+     * (setting unregistered), falls back to Default so Material You is not forced unexpectedly.
+     * Legacy AMOLED and unknown registered values resolve to high contrast.
      */
     static String resolveThemeStyle(boolean settingRegistered, String settingValue) {
-        if (!settingRegistered) return THEME_CONTRAST;
+        if (!settingRegistered) return THEME_DEFAULT;
         if (THEME_DEFAULT.equals(settingValue)) return THEME_DEFAULT;
         if (THEME_MATERIAL.equals(settingValue)) return THEME_MATERIAL;
         if (THEME_DIM.equals(settingValue)) return THEME_DIM;
+        if (THEME_AMOLED_BLACK.equals(settingValue)) return THEME_AMOLED_BLACK;
         return THEME_CONTRAST;
     }
 
@@ -271,6 +276,8 @@ public final class Theme {
     }
 
     private static int primaryAccent(Context context, boolean dynamicColors) {
+        int customAccent = DynamicColorPalette.customAccentArgb();
+        if (customAccent != 0) return customAccent;
         TwitterTheme.Accent accent = TwitterTheme.accent(context);
         if (usesDynamicAccent(dynamicColors, accent)) {
             return dynamicColor(context, "primary", accent.primaryColor(), dynamicColors);
@@ -279,6 +286,8 @@ public final class Theme {
     }
 
     private static int onPrimaryAccent(Context context, boolean dynamicColors) {
+        int customAccent = DynamicColorPalette.customAccentArgb();
+        if (customAccent != 0) return contrastingText(customAccent);
         TwitterTheme.Accent accent = TwitterTheme.accent(context);
         if (usesDynamicAccent(dynamicColors, accent)) {
             return dynamicColor(context, "on_primary", accent.onPrimaryColor(), dynamicColors);
@@ -287,6 +296,12 @@ public final class Theme {
     }
 
     private static int primaryContainer(Context context, boolean dynamicColors) {
+        int customAccent = DynamicColorPalette.customAccentArgb();
+        if (customAccent != 0) {
+            return isDark(context)
+                    ? blend(Color.BLACK, customAccent, 0.35f)
+                    : blend(Color.WHITE, customAccent, 0.16f);
+        }
         TwitterTheme.Accent accent = TwitterTheme.accent(context);
         int fallback = primaryContainerFallback(context, accent);
         if (usesDynamicAccent(dynamicColors, accent)) {
@@ -296,6 +311,10 @@ public final class Theme {
     }
 
     private static int onPrimaryContainer(Context context, boolean dynamicColors) {
+        int customAccent = DynamicColorPalette.customAccentArgb();
+        if (customAccent != 0) {
+            return contrastingText(primaryContainer(context, dynamicColors));
+        }
         TwitterTheme.Accent accent = TwitterTheme.accent(context);
         int fallback = onPrimaryContainerFallback(context, accent);
         if (usesDynamicAccent(dynamicColors, accent)) {
@@ -336,12 +355,16 @@ public final class Theme {
     }
 
     public static boolean usesDynamicColors() {
+        String theme = themeStyle();
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && !THEME_DIM.equals(themeStyle())
-                && !THEME_DEFAULT.equals(themeStyle());
+                && !THEME_DIM.equals(theme)
+                && !THEME_DEFAULT.equals(theme)
+                && !THEME_AMOLED_BLACK.equals(theme);
     }
 
     private static int checkboxChecked(Context context, boolean dynamicColors) {
+        int customAccent = DynamicColorPalette.customAccentArgb();
+        if (customAccent != 0) return customAccent;
         TwitterTheme.Accent accent = TwitterTheme.accent(context);
         if (usesDynamicAccent(dynamicColors, accent)) {
             int base = isDark(context) ? Color.WHITE : Color.rgb(15, 20, 25);

@@ -1,7 +1,9 @@
 package app.morphe.extension.newx.translation;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -104,5 +106,88 @@ public final class TranslationCacheTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    public void clearDuringInFlightLoadPreventsStaleResultFromPopulatingCache() throws Exception {
+        AtomicInteger invocations = new AtomicInteger();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<TranslationResult> inFlight = pool.submit(() -> TranslationCache.getOrLoad("race-key", () -> {
+                invocations.incrementAndGet();
+                entered.countDown();
+                try {
+                    release.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException(interrupted);
+                }
+                return new TranslationResult("stale", "ja");
+            }));
+
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            TranslationCache.clear();
+            release.countDown();
+
+            assertEquals("stale", inFlight.get(5, TimeUnit.SECONDS).text);
+
+            // Because clear() bumped the cache epoch while inFlight was running, the stale value
+            // must not be retained and a subsequent getOrLoad must execute the fresh loader.
+            TranslationResult fresh = TranslationCache.getOrLoad(
+                    "race-key",
+                    () -> {
+                        invocations.incrementAndGet();
+                        return new TranslationResult("fresh", "ja");
+                    }
+            );
+            assertEquals("fresh", fresh.text);
+            assertEquals(2, invocations.get());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    public void putIfEpochIgnoresStaleEpochAndAcceptsCurrentEpoch() {
+        TranslationProvider stub = new TranslationProvider() {
+            @Override
+            public String id() {
+                return "stub";
+            }
+
+            @Override
+            public String displayName() {
+                return "Stub";
+            }
+
+            @Override
+            public boolean supportsText() {
+                return true;
+            }
+
+            @Override
+            public TranslationResult translateText(String text, String sourceHint, String targetLanguage) {
+                return new TranslationResult(text, sourceHint);
+            }
+
+            @Override
+            public TranslationResult translatePost(String postId, String postText, String targetLanguage) {
+                return new TranslationResult(postText, null);
+            }
+        };
+
+        long staleEpoch = TranslationCache.currentEpoch();
+        TranslationCache.clear();
+        TranslationCache.putIfEpoch(staleEpoch, stub, "ja", "en", "こんにちは", new TranslationResult("Stale", "ja"));
+        assertNull(TranslationCache.get(stub, "ja", "en", "こんにちは"));
+
+        long currentEpoch = TranslationCache.currentEpoch();
+        TranslationCache.putIfEpoch(currentEpoch, stub, "ja", "en", "こんにちは", new TranslationResult("Hello", "ja"));
+        TranslationResult stored = TranslationCache.get(stub, "ja", "en", "こんにちは");
+        assertNotNull(stored);
+        assertEquals("Hello", stored.text);
     }
 }

@@ -1,5 +1,37 @@
 # Verification
 
+## NewX mega-upgrade & X `12.51.0-prod.01` full-suite verification (2026-12-16)
+
+All compilation, static analysis, unit tests, bundle builds, and end-to-end real Morphe Patcher APK patching were executed on an x86_64 Linux build host (JDK 21, Android SDK 36, `aapt2` 36.0.0) against stock X `12.51.0-prod.01` (`stock-base.apk`, `versionCode 312510001`).
+
+### Summary of changes verified
+
+- **Critical bug fixes across existing NewX patches**:
+  - **Translation**: Fixed X `12.51` off-composition fast-path (`i6::s`) skipping timeline auto-translate, `zh-CN`/`zh-TW` equivalence, API 29–34 legacy ISO-639 codes (`in`→`id`, `iw`→`he`, `ji`→`yi`), DeepL `no`→`NB` + `source_lang` retry, `ArticleTranslator` body-block language probing + draft skip + partial progress retention + 30s retry TTL + `ArticleContent.toString()` register-reuse tracking, `PostTranslator` detail `shouldShowButton`/`useOriginalSettings`/server-`Available` override/identity-tracked labels/repost resolution, split manual + bounded LIFO timeline executors, and `TranslationCache` clear-epoch race prevention.
+  - **Media & Downloads**: Fixed `NativeDownloadRouter` GIF export + off-UI-thread routing + `?format=` query parsing, fixed `image/gif` misclassification in `MediaPickerDialog`/`MediaMerger`/`InlineDownloadButton`/`ResolutionChooserDialog`, overhauled `Mp4ToGifConverter`/`AnimatedGifEncoder`/`NeuQuant` (API 28+ batched frame extraction, delta compression, buffer reuse, quality presets, drift-free delays), fixed `DownloadRemuxer`/`NewXDownloadTransfer` concurrency/OOM/staging/`"wt"` writes/cancel leaks, fixed `DownloadFileName` multi-media suffix placement & Unicode byte-length limits, fixed `MediaMerger` OOM/bitmap recycling, fixed `CoilThumbnailCachePatch` concurrent key snapshotting, and fixed `ProfilePhotosGallery` viewport windowing.
+  - **Timeline, Ads & Privacy**: Fixed `DisableTimelineRefreshPatch` global `AUTO_REFRESH` over-suppression + `TimelineRefreshGate` scoping + `twitter://status`, fixed `TimelineScrollPositionStore` cold-start account ID + closest-`sortIndex` fallback, fixed `HideAiGeneratedPostsPatch` label-based lookup + repost/quoted checks, fixed `TimelineTextModelAdapterPatch` repost effective post + full NotePost + display-name/URL/followed bridges, extended `TimelineAdModelAdapterPatch` to promoted users/prompts, fixed `CanonicalUrlsPatch` + `ToStringParser` delimiter/repost bugs, fixed `BookmarkFolderStore` wipe trap + SAF JSON/Markdown export/import, hardened `PostFilterRuleStore`/`FeatureSwitchStore`, and replaced 4 dead X `12.51` flags in `QualityOfLifeFeatureFlagsPatch`.
+  - **Settings, Theme, Nav & Diagnostics**: Fixed `NewXSettingsHost.loadStoresForBackup()` (added `NavBarConfig`, `ProfileTabsConfig`, `VerifiedAccountWhitelistStore`) + post-restore setup notices, fixed `NavBarEditor`/`ProfileTabsEditor`/`DrawerEditor` guards/accessibility/leaks, fixed `RestoreTwitterBrandingPatch` (`mipmap-anydpi-v21`) & `XEnhancedBrandingPatch` (`.png`/`.webp`), fixed `ClonePatch` permission renaming, fixed `NewXCrashHandler` sanitization/async pruning/8 KB share cap + added `BugReportExporter`, fixed `UpdateFont`/`CustomFontPatch` atomic validation & skin-tone/flag emojis, and fixed `NativeTextSelectionMenu` browser fallback.
+- **Upgrades & 17 new NewX patches** (total **74 NewX patches**, **172** across the bundle):
+  - `NewX: App lock`, `NewX: Video player enhancements`, `NewX: Handle custom Twitter links`, `NewX: External browser & link hygiene`, `NewX: Disable count abbreviations`, `NewX: Hide post metrics`, `NewX: Confirm before like, repost, or follow`, `NewX: Hide system bars in fullscreen video`, `NewX: Customize Explore & Notification tabs`, `NewX: Import & export login token`, `NewX: Quick copy post actions`, `NewX: Disable RTL layout`, `NewX: Hide Grok & AI UI`, `NewX: Hide recommendation modules`, `NewX: Timeline post-type filters`, `NewX: Privacy & telemetry controls`, and `NewX: Clean UI feature flags`.
+  - Plus Bilingual translation mode, Excluded languages, Custom AI system prompts & keyless local LLM support, DeepL native JSON batching, Google form-encoded POST + CJK splitting, Community Notes / Profile Bio / Notifications auto-translate hooks, Lossless PNG/WebP downloads, Audio-only `.m4a` extraction, Direct share without saving, Quoted-post media extraction, Author subfolders, External downloader routing, AMOLED black theme & 7 custom accent presets, Glass bottom nav & persistent DM bottom bar, Configurable text-selection search engines & Translate, Granular verified filtering (Blue/Business/Government + allow followed), Regex/whole-word/display-name/URL post filtering, and Default Following tab / disable For You snapback.
+
+### Verification evidence
+
+- `:extensions:newx:testDebugUnitTest`: **446 / 446 passed** (51 test classes, 0 failures, 0 errors, 0 skipped).
+- `:patches:test`: **131 / 131 passed** (11 test classes, 0 failures, 0 errors, including `SettingsAggregateValidationTest` and `NewXSettingsHostTest`).
+- `:extensions:newx:lintRelease`: **PASSED** (0 errors, `NewApi` minSdk 29 gate).
+- `:patches:animalsnifferMain`: **PASSED**.
+- `:patches:checkExtensionDescriptors`: **PASSED** (**283 / 283 references validated** against 6,941 classes / 39,972 methods across 5 `.mpe` files).
+- `:patches:lintNewxResolvers`: **0 findings** across all new and modified patch files (only 5 untouched upstream baseline findings remain).
+- `:patches:build`, `buildAndroid`, and `generatePatchesList`: **BUILD SUCCESSFUL** (`patches-3.4.0.mpp` = 15,517,537 bytes; 172 total patches: 74 NewX, 77 Twitter, 22 Google Photos).
+- **Real Morphe Patcher (`validate = true`) against stock X `12.51.0-prod.01` (`stock-base.apk`)**:
+  - Main suite: **71 / 71 NewX patches applied**, `failed = 0`, 20 DEX files written, **`regErrors = 0`**.
+  - Mutually exclusive suite (`NewX: Restore Twitter branding` + `NewX: Clone`): **2 / 2 applied**, `failed = 0`, 5 DEX files written, **`regErrors = 0`**.
+  - **Bridge bytecode audit across all 22 output DEX files**: **52 / 52** bridge methods containing original stub strings verified as dead tail code strictly after `RETURN*` (**`REACHABLE_UNPATCHED = 0`**).
+  - **Compiled `resources.arsc` & XML audit**: **938 / 938** NewX string keys present (`missing = 0`); **62 / 62** NewX + shared XML localization files valid (`0` duplicates/errors).
+  - **Manifest verification**: `CustomDeepLinksPatch` intent filters (`fxtwitter.com`, `xcancel.com`, etc.) confirmed in patched `AndroidManifest.xml`; `ClonePatch` package/permission renaming verified in `alt` run.
+- On-device Android UI rendering, biometric prompt interaction, live network translation across external providers, and playback/GIF export still require repatching and launching on an Android device.
+
 ## Startup investigation (2026-12-15)
 
 Startup after the repair remains **unverified on Android**. Two device crash reports now confirm the previous startup failure: `SettingsRegistry.load()` throws `Resources$NotFoundException` for `piko_newx_settings_title` while creating `XApplication`.

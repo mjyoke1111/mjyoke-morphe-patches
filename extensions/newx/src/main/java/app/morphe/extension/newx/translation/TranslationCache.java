@@ -9,10 +9,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Shared in-memory translation cache with concurrent in-flight deduplication across providers,
- * post menus, inline/timeline/reply auto-translation, poll choices, and articles.
+ * Shared in-memory translation cache with concurrent in-flight deduplication and epoch-guarded
+ * invalidation across providers, post menus, inline/timeline/reply auto-translation, poll choices,
+ * and articles.
  */
 final class TranslationCache {
     @FunctionalInterface
@@ -21,6 +23,7 @@ final class TranslationCache {
     }
 
     private static final int MAX_ENTRIES = 512;
+    private static final AtomicLong EPOCH = new AtomicLong();
     private static final LinkedHashMap<String, TranslationResult> CACHE =
             new LinkedHashMap<String, TranslationResult>(64, 0.75f, true) {
                 @Override
@@ -33,6 +36,10 @@ final class TranslationCache {
     private static final List<Runnable> CLEAR_LISTENERS = new CopyOnWriteArrayList<>();
 
     private TranslationCache() {
+    }
+
+    static long currentEpoch() {
+        return EPOCH.get();
     }
 
     static void addClearListener(Runnable listener) {
@@ -88,6 +95,23 @@ final class TranslationCache {
         }
     }
 
+    static void putIfEpoch(
+            long expectedEpoch,
+            TranslationProvider provider,
+            String source,
+            String target,
+            String text,
+            TranslationResult result
+    ) {
+        if (text == null || text.isEmpty() || result == null) return;
+        String key = textKey(provider, source, target, text);
+        synchronized (CACHE) {
+            if (EPOCH.get() == expectedEpoch) {
+                CACHE.put(key, result);
+            }
+        }
+    }
+
     static TranslationResult getOrLoadText(
             TranslationProvider provider,
             String source,
@@ -113,7 +137,9 @@ final class TranslationCache {
     }
 
     static TranslationResult getOrLoad(String key, Loader loader) throws IOException {
+        long startEpoch;
         synchronized (CACHE) {
+            startEpoch = EPOCH.get();
             TranslationResult cached = CACHE.get(key);
             if (cached != null) return cached;
         }
@@ -128,7 +154,9 @@ final class TranslationCache {
             TranslationResult result = loader.load();
             if (result != null) {
                 synchronized (CACHE) {
-                    CACHE.put(key, result);
+                    if (EPOCH.get() == startEpoch) {
+                        CACHE.put(key, result);
+                    }
                 }
             }
             created.complete(result);
@@ -162,6 +190,7 @@ final class TranslationCache {
 
     static void clear() {
         synchronized (CACHE) {
+            EPOCH.incrementAndGet();
             CACHE.clear();
         }
         IN_FLIGHT.clear();

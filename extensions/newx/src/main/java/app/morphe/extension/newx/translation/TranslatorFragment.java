@@ -2,6 +2,7 @@ package app.morphe.extension.newx.translation;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
@@ -18,14 +19,20 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import app.morphe.extension.crimera.settings.CustomScreenFragment;
 import app.morphe.extension.crimera.settings.SettingsUi;
@@ -38,12 +45,22 @@ import app.morphe.extension.newx.ui.Theme;
 import app.morphe.extension.shared.StringRef;
 import app.morphe.extension.shared.Utils;
 
-/** Settings screen that picks the post translator and the language it translates to. */
+/** Settings screen that picks the post translator, target language, and excluded auto-translate languages. */
 @SuppressWarnings("deprecation")
 public final class TranslatorFragment extends CustomScreenFragment {
+    private static final String[][] OPENAI_PRESETS = {
+            {"OpenAI", "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"},
+            {"DeepSeek", "DeepSeek", "https://api.deepseek.com", "deepseek-chat"},
+            {"OpenRouter", "OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"},
+            {"Gemini", "Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"},
+            {"Groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"},
+            {"Ollama (Local)", "Ollama", "http://localhost:11434/v1", "qwen2.5:7b"},
+    };
+
     private final TranslatorConfig config = TranslatorConfig.shared();
     private LinearLayout providerRows;
     private TextView languageValue;
+    private TextView excludedValue;
 
     @Override
     public View onCreateView(
@@ -77,7 +94,12 @@ public final class TranslatorFragment extends CustomScreenFragment {
         addButton.setMinimumHeight(Theme.dpToPx(context, 48f));
         addButton.setOnClickListener(ignored -> showProviderTray(null));
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(-1, -2);
-        addParams.setMargins(Theme.dpToPx(context, 12f), Theme.dpToPx(context, 4f), Theme.dpToPx(context, 12f), Theme.dpToPx(context, 8f));
+        addParams.setMargins(
+                Theme.dpToPx(context, 12f),
+                Theme.dpToPx(context, 4f),
+                Theme.dpToPx(context, 12f),
+                Theme.dpToPx(context, 8f)
+        );
         content.addView(addButton, addParams);
 
         content.addView(SettingsUi.divider(context));
@@ -86,6 +108,13 @@ public final class TranslatorFragment extends CustomScreenFragment {
                 new LinearLayout.LayoutParams(-1, -2)
         );
         content.addView(languageRow(context), new LinearLayout.LayoutParams(-1, -2));
+
+        content.addView(SettingsUi.divider(context));
+        content.addView(
+                Theme.sectionHeader(context, StringRef.str("piko_newx_translator_section_excluded")),
+                new LinearLayout.LayoutParams(-1, -2)
+        );
+        content.addView(excludedLanguagesRow(context), new LinearLayout.LayoutParams(-1, -2));
 
         refresh();
         return root;
@@ -102,19 +131,21 @@ public final class TranslatorFragment extends CustomScreenFragment {
     }
 
     private void refresh() {
-        if (providerRows == null || languageValue == null) return;
+        if (providerRows == null || languageValue == null || excludedValue == null || !isAdded()) return;
         Context context = requireContext();
         providerRows.removeAllViews();
         String selectedId = config.selectedId();
         for (TranslationProvider provider : config.providers()) {
             TranslatorConfig.CustomProvider custom = config.customProvider(provider.id());
+            String warning = missingApiKeyWarning(custom);
             ChoiceRow row = SettingsUi.choiceRow(
                     context,
-                    rowTitle(context, provider.displayName(), summaryFor(provider.id(), custom)),
+                    rowTitle(context, provider.displayName(), summaryFor(provider.id(), custom), warning),
                     provider.id().equals(selectedId),
                     false
             );
             row.setOnCheckedChangeListener(checked -> {
+                if (!checked || provider.id().equals(config.selectedId())) return;
                 config.select(provider.id());
                 refresh();
             });
@@ -147,9 +178,31 @@ public final class TranslatorFragment extends CustomScreenFragment {
             }
         }
         languageValue.setText(TranslatorConfig.displayLanguageName(config.targetLanguageSetting()));
+        excludedValue.setText(formatExcludedSummary(config.excludedLanguages()));
     }
 
     private LinearLayout languageRow(Context context) {
+        LinearLayout row = clickableValueRow(context);
+        row.setOnClickListener(ignored -> showLanguageTray());
+        languageValue = SettingsUi.titleText(context);
+        row.addView(languageValue, new LinearLayout.LayoutParams(-1, -2));
+        return row;
+    }
+
+    private LinearLayout excludedLanguagesRow(Context context) {
+        LinearLayout row = clickableValueRow(context);
+        row.setOnClickListener(ignored -> showExcludedLanguagesTray());
+        excludedValue = SettingsUi.titleText(context);
+        row.addView(excludedValue, new LinearLayout.LayoutParams(-1, -2));
+        TextView hint = SettingsUi.summaryText(context);
+        hint.setText(StringRef.str("piko_newx_translator_excluded_summary"));
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
+        hintParams.topMargin = Theme.dpToPx(context, 2f);
+        row.addView(hint, hintParams);
+        return row;
+    }
+
+    private static LinearLayout clickableValueRow(Context context) {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setMinimumHeight(Theme.dpToPx(context, 56f));
@@ -163,11 +216,18 @@ public final class TranslatorFragment extends CustomScreenFragment {
         SettingsUi.applyRippleBackground(row);
         row.setClickable(true);
         row.setFocusable(true);
-        row.setOnClickListener(ignored -> showLanguageTray());
-
-        languageValue = SettingsUi.titleText(context);
-        row.addView(languageValue, new LinearLayout.LayoutParams(-1, -2));
         return row;
+    }
+
+    private static String formatExcludedSummary(Set<String> excluded) {
+        if (excluded == null || excluded.isEmpty()) {
+            return StringRef.str("piko_newx_translator_excluded_none");
+        }
+        List<String> names = new ArrayList<>(excluded.size());
+        for (String tag : excluded) {
+            names.add(TranslatorConfig.displayLanguageName(tag));
+        }
+        return TextUtils.join(", ", names);
     }
 
     private void showLanguageTray() {
@@ -179,11 +239,36 @@ public final class TranslatorFragment extends CustomScreenFragment {
         TrayView tray = new TrayView(context)
                 .setTitle(StringRef.str("piko_newx_translator_section_target"))
                 .setScrollableBodyView(options);
-        for (String[] choice : TranslatorConfig.targetLanguageChoices()) {
-            ChoiceRow row = SettingsUi.choiceRow(context, choice[1], choice[0].equalsIgnoreCase(current), false);
+
+        boolean matchedPreset = false;
+        List<String[]> choices = TranslatorConfig.targetLanguageChoices();
+        for (String[] choice : choices) {
+            if (choice[0].equalsIgnoreCase(current)) {
+                matchedPreset = true;
+                break;
+            }
+        }
+        if (!matchedPreset && !TextUtils.isEmpty(current)) {
+            ChoiceRow customRow = SettingsUi.choiceRow(
+                    context,
+                    TranslatorConfig.displayLanguageName(current),
+                    true,
+                    false
+            );
+            customRow.setOnCheckedChangeListener(checked -> {
+                if (checked) tray.dismiss();
+            });
+            options.addView(customRow, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        for (String[] choice : choices) {
+            boolean selected = choice[0].equalsIgnoreCase(current);
+            ChoiceRow row = SettingsUi.choiceRow(context, choice[1], selected, false);
             row.setOnCheckedChangeListener(checked -> {
                 if (!checked) return;
-                config.setTargetLanguage(choice[0]);
+                if (!choice[0].equalsIgnoreCase(config.targetLanguageSetting())) {
+                    config.setTargetLanguage(choice[0]);
+                }
                 tray.dismiss();
                 refresh();
             });
@@ -198,6 +283,79 @@ public final class TranslatorFragment extends CustomScreenFragment {
             showCustomLanguageDialog();
         });
         tray.addButton(custom);
+        tray.show();
+    }
+
+    private void showExcludedLanguagesTray() {
+        Context context = requireContext();
+        Set<String> selected = new LinkedHashSet<>(config.excludedLanguages());
+        LinearLayout options = new LinearLayout(context);
+        options.setOrientation(LinearLayout.VERTICAL);
+
+        TrayView tray = new TrayView(context)
+                .setTitle(StringRef.str("piko_newx_translator_excluded_title"))
+                .setSubtitle(StringRef.str("piko_newx_translator_excluded_summary"))
+                .setScrollableBodyView(options);
+
+        Set<String> listedTags = new LinkedHashSet<>();
+        for (String[] choice : TranslatorConfig.selectableLanguages()) {
+            String tag = choice[0];
+            listedTags.add(tag.toLowerCase(java.util.Locale.ROOT));
+            ChoiceRow row = SettingsUi.choiceRow(
+                    context,
+                    choice[1],
+                    TranslatorConfig.isLanguageExcluded(tag, selected),
+                    true
+            );
+            row.setOnCheckedChangeListener(checked -> {
+                if (checked) {
+                    selected.add(tag);
+                } else {
+                    selected.removeIf(item -> TranslatorConfig.sameTranslationLanguage(item, tag));
+                }
+            });
+            options.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        for (String extra : new ArrayList<>(selected)) {
+            if (listedTags.contains(extra.toLowerCase(java.util.Locale.ROOT))) continue;
+            ChoiceRow row = SettingsUi.choiceRow(
+                    context,
+                    TranslatorConfig.displayLanguageName(extra),
+                    true,
+                    true
+            );
+            row.setOnCheckedChangeListener(checked -> {
+                if (checked) {
+                    selected.add(extra);
+                } else {
+                    selected.remove(extra);
+                }
+            });
+            options.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        ButtonView save = SettingsUi.sheetButton(context, StringRef.str("piko_newx_translator_save"));
+        save.setOnClickListener(ignored -> {
+            config.setExcludedLanguages(selected);
+            tray.dismiss();
+            refresh();
+        });
+        tray.addButton(save);
+
+        ButtonView clear = new ButtonView(
+                context,
+                ButtonView.ButtonStyle.TONAL,
+                StringRef.str("piko_newx_translator_excluded_clear")
+        );
+        clear.setPill(true);
+        clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        clear.setOnClickListener(ignored -> {
+            config.setExcludedLanguages(Collections.emptyList());
+            tray.dismiss();
+            refresh();
+        });
+        tray.addButton(clear);
         tray.show();
     }
 
@@ -317,7 +475,8 @@ public final class TranslatorFragment extends CustomScreenFragment {
                         draft.name,
                         draft.url,
                         draft.model,
-                        draft.apiKey
+                        draft.apiKey,
+                        draft.systemPrompt
                 );
                 if (editing == null) config.select(saved.id);
                 tray.dismiss();
@@ -335,7 +494,7 @@ public final class TranslatorFragment extends CustomScreenFragment {
         );
         test.setPill(true);
         test.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        test.setOnClickListener(ignored -> runTest(context, form, test));
+        test.setOnClickListener(ignored -> runTest(context, tray, form, test));
         tray.addButton(test);
 
         if (editing != null) {
@@ -376,7 +535,7 @@ public final class TranslatorFragment extends CustomScreenFragment {
     }
 
     /** Validates and translates a fixed phrase with the draft settings off the UI thread. */
-    private void runTest(Context context, ProviderForm form, ButtonView testButton) {
+    private void runTest(Context context, TrayView tray, ProviderForm form, ButtonView testButton) {
         TranslatorConfig.CustomProvider rawDraft = form.draft();
         TranslatorConfig.CustomProvider validated;
         try {
@@ -386,7 +545,8 @@ public final class TranslatorFragment extends CustomScreenFragment {
                     rawDraft.name,
                     rawDraft.url,
                     rawDraft.model,
-                    rawDraft.apiKey
+                    rawDraft.apiKey,
+                    rawDraft.systemPrompt
             );
         } catch (IllegalArgumentException exception) {
             form.showStatus(context, errorMessage(exception), true);
@@ -402,6 +562,7 @@ public final class TranslatorFragment extends CustomScreenFragment {
                 TranslationResult result = TranslatorConfig.providerFor(validated)
                         .translateText("Hola mundo", null, "en");
                 Utils.runOnMainThread(() -> {
+                    if (!isAdded() || !tray.isShowing()) return;
                     testButton.setEnabled(true);
                     testButton.setText(StringRef.str("piko_newx_translator_test"));
                     form.showStatus(
@@ -412,6 +573,7 @@ public final class TranslatorFragment extends CustomScreenFragment {
                 });
             } catch (Exception exception) {
                 Utils.runOnMainThread(() -> {
+                    if (!isAdded() || !tray.isShowing()) return;
                     testButton.setEnabled(true);
                     testButton.setText(StringRef.str("piko_newx_translator_test"));
                     form.showStatus(
@@ -424,19 +586,51 @@ public final class TranslatorFragment extends CustomScreenFragment {
         });
     }
 
-    /** Provider name with its summary on a second, smaller line in the secondary color. */
-    private static CharSequence rowTitle(Context context, String name, @Nullable String summary) {
-        if (TextUtils.isEmpty(summary)) return name;
-        SpannableStringBuilder title = new SpannableStringBuilder(name).append("\n");
-        int start = title.length();
-        title.append(summary);
-        title.setSpan(new RelativeSizeSpan(0.875f), start, title.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        title.setSpan(
-                new ForegroundColorSpan(Theme.secondaryText(context)),
-                start,
-                title.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        );
+    @Nullable
+    private static String missingApiKeyWarning(@Nullable TranslatorConfig.CustomProvider custom) {
+        if (custom == null || !TextUtils.isEmpty(custom.apiKey)) return null;
+        if (custom.type == TranslatorConfig.CustomType.DEEPL) {
+            return StringRef.str("piko_newx_translator_missing_api_key");
+        }
+        if (custom.type == TranslatorConfig.CustomType.OPENAI && !TranslatorConfig.isLocalUrl(custom.url)) {
+            return StringRef.str("piko_newx_translator_missing_api_key");
+        }
+        return null;
+    }
+
+    /** Provider name with its summary and optional warning on smaller secondary lines. */
+    private static CharSequence rowTitle(
+            Context context,
+            String name,
+            @Nullable String summary,
+            @Nullable String warning
+    ) {
+        if (TextUtils.isEmpty(summary) && TextUtils.isEmpty(warning)) return name;
+        SpannableStringBuilder title = new SpannableStringBuilder(name);
+        if (!TextUtils.isEmpty(summary)) {
+            title.append("\n");
+            int start = title.length();
+            title.append(summary);
+            title.setSpan(new RelativeSizeSpan(0.875f), start, title.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            title.setSpan(
+                    new ForegroundColorSpan(Theme.secondaryText(context)),
+                    start,
+                    title.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            );
+        }
+        if (!TextUtils.isEmpty(warning)) {
+            title.append("\n");
+            int start = title.length();
+            title.append(warning);
+            title.setSpan(new RelativeSizeSpan(0.875f), start, title.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            title.setSpan(
+                    new ForegroundColorSpan(Theme.error(context)),
+                    start,
+                    title.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            );
+        }
         return title;
     }
 
@@ -481,7 +675,7 @@ public final class TranslatorFragment extends CustomScreenFragment {
         return new FrameLayout.LayoutParams(-1, -1);
     }
 
-    /** Body of the add/edit tray: the type selector plus the fields the selected type uses. */
+    /** Body of the add/edit tray: type selector, quick presets, fields, API key toggle, and custom prompt. */
     private static final class ProviderForm {
         private static final String OPENAI_URL = "https://api.openai.com/v1";
         private static final String LIBRETRANSLATE_URL = "https://libretranslate.com";
@@ -490,13 +684,17 @@ public final class TranslatorFragment extends CustomScreenFragment {
         @Nullable private final String id;
         private final Map<TranslatorConfig.CustomType, ChoiceRow> typeRows =
                 new EnumMap<>(TranslatorConfig.CustomType.class);
+        private final HorizontalScrollView presetsBar;
         private final EditText name;
         private final EditText url;
         private final TextView urlHint;
         private final EditText model;
         private final EditText apiKey;
+        private final EditText systemPrompt;
+        private final TextView systemPromptHint;
         private final TextView status;
         private TranslatorConfig.CustomType type;
+        private boolean apiKeyVisible;
 
         ProviderForm(Context context, @Nullable TranslatorConfig.CustomProvider editing) {
             id = editing == null ? null : editing.id;
@@ -517,6 +715,9 @@ public final class TranslatorFragment extends CustomScreenFragment {
                 typeRows.put(option, row);
                 body.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
+
+            presetsBar = buildPresetsBar(context);
+            body.addView(presetsBar, fieldParams(context));
 
             name = SettingsUi.textInput(
                     context,
@@ -550,8 +751,51 @@ public final class TranslatorFragment extends CustomScreenFragment {
                     StringRef.str("piko_newx_translator_field_api_key"),
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
             );
+            apiKey.setTypeface(Typeface.DEFAULT);
             apiKey.setText(editing == null ? "" : editing.apiKey);
-            body.addView(apiKey, fieldParams(context));
+
+            ButtonView toggleKey = SettingsUi.dialogButton(
+                    context,
+                    StringRef.str("piko_newx_translator_api_key_show")
+            );
+            toggleKey.setMinimumHeight(Theme.dpToPx(context, 48f));
+            toggleKey.setOnClickListener(ignored -> {
+                apiKeyVisible = !apiKeyVisible;
+                int selection = apiKey.getSelectionEnd();
+                apiKey.setInputType(InputType.TYPE_CLASS_TEXT | (apiKeyVisible
+                        ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                        : InputType.TYPE_TEXT_VARIATION_PASSWORD));
+                apiKey.setTypeface(Typeface.DEFAULT);
+                if (selection >= 0) apiKey.setSelection(Math.min(selection, apiKey.getText().length()));
+                toggleKey.setText(StringRef.str(apiKeyVisible
+                        ? "piko_newx_translator_api_key_hide"
+                        : "piko_newx_translator_api_key_show"));
+            });
+
+            LinearLayout keyRow = new LinearLayout(context);
+            keyRow.setOrientation(LinearLayout.HORIZONTAL);
+            keyRow.setGravity(Gravity.CENTER_VERTICAL);
+            keyRow.addView(apiKey, new LinearLayout.LayoutParams(0, -2, 1f));
+            LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-2, -2);
+            toggleParams.setMarginStart(Theme.dpToPx(context, 8f));
+            keyRow.addView(toggleKey, toggleParams);
+            body.addView(keyRow, fieldParams(context));
+
+            systemPrompt = SettingsUi.textInput(
+                    context,
+                    StringRef.str("piko_newx_translator_field_system_prompt"),
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            );
+            systemPrompt.setMinLines(2);
+            systemPrompt.setMaxLines(4);
+            systemPrompt.setText(editing == null ? "" : editing.systemPrompt);
+            body.addView(systemPrompt, fieldParams(context));
+
+            systemPromptHint = SettingsUi.summaryText(context);
+            systemPromptHint.setText(StringRef.str("piko_newx_translator_system_prompt_hint"));
+            LinearLayout.LayoutParams promptHintParams = new LinearLayout.LayoutParams(-1, -2);
+            promptHintParams.topMargin = Theme.dpToPx(context, 4f);
+            body.addView(systemPromptHint, promptHintParams);
 
             status = SettingsUi.summaryText(context);
             status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -559,6 +803,30 @@ public final class TranslatorFragment extends CustomScreenFragment {
             body.addView(status, fieldParams(context));
 
             applyType();
+        }
+
+        private HorizontalScrollView buildPresetsBar(Context context) {
+            HorizontalScrollView scroll = new HorizontalScrollView(context);
+            scroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout chips = new LinearLayout(context);
+            chips.setOrientation(LinearLayout.HORIZONTAL);
+            int gap = Theme.dpToPx(context, 8f);
+            for (int index = 0; index < OPENAI_PRESETS.length; index++) {
+                String[] preset = OPENAI_PRESETS[index];
+                ButtonView chip = new ButtonView(context, ButtonView.ButtonStyle.TONAL, preset[0]);
+                chip.setPill(true);
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                chip.setOnClickListener(ignored -> {
+                    name.setText(preset[1]);
+                    url.setText(preset[2]);
+                    model.setText(preset[3]);
+                });
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+                if (index > 0) params.setMarginStart(gap);
+                chips.addView(chip, params);
+            }
+            scroll.addView(chips, new FrameLayout.LayoutParams(-2, -2));
+            return scroll;
         }
 
         void showStatus(Context context, CharSequence message, boolean isError) {
@@ -580,7 +848,8 @@ public final class TranslatorFragment extends CustomScreenFragment {
                     name.getText().toString(),
                     type == TranslatorConfig.CustomType.DEEPL ? "" : url.getText().toString(),
                     type == TranslatorConfig.CustomType.OPENAI ? model.getText().toString() : "",
-                    apiKey.getText().toString()
+                    apiKey.getText().toString(),
+                    type == TranslatorConfig.CustomType.OPENAI ? systemPrompt.getText().toString() : ""
             );
         }
 
@@ -593,6 +862,9 @@ public final class TranslatorFragment extends CustomScreenFragment {
             for (Map.Entry<TranslatorConfig.CustomType, ChoiceRow> entry : typeRows.entrySet()) {
                 entry.getValue().setChecked(entry.getKey() == type);
             }
+
+            boolean isOpenAi = type == TranslatorConfig.CustomType.OPENAI;
+            presetsBar.setVisibility(isOpenAi ? View.VISIBLE : View.GONE);
 
             // Replace an empty URL or an untouched default from any type; keep a user-edited URL.
             String defaultUrl = defaultUrl(type);
@@ -608,10 +880,12 @@ public final class TranslatorFragment extends CustomScreenFragment {
             urlHint.setVisibility(hint == null ? View.GONE : View.VISIBLE);
             if (hint != null) urlHint.setText(hint);
 
-            model.setVisibility(type == TranslatorConfig.CustomType.OPENAI ? View.VISIBLE : View.GONE);
-            apiKey.setHint(StringRef.str(type == TranslatorConfig.CustomType.LIBRETRANSLATE
-                    ? "piko_newx_translator_field_api_key_optional"
-                    : "piko_newx_translator_field_api_key"));
+            model.setVisibility(isOpenAi ? View.VISIBLE : View.GONE);
+            systemPrompt.setVisibility(isOpenAi ? View.VISIBLE : View.GONE);
+            systemPromptHint.setVisibility(isOpenAi ? View.VISIBLE : View.GONE);
+            apiKey.setHint(StringRef.str(type == TranslatorConfig.CustomType.DEEPL
+                    ? "piko_newx_translator_field_api_key"
+                    : "piko_newx_translator_field_api_key_optional"));
         }
 
         @Nullable

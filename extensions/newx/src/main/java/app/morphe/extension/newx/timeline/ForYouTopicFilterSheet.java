@@ -134,5 +134,6 @@ final class ForYouTopicFilterSheet {
     private static void saveSelection(Set<String> selected) {
         ForYouTopicFilter.shared().selectedTopicIds.save(String.join(",", selected));
         ForYouTopicFilter.shared().enabled.save(!selected.isEmpty());
+        TimelineRefreshGate.markForYouFilterRefresh();
     }
 }

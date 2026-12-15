@@ -695,7 +695,8 @@ private fun replaceDrawerTabOpenerBody(
         relocateBranchTargets = false,
     ) {
         sget(0, fieldReference("${navigation.enumType}->$enumEntry:${navigation.enumType}"))
-        sget(1, fieldReference("$DRAWER_TAB_OPENER_DESCRIPTOR->component:$OBJECT_DESCRIPTOR"))
+        invokeStatic(methodReference("$DRAWER_TAB_OPENER_DESCRIPTOR->getComponent()$OBJECT_DESCRIPTOR"))
+        moveResult(1, OBJECT_DESCRIPTOR)
         ifEqz(1, Target.Local(DRAWER_TAB_DONE_LABEL))
         checkCast(1, navigation.componentClass)
         iget(2, 1, navigation.tabChangeFunctionField)
