@@ -1,3 +1,9 @@
+## [3.2.6](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.2.5...v3.2.6) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* **newx:** auto-translate stacked comment lists via the feature switch ([a860274](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/a86027458f18774147a688eca0a260d8927108fa))
+
 ## [3.2.5](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.2.4...v3.2.5) (2026-12-15)
 
 ### 🐛 Bug Fixes
