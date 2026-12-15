@@ -1,3 +1,9 @@
+## [3.5.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.4.1...v3.5.0) (2026-12-15)
+
+### ✨ New Features
+
+* **newx:** add 17 NewX patches, overhaul translation/media/timeline/settings, and harden X 12.51 ([9ddd6c0](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/9ddd6c050d583d32bb7e83e8154a6978f7b9d078))
+
 ## [3.4.1](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.4.0...v3.4.1) (2026-12-15)
 
 ## [3.4.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.3.0...v3.4.0) (2026-12-15)

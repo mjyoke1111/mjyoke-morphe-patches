@@ -80,9 +80,9 @@ full provenance in [`CREDITS.md`](CREDITS.md) and [NOTICE](NOTICE).
 Generated from [`patches-list.json`](patches-list.json) on every release.
 
 <!-- PATCHES_START -->
-> **[v3.4.1](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v3.4.1)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;156 patches total
+> **[v3.5.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v3.5.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;173 patches total
 <details>
-<summary>📦 NewX&nbsp;&nbsp;•&nbsp;&nbsp;57 patches</summary>
+<summary>📦 NewX&nbsp;&nbsp;•&nbsp;&nbsp;74 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -93,12 +93,16 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |----------|----------------|-----------|
 | [Disable Play Store updates](#disable-play-store-updates) | Prevents the patched app from being listed in Play Store updates by setting the version code to the maximum allowed. This also allows downgrading an existing app install to an older app version. |  |
+| [NewX: App lock](#newx-app-lock) | Protects X with biometric or device credential authentication, configurable lock timeout, and an option to hide app content in Android recents. |  |
 | [NewX: Browse tweet object](#newx-browse-tweet-object) | Adds a debug option to browse the tweet object in NewX post menus. |  |
+| [NewX: Clean UI feature flags](#newx-clean-ui-feature-flags) | Adds toggles to hide Community Notes, sports/election clutter, and branded hashmojis/like effects, or enable Articles audio and nested quote previews. |  |
 | [NewX: Client-side bookmark folders](#newx-client-side-bookmark-folders) | Organize posts into local bookmark folders by long-pressing the bookmark icon, without X Premium. |  |
 | [NewX: Clone](#newx-clone) | Changes the package name and the app name. This allows you to install the patched X alongside the original X or other patched X. | • Package name<br>• App name |
+| [NewX: Confirm before like, repost, or follow](#newx-confirm-before-like-repost-or-follow) | Shows a confirmation dialog before liking, reposting, or following. |  |
 | [NewX: Crash logs](#newx-crash-logs) | Saves crash logs and shows a notification with share and copy actions. |  |
 | [NewX: Custom font](#newx-custom-font) | Customise font style |  |
 | [NewX: Custom sharing domain](#newx-custom-sharing-domain) | Allows for using domains like fxtwitter when sharing tweets/posts. |  |
+| [NewX: Customize Explore & Notification tabs](#newx-customize-explore-notification-tabs) | Lets you hide selected tabs in Explore and Notifications while always keeping at least one tab. |  |
 | [NewX: Customize drawer items](#newx-customize-drawer-items) | Lets you hide selected items from the NewX navigation drawer, and optionally add Messages and Grok shortcuts. |  |
 | [NewX: Customize inline actions](#newx-customize-inline-actions) | Lets you hide selected actions from NewX post action bars. |  |
 | [NewX: Customize media menu items](#newx-customize-media-menu-items) | Lets you hide selected items from the NewX photo and video long-press menu. |  |
@@ -106,32 +110,43 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 | [NewX: Customize post menu items](#newx-customize-post-menu-items) | Lets you hide selected items from the NewX post menu. |  |
 | [NewX: Customize profile tabs](#newx-customize-profile-tabs) | Reorder and hide the tabs shown on profile screens. |  |
 | [NewX: Customize timeline tabs](#newx-customize-timeline-tabs) | Lets you hide the For You or Following tab from the NewX home timeline. |  |
+| [NewX: Disable RTL layout](#newx-disable-rtl-layout) | Forces left-to-right (LTR) layout direction on MainActivity for RTL system locales. |  |
 | [NewX: Disable automatic timeline refresh](#newx-disable-automatic-timeline-refresh) | Prevents automatic timeline jumps on startup and foregrounding. |  |
 | [NewX: Disable blur effects](#newx-disable-blur-effects) | Disables Haze blur in NewX Compose UI while preserving configured fallback tint and scrim effects. |  |
-| [NewX: Disable video player scrolling](#newx-disable-video-player-scrolling) | Disables vertical swipes in the NewX video player while keeping playback controls and other gestures available. |  |
-| [NewX: Enable quality-of-life feature flags](#newx-enable-quality-of-life-feature-flags) | Enables profile Photos and Videos tabs and sharing post screenshots. |  |
+| [NewX: Disable count abbreviations](#newx-disable-count-abbreviations) | Shows exact grouped numbers instead of abbreviated counts like 1.2K or 3.4M. |  |
+| [NewX: Disable video player scrolling](#newx-disable-video-player-scrolling) | Disables vertical swipes and optional auto-advance in the NewX video player while keeping playback controls and other gestures available. |  |
+| [NewX: Enable quality-of-life feature flags](#newx-enable-quality-of-life-feature-flags) | Enables surviving X 12.51 quality-of-life flags (status injection opt-out, timeline snooze mode, prevent sleep while reading) and disables persistent bottom nav. |  |
+| [NewX: External browser & link hygiene](#newx-external-browser-link-hygiene) | Adds options to always open web links in your default external browser, disable the in-app link bottom sheet, and disable WebView preloading and link attribution. |  |
 | [NewX: Feature switch overrides](#newx-feature-switch-overrides) | Adds searchable, typed NewX feature switch overrides. |  |
 | [NewX: Filter For You by topic](#newx-filter-for-you-by-topic) | Restricts the NewX For You timeline to selected topics. |  |
 | [NewX: Filter posts by keyword](#newx-filter-posts-by-keyword) | Filters NewX posts using user-defined words and phrases. |  |
 | [NewX: Gallery profile Photos tab](#newx-gallery-profile-photos-tab) | Replaces the profile Photos timeline with a three-column media gallery. |  |
+| [NewX: Handle custom Twitter links](#newx-handle-custom-twitter-links) | Adds support for opening custom Twitter proxy links such as fxtwitter, vxtwitter, fixupx, and xcancel directly inside X. Enable the domains under "Open by default" in Android app info. |  |
 | [NewX: Hide AI-generated posts](#newx-hide-ai-generated-posts) | Hides selected AI-generated posts from NewX timelines. |  |
 | [NewX: Hide Discover more](#newx-hide-discover-more) | Removes the Discover more module from post-detail timelines. |  |
+| [NewX: Hide Grok & AI UI](#newx-hide-grok-ai-ui) | Adds a unified toggle to disable Grok analysis, image editing, composer, chat, and tab UI feature switches. |  |
 | [NewX: Hide Spaces bar](#newx-hide-spaces-bar) | Hides the Spaces bar above NewX timelines. |  |
 | [NewX: Hide Videos for you](#newx-hide-videos-for-you) | Removes the Videos for you carousel from NewX timelines. |  |
 | [NewX: Hide compose button](#newx-hide-compose-button) | Hides the floating compose button on NewX timelines. |  |
 | [NewX: Hide new posts pill](#newx-hide-new-posts-pill) | Hides the new posts pill in NewX timelines. |  |
 | [NewX: Hide post author actions](#newx-hide-post-author-actions) | Hides the Follow and Message buttons for post authors on post details. |  |
 | [NewX: Hide post dividers](#newx-hide-post-dividers) | Removes post and reply dividers shown in NewX timelines. |  |
+| [NewX: Hide post metrics](#newx-hide-post-metrics) | Hides selected engagement counts while keeping action buttons clickable. |  |
 | [NewX: Hide post reply bar](#newx-hide-post-reply-bar) | Hides the persistent post-detail reply bar while keeping the compose button available. |  |
 | [NewX: Hide posts by verified account type](#newx-hide-posts-by-verified-account-type) | Hides posts and replies authored by selected timeline-reported verification types. |  |
 | [NewX: Hide premium upsell](#newx-hide-premium-upsell) | Hides the premium upsell chip from the NewX home top bar. |  |
 | [NewX: Hide profile Grok button](#newx-hide-profile-grok-button) | Hides the Grok button from NewX profile headers. |  |
+| [NewX: Hide recommendation modules](#newx-hide-recommendation-modules) | Hides selected URT recommendation modules (Today's news, communities, subscribe prompts, bookmarked revisits, pinned posts, message promos, and top search people). |  |
+| [NewX: Hide system bars in fullscreen video](#newx-hide-system-bars-in-fullscreen-video) | Hides the status and navigation bars with transient swipe reveal in fullscreen video and media. |  |
 | [NewX: Hide timeline tabs bar](#newx-hide-timeline-tabs-bar) | Removes the For You and Following tabs bar from NewX home timelines, with an option to hide the add-tab (+) button. |  |
 | [NewX: Hide who to follow](#newx-hide-who-to-follow) | Hides recommended-user sections ("Who to follow") from NewX timelines and profile pages. |  |
+| [NewX: Import & export login token](#newx-import-export-login-token) | Adds an Advanced settings action to export or import your NewX OAuth login token as JSON. |  |
 | [NewX: Inline download button](#newx-inline-download-button) | Adds a Download button below NewX posts and saves media to a folder you choose, with a customizable filename template. |  |
 | [NewX: Native text selection menu](#newx-native-text-selection-menu) | Restores Android's native floating text selection menu with Share and standard PROCESS_TEXT actions. |  |
 | [NewX: Open canonical URLs](#newx-open-canonical-urls) | Opens the expanded (canonical) URL directly when clicking links instead of the shortened t.co link. |  |
 | [NewX: Permanent share links](#newx-permanent-share-links) | Uses stable account and post IDs in shared links when enabled. |  |
+| [NewX: Privacy & telemetry controls](#newx-privacy-telemetry-controls) | Adds toggles to disable client telemetry/linger logging, suppress notification permission nags, and expose native DM read-receipt and precise-location privacy settings. |  |
+| [NewX: Quick copy post actions](#newx-quick-copy-post-actions) | Adds Copy post text and Copy as Markdown options to the post menu. |  |
 | [NewX: Redirect downloads to chosen folder](#newx-redirect-downloads-to-chosen-folder) | Saves media downloaded with NewX's own download buttons into the folders chosen for the download feature, using the configured filename template. |  |
 | [NewX: Remove ads](#newx-remove-ads) | Filters promoted posts and modules from NewX timelines. |  |
 | [NewX: Remove share tracking parameters](#newx-remove-share-tracking-parameters) | Adds a Links setting to remove the a= and s= attribution parameters from shared X URLs. |  |
@@ -145,9 +160,11 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 | [NewX: Show poll results](#newx-show-poll-results) | Adds an option to show NewX poll results without voting. |  |
 | [NewX: Show sensitive media](#newx-show-sensitive-media) | Shows sensitive and age-restricted media without confirmation in NewX. |  |
 | [NewX: Theme](#newx-theme) | Chooses between the original NewX colors and the Material You, high-contrast, and Dim themes. |  |
+| [NewX: Timeline post-type filters](#newx-timeline-post-type-filters) | Adds toggles to hide reposts, quote posts, and social-proof recommendations in timelines. |  |
 | [NewX: Translator](#newx-translator) | Adds a Translate post-menu option and optional inline translation with free or custom translators (Google, FxTwitter, OpenAI-compatible, DeepL, LibreTranslate). |  |
 | [NewX: Unlock color customization](#newx-unlock-color-customization) | Unlocks the built-in app color selector for non-Premium users. |  |
 | [NewX: Unlock downloads](#newx-unlock-downloads) | Unlocks media downloads and offline video saving in NewX. |  |
+| [NewX: Video player enhancements](#newx-video-player-enhancements) | Adds default video quality and playback speed controls, hold-to-speed-up, resume position, HEVC preference, refresh-rate switch blocking, and playback tuning flags. |  |
 | [X Enhanced branding](#x-enhanced-branding) | Renames the app to X Enhanced and replaces the launcher icon with the X Enhanced logo. Do not enable this together with 'NewX: Restore Twitter branding'. |  |
 
 </details>
