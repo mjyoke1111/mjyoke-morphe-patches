@@ -59,6 +59,12 @@ github.com/mjyoke1111/mjyoke-morphe-patches
 Pick the complete stock APKM, enable what you want, patch, install. Full steps in
 [`docs/INSTALL.md`](docs/INSTALL.md).
 
+## Credits
+
+Built on **[Piko](https://github.com/crimera/piko)** by crimera and contributors, and on
+**[Morphe Patcher / Morphe Patches](https://github.com/MorpheApp)** by MorpheApp. GPL-3.0 —
+full provenance in [`CREDITS.md`](CREDITS.md) and [NOTICE](NOTICE).
+
 ## Stock-first, always
 
 - Nothing changes until you switch it on.
