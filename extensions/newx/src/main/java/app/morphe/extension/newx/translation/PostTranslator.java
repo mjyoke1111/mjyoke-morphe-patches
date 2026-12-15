@@ -46,6 +46,8 @@ public final class PostTranslator {
     public static final String FORCE_BUTTON_SETTING = "newx.translation.force_button";
     public static final String INLINE_SETTING = "newx.translation.inline";
     public static final String AUTO_SETTING = "newx.translation.auto";
+    private static final String AUTO_TRANSLATION_FEATURE =
+            "grok_translations_post_auto_translation_is_enabled";
     private static final String OPTION_NAME = NewXPostOptionActions.TRANSLATE_ACTION;
     private static final String OPTION_LABEL = "Translate";
     private static final String URT_POST_CLASS = "com.x.models.timelines.items.UrtTimelinePost";
@@ -189,6 +191,12 @@ public final class PostTranslator {
     /** True when the user asked for every non-target-language post to be translated automatically. */
     public static boolean autoTranslateEnabled() {
         return SettingsRegistry.getBooleanOrDefault(AUTO_SETTING, false);
+    }
+
+    /** Forces X's own remote auto-translation feature switch on when the setting is enabled. */
+    public static boolean maybeForceAutoFeature(String key, boolean original) {
+        if (original) return true;
+        return autoTranslateEnabled() && AUTO_TRANSLATION_FEATURE.equals(key);
     }
 
     /**

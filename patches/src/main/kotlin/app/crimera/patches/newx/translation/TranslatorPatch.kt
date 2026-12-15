@@ -291,6 +291,7 @@ val newXTranslatorPatch =
             patchInlineRequest(path)
             patchVisibility(path)
             patchAutoTranslation(path)
+            patchAutoFeatureSwitch()
         }
     }
 
@@ -1165,6 +1166,46 @@ private fun patchAutoTranslation(path: ResolvedTranslationPath) {
             presenter,
             state,
         )
+    }
+}
+
+
+private fun patchAutoFeatureSwitch() {
+    val klass =
+        mutableClassDefByOrNull("Lcom/x/featureswitches/FeatureSwitchesRepository;")
+            ?: throw PatchException("NewX feature switch repository is missing")
+    val method =
+        requireExactlyOne(
+            "NewX feature switch boolean reader",
+            klass.methods.filter { candidate ->
+                candidate.name == "getBoolean" &&
+                    candidate.parameterTypes.map(CharSequence::toString) ==
+                    listOf(STRING_DESCRIPTOR, "Z") &&
+                    candidate.returnType == "Z"
+            },
+        )
+    val keyRegister = method.parameterRegister(0)
+    val returnIndices =
+        method.instructions.mapIndexedNotNull { index, instruction ->
+            index.takeIf { instruction.opcode == Opcode.RETURN }
+        }
+    for (index in returnIndices.sortedDescending()) {
+        val resultRegister = (method.instructions[index] as OneRegisterInstruction).registerA
+        method.insertHook(index = index, relocateBranchTargets = true) {
+            val key = scratchRegister(RegisterLimit.FOUR_BIT)
+            val value = scratchRegister(RegisterLimit.FOUR_BIT)
+            move(key, keyRegister, STRING_DESCRIPTOR)
+            move(value, resultRegister, "Z")
+            invokeStatic(
+                methodReference(
+                    "$POST_TRANSLATOR_DESCRIPTOR->maybeForceAutoFeature(${STRING_DESCRIPTOR}Z)Z",
+                ),
+                key,
+                value,
+            )
+            moveResult(value, "Z")
+            move(resultRegister, value, "Z")
+        }
     }
 }
 
