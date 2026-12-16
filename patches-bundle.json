@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-16T09:46:21",
-  "description": "## [3.8.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.7.0...v3.8.0) (2026-12-16)\n\n### ✨ New Features\n\n* **newx:** add in-app app updater with Cloudflare R2 auto-builder and X Enhanced clone defaults ([0bbca68](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/0bbca68332b3240b0b80a1f223c0eebe6e53ac61))",
-  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v3.8.0/patches-3.8.0.mpp",
+  "created_at": "2026-12-16T11:08:23",
+  "description": "## [3.9.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.8.0...v3.9.0) (2026-12-16)\n\n### ✨ New Features\n\n* **newx:** eliminate auto-translation scroll delay with timeline prefetch, batching, keep-alive, and disk cache ([414821d](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/414821db7bacb37f7eae5aa5ff482f723f340163))",
+  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v3.9.0/patches-3.9.0.mpp",
   "signature_download_url": "",
-  "version": "3.8.0"
+  "version": "3.9.0"
 }
