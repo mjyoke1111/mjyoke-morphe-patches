@@ -1,3 +1,9 @@
+## [4.1.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.0.0...v4.1.0) (2026-12-16)
+
+### ✨ New Features
+
+* **newx:** instant scroll-ahead translation prefetch, mixed-language batching, zero-flash post detail & pre-translate hold ([3e3a144](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/3e3a144157ff7cc9ab3dbd17914b284696cf965a))
+
 ## [4.0.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.9.0...v4.0.0) (2026-12-16)
 
 ### ⚠ BREAKING CHANGES

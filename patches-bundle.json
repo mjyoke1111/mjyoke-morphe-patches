@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-16T13:24:24",
-  "description": "## [4.0.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.9.0...v4.0.0) (2026-12-16)\n\n### ⚠ BREAKING CHANGES\n\n* Removed legacy Twitter (com.twitter.android pre-NewX) patches and extensions; X Enhanced (NewX) and GPhotos Ultimate remain at full feature parity.\n\n### ✨ New Features\n\n* remove legacy Twitter patches, optimize codebase, add video/sub-quote auto-translation and Google clients5 anti-429 ([7b7118c](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/7b7118c24124f0c199103a46bbb621c34d5f7d00))",
-  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v4.0.0/patches-4.0.0.mpp",
+  "created_at": "2026-12-16T14:32:20",
+  "description": "## [4.1.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.0.0...v4.1.0) (2026-12-16)\n\n### ✨ New Features\n\n* **newx:** instant scroll-ahead translation prefetch, mixed-language batching, zero-flash post detail & pre-translate hold ([3e3a144](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/3e3a144157ff7cc9ab3dbd17914b284696cf965a))",
+  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v4.1.0/patches-4.1.0.mpp",
   "signature_download_url": "",
-  "version": "4.0.0"
+  "version": "4.1.0"
 }
