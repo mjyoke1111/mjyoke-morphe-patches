@@ -1,5 +1,24 @@
 # Verification
 
+## X Enhanced v4.1.0 instant scroll-ahead translation, mixed-language batching, zero-flash post detail & pre-translate hold (2026-12-17)
+
+- **Summary of changes**:
+  - **Providers, TLS pre-warm & expanded cache (`TranslationProvider`, `GoogleProvider`, `BingProvider`, `TranslationHttp`, `TranslationCache`)**: Added `supportsMixedLanguageBatch()` (`true` on Google & Bing), `TranslationHttp.prewarmConnection()` keep-alive socket pre-warm (`clients5.google.com/generate_204`, `edge.microsoft.com/`), and doubled cache capacities (`4,096` in-memory LRU, `2,048` disk entries, `2 MiB` disk cap).
+  - **Tail-sliced timeline entry extraction (`NewXTimelineFilter`)**: Added `PrefetchPostEntry` (`canonicalPost`, `quotedPost`, `nestedQuotedPost`) and tail-sliced `extractTimelineEntriesForPrefetch(..., maxEntries)` so scroll-ahead continues past the first 48 posts and extracts nested quoted posts when `QuotedPostTranslator.isNestedEnabled()` is active.
+  - **Scroll-ahead prefetch, mixed-language batching, dedup & pre-translate hold (`PostTranslator`, `TranslatorPatch`, `strings.xml`)**: Added 512-entry tracked snapshots with `+30 / -4` scroll-ahead window, `BoundedPrefetchPriorityQueue(64)` priority executor, mixed-language batching across timeline/quoted/video (`ACTIVE_PREFETCH_TEXT_KEYS` dedup), optional `newx.translation.pretranslate_hold` (`order = 360`, default `true`, up to `450 ms` on background feed loads, non-blocking on main thread), `initOnAppCreate(Context)` disk-cache + TLS pre-warm hook on `Application.onCreate`, and synchronous cached `resolveDetailInitialTranslation` + `formatTimelineSourceLabel` hooks in `grok/r;<init>`.
+  - **Quoted & video caption translators + regression tests (`QuotedPostTranslator`, `VideoCaptionTranslator`, `TimelinePrefetchTest`, `QuotedPostTranslatorTest`, `VideoCaptionTranslatorTest`, `TranslationCacheTest`)**: Added frame-boundary quoted-post batch coalescing (`QUOTED_ON_SCREEN_BATCH_SIZE = 12`), shared active-prefetch deduplication + failure recovery hooks (`onPrefetchedTranslation`, `onPrefetchedFailure`), and comprehensive unit tests.
+- **Verification (Colab `x-instant-trans`, stopped cleanly after verification)**:
+  - `:extensions:newx:testDebugUnitTest`: **649 / 649 passed** (78 classes, 0 failures, 0 errors, 0 skipped).
+  - `:extensions:gphotos:library:testDebugUnitTest`: **27 / 27 passed** (4 classes, 0 failures, 0 errors, 0 skipped).
+  - `:extensions:shared:library:testDebugUnitTest`: **0 / 0** (0 failures, 0 errors, 0 skipped).
+  - `:patches:test`: **154 / 154 passed** (19 classes, 0 failures, 0 errors, 0 skipped).
+  - `:extensions:newx:lintRelease`, `:patches:animalsnifferMain`, `:patches:checkExtensionDescriptors` (**235** references validated against **6,813** classes / **39,803** methods in `4` `.mpe` files), `:patches:lintNewxResolvers`, `:patches:build`, `:patches:buildAndroid`, `:patches:generatePatchesList`: **all passed** (`101` patches = `79` NewX + `22` Google Photos; `.mpp` = `11,161,019` bytes; `1,094` `values/newx/strings.xml`, `3` shared, `782` `twitter-bring-back`).
+  - **Real Morphe Patcher (`validate = true`) against stock X `12.51.0-prod.01` (`stock-base.apk`) across all 4 modes**:
+    - `main`: **73 / 73 applied**, `failed = 0`, 21 DEX files, `regErrors = 0`, `reachableUnpatched = 0`, `1,094 / 1,094` ARSC strings, `updatePatchEnabled = true`, `translatorPatchEnabled = true`, `bakedUrl = false`, `readAllEntities = true`, `videoCalls = 4`, `nestedCalls = 1`, `nestedGet = true`, `appInit = 1`, `detailInitial = 2`, `detailLabel = 1` (`17s`).
+    - `clone-xenhanced`: **75 / 75 applied**, `failed = 0`, 21 DEX files, `regErrors = 0`, `reachableUnpatched = 0`, `1,094 / 1,094` ARSC strings, `updatePatchEnabled = true`, `translatorPatchEnabled = true`, `bakedUrl = true`, `readAllEntities = true`, `videoCalls = 4`, `nestedCalls = 1`, `nestedGet = true`, `appInit = 1`, `detailInitial = 2`, `detailLabel = 1` (`12s`).
+    - `alt` (`NewX: Restore Twitter branding` + `NewX: Clone`): **2 / 2 applied**, `failed = 0`, 5 DEX files, `regErrors = 0`, `reachableUnpatched = 0`, `1,094 / 1,094` ARSC strings (`4s`).
+    - `mount`: **72 / 72 applied**, `failed = 0`, 20 DEX files, `regErrors = 0`, `reachableUnpatched = 0`, `1,094 / 1,094` ARSC strings, `updatePatchEnabled = true`, `translatorPatchEnabled = true`, `bakedUrl = false`, `readAllEntities = true`, `videoCalls = 4`, `nestedCalls = 1`, `nestedGet = true`, `appInit = 1`, `detailInitial = 2`, `detailLabel = 1` (`11s`).
+
 ## X Enhanced v4.0.0 legacy removal, slimming, Google anti-429 & video/sub-quote translation (2026-12-16)
 
 - **Summary of changes**:
