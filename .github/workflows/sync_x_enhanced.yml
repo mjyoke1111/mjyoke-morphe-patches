@@ -1,0 +1,91 @@
+name: Sync NewX updates to x-enhanced
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync_x_enhanced:
+    name: Sync X Enhanced patches and extensions to mjyoke1111/x-enhanced
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check sync token secret
+        id: check_token
+        env:
+          X_ENHANCED_SYNC_TOKEN: ${{ secrets.X_ENHANCED_SYNC_TOKEN }}
+        run: |
+          if [ -z "$X_ENHANCED_SYNC_TOKEN" ]; then
+            echo "::notice::x-enhanced sync skipped — X_ENHANCED_SYNC_TOKEN secret is not set. See docs/r2_updater_setup.md."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout source repository
+        if: steps.check_token.outputs.configured == 'true'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Sync NewX paths to mjyoke1111/x-enhanced
+        if: steps.check_token.outputs.configured == 'true'
+        env:
+          X_ENHANCED_SYNC_TOKEN: ${{ secrets.X_ENHANCED_SYNC_TOKEN }}
+          SOURCE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          TARGET_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TARGET_DIR"' EXIT
+
+          git clone --depth=1 \
+            "https://x-access-token:${X_ENHANCED_SYNC_TOKEN}@github.com/mjyoke1111/x-enhanced.git" \
+            "$TARGET_DIR"
+
+          rsync -a --delete \
+            extensions/newx/ \
+            "$TARGET_DIR/extensions/newx/"
+          rsync -a --delete \
+            patches/src/main/kotlin/app/crimera/patches/newx/ \
+            "$TARGET_DIR/patches/src/main/kotlin/app/crimera/patches/newx/"
+          rsync -a --delete \
+            patches/src/test/kotlin/app/crimera/patches/newx/ \
+            "$TARGET_DIR/patches/src/test/kotlin/app/crimera/patches/newx/"
+          rsync -a --delete \
+            scripts/withheld-relay/ \
+            "$TARGET_DIR/scripts/withheld-relay/"
+
+          mkdir -p \
+            "$TARGET_DIR/extensions/shared/library/src/main/java/app/morphe/extension/crimera/sheet" \
+            "$TARGET_DIR/patches/src/main/resources/addresources/values/newx" \
+            "$TARGET_DIR/docs"
+
+          cp -f \
+            extensions/shared/library/src/main/java/app/morphe/extension/crimera/sheet/MediaDiskCache.java \
+            extensions/shared/library/src/main/java/app/morphe/extension/crimera/sheet/MediaPickerDialog.java \
+            extensions/shared/library/src/main/java/app/morphe/extension/crimera/sheet/MediaThumbnailLoader.java \
+            "$TARGET_DIR/extensions/shared/library/src/main/java/app/morphe/extension/crimera/sheet/"
+
+          cp -f \
+            patches/src/main/resources/addresources/values/newx/strings.xml \
+            "$TARGET_DIR/patches/src/main/resources/addresources/values/newx/strings.xml"
+
+          cp -f \
+            docs/withheld_bypass_relay.md \
+            docs/r2_updater_setup.md \
+            "$TARGET_DIR/docs/"
+
+          cd "$TARGET_DIR"
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "mjyoke1111/x-enhanced is already up to date."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat(newx): sync X Enhanced ${SOURCE_TAG} from mjyoke-morphe-patches"
+          git push origin main
+          echo "Synced X Enhanced changes to mjyoke1111/x-enhanced."

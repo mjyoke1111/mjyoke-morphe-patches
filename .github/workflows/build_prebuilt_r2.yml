@@ -1,0 +1,344 @@
+name: Build Prebuilt X Enhanced to Cloudflare R2
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to build (defaults to latest release)"
+        required: false
+        default: ""
+      build_clone:
+        description: "Build standalone X Enhanced (com.twitter.android.xenhanced)"
+        type: boolean
+        required: false
+        default: true
+      build_standard:
+        description: "Build standard package (com.twitter.android)"
+        type: boolean
+        required: false
+        default: true
+      r2_apkm_key:
+        description: "Object key of the complete stock X APKM/APK in private R2 storage"
+        required: false
+        default: "stock/x-latest.apkm"
+
+permissions:
+  contents: read
+
+jobs:
+  build_and_publish_r2:
+    name: Build & publish prebuilt X Enhanced APKs to R2
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check R2 and signing secrets
+        id: check_secrets
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+          X_ENHANCED_KEYSTORE_B64: ${{ secrets.X_ENHANCED_KEYSTORE_B64 }}
+          X_ENHANCED_KEYSTORE_PASSWORD: ${{ secrets.X_ENHANCED_KEYSTORE_PASSWORD }}
+          X_ENHANCED_KEY_ALIAS: ${{ secrets.X_ENHANCED_KEY_ALIAS }}
+          X_ENHANCED_KEY_PASSWORD: ${{ secrets.X_ENHANCED_KEY_PASSWORD }}
+        run: |
+          missing=""
+          for name in \
+            R2_ENDPOINT \
+            R2_ACCESS_KEY_ID \
+            R2_SECRET_ACCESS_KEY \
+            R2_BUCKET \
+            R2_PUBLIC_URL \
+            X_ENHANCED_KEYSTORE_B64 \
+            X_ENHANCED_KEYSTORE_PASSWORD \
+            X_ENHANCED_KEY_ALIAS \
+            X_ENHANCED_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              missing="$missing $name"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice::Prebuilt R2 APK build skipped — missing secrets:$missing. See docs/r2_updater_setup.md."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Java 21
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Resolve release bundle & build tools
+        if: steps.check_secrets.outputs.configured == 'true'
+        id: tools
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          mkdir -p work/out
+          python3 - <<'PYEOF'
+          import json, os, urllib.request
+
+          tok = os.environ["GITHUB_TOKEN"]
+          hdr = {"Authorization": f"token {tok}", "Accept": "application/vnd.github+json"}
+          repo = os.environ["GITHUB_REPOSITORY"]
+          tag = (os.environ.get("INPUT_TAG") or os.environ.get("EVENT_TAG") or "").strip()
+
+          rel_url = (
+              f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
+              if tag else f"https://api.github.com/repos/{repo}/releases/latest"
+          )
+          req = urllib.request.Request(rel_url, headers=hdr)
+          with urllib.request.urlopen(req, timeout=30) as r:
+              rel = json.loads(r.read())
+
+          resolved_tag = rel["tag_name"]
+          patch_ver = resolved_tag[1:] if resolved_tag.startswith("v") else resolved_tag
+          mpp_asset = next(
+              (a for a in rel.get("assets", []) if a["name"].endswith(".mpp") and "sources" not in a["name"] and "javadoc" not in a["name"]),
+              None,
+          )
+          if not mpp_asset:
+              raise SystemExit(f"No .mpp asset found on release {resolved_tag}")
+
+          with urllib.request.urlopen(urllib.request.Request(mpp_asset["browser_download_url"], headers=hdr), timeout=120) as r:
+              with open("work/patches.mpp", "wb") as f:
+                  f.write(r.read())
+
+          with open("work/release_meta.json", "w") as f:
+              json.dump({
+                  "tag": resolved_tag,
+                  "patchVersion": patch_ver,
+                  "publishedAt": rel.get("published_at", ""),
+                  "changelog": rel.get("body", ""),
+                  "releaseUrl": rel.get("html_url", ""),
+              }, f)
+
+          def download_latest_jar(tool_repo, dest_path, predicate):
+              with urllib.request.urlopen(urllib.request.Request(f"https://api.github.com/repos/{tool_repo}/releases/latest", headers=hdr), timeout=30) as r:
+                  tool_rel = json.loads(r.read())
+              asset = next((a for a in tool_rel.get("assets", []) if predicate(a["name"])), None)
+              if not asset:
+                  raise SystemExit(f"No matching jar asset in {tool_repo}")
+              print(f"Downloading {tool_repo} {tool_rel['tag_name']}: {asset['name']}")
+              with urllib.request.urlopen(urllib.request.Request(asset["browser_download_url"], headers=hdr), timeout=180) as r2:
+                  with open(dest_path, "wb") as f:
+                      f.write(r2.read())
+
+          download_latest_jar("MorpheApp/morphe-desktop", "work/morphe-cli.jar", lambda n: n.endswith(".jar"))
+          download_latest_jar("REAndroid/APKEditor", "work/APKEditor.jar", lambda n: n.endswith(".jar"))
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"patch_version={patch_ver}\n")
+              out.write(f"release_tag={resolved_tag}\n")
+          PYEOF
+
+      - name: Locate Android SDK build-tools
+        if: steps.check_secrets.outputs.configured == 'true'
+        id: sdk
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BT_DIR="$(ls -d "$SDK_DIR"/build-tools/* 2>/dev/null | sort -V | tail -n1 || true)"
+          if [ -z "$BT_DIR" ] || [ ! -x "$BT_DIR/apksigner" ] || [ ! -x "$BT_DIR/aapt2" ]; then
+            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.1" >/dev/null
+            BT_DIR="$SDK_DIR/build-tools/35.0.1"
+          fi
+          echo "Using Android build-tools: $BT_DIR"
+          echo "bt_dir=$BT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch and merge stock X APKM from private R2
+        if: steps.check_secrets.outputs.configured == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_PRIVATE_BUCKET: ${{ secrets.R2_PRIVATE_BUCKET || secrets.R2_BUCKET }}
+          R2_APKM_KEY: ${{ inputs.r2_apkm_key || 'stock/x-latest.apkm' }}
+        run: |
+          aws s3 cp \
+            "s3://${R2_PRIVATE_BUCKET}/${R2_APKM_KEY}" \
+            work/stock-input \
+            --endpoint-url "$R2_ENDPOINT"
+          python3 - <<'PYEOF'
+          import zipfile, subprocess, sys
+          with zipfile.ZipFile("work/stock-input") as zf:
+              names = zf.namelist()
+          is_apk = "AndroidManifest.xml" in names
+          if is_apk:
+              import shutil
+              shutil.copyfile("work/stock-input", "work/stock-merged.apk")
+          else:
+              subprocess.check_call(["java", "-jar", "work/APKEditor.jar", "m", "-i", "work/stock-input", "-o", "work/stock-merged.apk"])
+          with zipfile.ZipFile("work/stock-merged.apk") as zf:
+              merged_names = zf.namelist()
+          has_arm64 = any(n.startswith("lib/arm64-v8a/") for n in merged_names)
+          if not has_arm64:
+              raise SystemExit("Merged stock APK is missing lib/arm64-v8a/ — upload the complete APKM including splits.")
+          print("Verified merged stock APK includes lib/arm64-v8a/ native libraries.")
+          PYEOF
+
+      - name: Decode release keystore and patch APKs
+        if: steps.check_secrets.outputs.configured == 'true'
+        env:
+          X_ENHANCED_KEYSTORE_B64: ${{ secrets.X_ENHANCED_KEYSTORE_B64 }}
+          X_ENHANCED_KEYSTORE_PASSWORD: ${{ secrets.X_ENHANCED_KEYSTORE_PASSWORD }}
+          X_ENHANCED_KEY_ALIAS: ${{ secrets.X_ENHANCED_KEY_ALIAS }}
+          X_ENHANCED_KEY_PASSWORD: ${{ secrets.X_ENHANCED_KEY_PASSWORD }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+          PATCH_VERSION: ${{ steps.tools.outputs.patch_version }}
+          BUILD_CLONE: ${{ inputs.build_clone }}
+          BUILD_STANDARD: ${{ inputs.build_standard }}
+          BT_DIR: ${{ steps.sdk.outputs.bt_dir }}
+        run: |
+          printf '%s' "$X_ENHANCED_KEYSTORE_B64" | base64 -d > work/release.jks
+          PUBLIC_BASE="${R2_PUBLIC_URL%/}"
+          FEED_URL="${PUBLIC_BASE}/update.json"
+
+          # On workflow_dispatch inputs default to 'true'; on release event inputs may be empty -> build both.
+          DO_CLONE="${BUILD_CLONE:-true}"
+          DO_STANDARD="${BUILD_STANDARD:-true}"
+
+          patch_variant() {
+            local flavor="$1"
+            local out_name="$2"
+            local extra_clone="$3"
+            local out_apk="work/out/${out_name}"
+
+            local cmd=(
+              java -jar work/morphe-cli.jar patch
+              -p work/patches.mpp
+              -o "$out_apk"
+              --keystore work/release.jks
+              --keystore-password "$X_ENHANCED_KEYSTORE_PASSWORD"
+              --keystore-entry-alias "$X_ENHANCED_KEY_ALIAS"
+              --keystore-entry-password "$X_ENHANCED_KEY_PASSWORD"
+              --validate
+              -e "X Enhanced branding"
+              -e "NewX: App updates"
+              -O "defaultUpdateFeedUrl=${FEED_URL}"
+              -d "NewX: Restore Twitter branding"
+            )
+            if [ "$extra_clone" = "true" ]; then
+              cmd+=(
+                -e "NewX: Clone"
+                -O "packageName=com.twitter.android.xenhanced"
+                -O "appName=X Enhanced"
+              )
+            fi
+            cmd+=(work/stock-merged.apk)
+
+            echo "Building flavor=$flavor -> $out_apk"
+            "${cmd[@]}"
+
+            "$BT_DIR/apksigner" verify --print-certs "$out_apk"
+            unzip -l "$out_apk" | grep -q "lib/arm64-v8a/"
+            unzip -l "$out_apk" | grep -q "classes.dex"
+          }
+
+          if [ "$DO_CLONE" = "true" ]; then
+            patch_variant "clone" "x-enhanced-v${PATCH_VERSION}-clone-arm64.apk" "true"
+          fi
+          if [ "$DO_STANDARD" = "true" ]; then
+            patch_variant "standard" "x-enhanced-v${PATCH_VERSION}-standard-arm64.apk" "false"
+          fi
+
+      - name: Generate update.json and upload to Cloudflare R2
+        if: steps.check_secrets.outputs.configured == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+          BT_DIR: ${{ steps.sdk.outputs.bt_dir }}
+        run: |
+          PUBLIC_BASE="${R2_PUBLIC_URL%/}"
+          export PUBLIC_BASE
+          python3 - <<'PYEOF'
+          import glob, hashlib, json, os, re, subprocess
+
+          with open("work/release_meta.json") as f:
+              meta = json.load(f)
+
+          bt_dir = os.environ["BT_DIR"]
+          public_base = os.environ["PUBLIC_BASE"]
+          patch_ver = meta["patchVersion"]
+          artifacts = []
+          detected_app_version = ""
+
+          for apk_path in sorted(glob.glob("work/out/*.apk")):
+              name = os.path.basename(apk_path)
+              flavor = "clone" if "-clone-" in name else "standard"
+
+              badging = subprocess.check_output([f"{bt_dir}/aapt2", "dump", "badging", apk_path], text=True, stderr=subprocess.STDOUT)
+              first_line = badging.splitlines()[0]
+              pkg = re.search(r"name='([^']+)'", first_line).group(1)
+              vcode = int(re.search(r"versionCode='([^']+)'", first_line).group(1))
+              vname = re.search(r"versionName='([^']+)'", first_line).group(1)
+              if not detected_app_version:
+                  detected_app_version = vname
+
+              certs = subprocess.check_output([f"{bt_dir}/apksigner", "verify", "--print-certs", apk_path], text=True)
+              cert_match = re.search(r"Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]+)", certs)
+              cert_sha256 = cert_match.group(1).lower() if cert_match else ""
+
+              h = hashlib.sha256()
+              with open(apk_path, "rb") as f:
+                  for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                      h.update(chunk)
+
+              artifacts.append({
+                  "id": f"{flavor}-arm64-v8a",
+                  "flavor": flavor,
+                  "packageName": pkg,
+                  "abi": "arm64-v8a",
+                  "versionCode": vcode,
+                  "certSha256": cert_sha256,
+                  "apkUrl": f"{public_base}/releases/v{patch_ver}/{name}",
+                  "sha256": h.hexdigest(),
+                  "sizeBytes": os.path.getsize(apk_path),
+              })
+
+          manifest = {
+              "schemaVersion": 1,
+              "patchVersion": patch_ver,
+              "appVersion": detected_app_version,
+              "publishedAt": meta["publishedAt"],
+              "changelog": meta["changelog"],
+              "releaseUrl": meta["releaseUrl"],
+              "artifacts": artifacts,
+          }
+          with open("work/out/update.json", "w") as f:
+              json.dump(manifest, f, indent=2)
+          print(json.dumps(manifest, indent=2))
+          PYEOF
+
+          PATCH_VERSION="$(python3 -c 'import json; print(json.load(open("work/release_meta.json"))["patchVersion"])')"
+          for apk in work/out/*.apk; do
+            fname="$(basename "$apk")"
+            aws s3 cp "$apk" \
+              "s3://${R2_BUCKET}/releases/v${PATCH_VERSION}/${fname}" \
+              --endpoint-url "$R2_ENDPOINT" \
+              --content-type "application/vnd.android.package-archive" \
+              --cache-control "public, max-age=31536000, immutable"
+          done
+
+          aws s3 cp work/out/update.json \
+            "s3://${R2_BUCKET}/update.json" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type "application/json" \
+            --cache-control "public, max-age=60, must-revalidate"
+          echo "Published update.json and APKs to Cloudflare R2."
+
+      - name: Cleanup sensitive work files
+        if: always()
+        run: rm -rf work/release.jks work/stock-input work/stock-merged.apk

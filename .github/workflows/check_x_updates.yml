@@ -1,0 +1,137 @@
+name: Check for new X releases
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check_x_version:
+    name: Check stock X version vs supported targets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check APKMirror feed for newer X prod releases
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, re, urllib.error, urllib.request, xml.etree.ElementTree as ET
+
+          with open("patches/src/main/kotlin/app/crimera/patches/newx/utils/Constants.kt") as f:
+              constants = f.read()
+
+          targets = re.findall(r'version\s*=\s*"([^"]+)"', constants)
+          if not targets:
+              print("No target versions found in Constants.kt")
+              raise SystemExit(0)
+
+          def parse_ver(v):
+              core = v.split("-", 1)[0]
+              nums = [int(x) for x in re.findall(r"\d+", core)]
+              prod = re.search(r"prod\.(\d+)", v)
+              return tuple(nums + [int(prod.group(1)) if prod else 0])
+
+          latest_supported = max(targets, key=parse_ver)
+          print(f"Latest supported X version: {latest_supported}")
+
+          feed_url = "https://www.apkmirror.com/apk/x-corp/x/feed/"
+          req = urllib.request.Request(
+              feed_url,
+              headers={
+                  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                  "Accept": "application/rss+xml, application/xml, text/xml",
+              },
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  xml_bytes = r.read()
+          except urllib.error.HTTPError as e:
+              print(f"::notice::APKMirror RSS returned HTTP {e.code} — skipping automatic X version check.")
+              raise SystemExit(0)
+          except Exception as e:
+              print(f"::notice::Could not reach APKMirror RSS ({e}) — skipping automatic X version check.")
+              raise SystemExit(0)
+
+          root = ET.fromstring(xml_bytes)
+          candidates = []
+          for item in root.findall(".//item"):
+              title = (item.findtext("title") or "").strip()
+              link = (item.findtext("link") or "").strip()
+              m = re.search(r"\b(\d+\.\d+\.\d+-prod\.\d+)\b", title)
+              if m:
+                  candidates.append((m.group(1), title, link))
+
+          if not candidates:
+              print("No prod X versions found in feed.")
+              raise SystemExit(0)
+
+          newest_ver, newest_title, newest_link = max(candidates, key=lambda c: parse_ver(c[0]))
+          print(f"Latest APKMirror prod version: {newest_ver}")
+          if parse_ver(newest_ver) <= parse_ver(latest_supported):
+              print("Already supporting the latest X prod release.")
+              raise SystemExit(0)
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          tok = os.environ["GITHUB_TOKEN"]
+          hdr = {
+              "Authorization": f"token {tok}",
+              "Accept": "application/vnd.github+json",
+              "Content-Type": "application/json",
+          }
+          with urllib.request.urlopen(
+              urllib.request.Request(f"https://api.github.com/repos/{repo}/issues?state=open&per_page=50", headers=hdr),
+              timeout=20,
+          ) as r:
+              open_issues = json.loads(r.read())
+
+          if any(newest_ver in (iss.get("title", "") + iss.get("body", "")) for iss in open_issues):
+              print(f"Open issue already exists for {newest_ver}.")
+              raise SystemExit(0)
+
+          payload = {
+              "title": f"New X release detected: {newest_ver}",
+              "body": (
+                  f"A newer stock X release was detected on APKMirror:\n\n"
+                  f"- **Detected version**: `{newest_ver}`\n"
+                  f"- **Current latest supported**: `{latest_supported}`\n"
+                  f"- **Feed entry**: [{newest_title}]({newest_link})\n\n"
+                  f"### Next steps\n"
+                  f"1. Fetch the complete `{newest_ver}` APKM (base + splits) and upload to private R2 (`stock/x-latest.apkm`) once verified.\n"
+                  f"2. Run Morphe Patcher `--validate` against `{newest_ver}` and fix any changed fingerprints.\n"
+                  f"3. Update `COMPATIBILITY_NEW_X` in `Constants.kt` and push a new release — R2 auto-build will roll `{newest_ver}` out to all users in-app."
+              ),
+              "labels": ["x-update"],
+          }
+          try:
+              req_issue = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/issues",
+                  data=json.dumps(payload).encode("utf-8"),
+                  headers=hdr,
+                  method="POST",
+              )
+              with urllib.request.urlopen(req_issue, timeout=20) as r:
+                  created = json.loads(r.read())
+              print("Opened issue:", created.get("html_url"))
+          except urllib.error.HTTPError as e:
+              if e.code == 422:
+                  payload.pop("labels", None)
+                  req_issue = urllib.request.Request(
+                      f"https://api.github.com/repos/{repo}/issues",
+                      data=json.dumps(payload).encode("utf-8"),
+                      headers=hdr,
+                      method="POST",
+                  )
+                  with urllib.request.urlopen(req_issue, timeout=20) as r:
+                      created = json.loads(r.read())
+                  print("Opened issue without label:", created.get("html_url"))
+              else:
+                  raise
+          PYEOF

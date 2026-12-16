@@ -1,5 +1,23 @@
 # Verification
 
+## NewX v3.8.0 in-app auto-updater, Clone rebrand & R2 auto-builder (2026-12-16)
+
+- **Summary of changes**:
+  - **Clone defaults rebranded**: Updated `NewX: Clone` (`ClonePatch.kt`) defaults from `com.twitter.android.piko` / `X Piko` to `com.twitter.android.xenhanced` / `X Enhanced`.
+  - **In-app updater extension (`app.morphe.extension.newx.updates`)**: Added `UpdateManifest` (R2 schema v1 + GitHub Releases fallback, HTTPS-only URL filtering, SemVer/X-version comparator, ABI + signing-cert + versionCode matcher), `AppUpdateConfig` (`isPatchEnabled` / `getBakedFeedUrl` patch hooks + 24h auto-check throttle & custom feed override), `ApkInstallerHelper` (HTTPS redirect guard, streaming SHA-256 verification, archive cert inspection, `PackageInstaller.Session` single-APK + split-bundle install), `AppUpdateInstallReceiver`, `AppUpdateManager` (6s delayed background check + Android/in-app notifications), and `AppUpdatesFragment` (`X Enhanced → Advanced → App updates`) plus notification deep-link in `NewXSettingsActivity`.
+  - **`NewX: App updates` patch (`AppUpdatesPatch.kt`)**: Default-enabled patch adding `REQUEST_INSTALL_PACKAGES`, registering `AppUpdateInstallReceiver`, exposing `defaultUpdateFeedUrl` patch option, registering `AppUpdatesFragment` (`order = 50`), and patching `AppUpdateConfig`.
+  - **Workflows & setup docs**: Added `.github/workflows/build_prebuilt_r2.yml` (patches-free GitHub repo, optional off-GitHub R2 prebuilt APK + `update.json` publisher), `.github/workflows/check_x_updates.yml`, `.github/workflows/sync_x_enhanced.yml`, and `docs/r2_updater_setup.md`.
+- **Verification (Colab `morphe-x5`, stopped after verification)**:
+  - `:extensions:newx:testDebugUnitTest`: **587 / 587 passed** (75 classes, 0 failed, 0 skipped, including new `UpdateManifestTest`, `AppUpdateConfigTest`, and `ApkInstallerHelperTest`).
+  - `:patches:test`: **152 / 152 passed** (18 classes, 0 failed, 0 skipped, including new `AppUpdatesAndClonePatchTest`).
+  - `:extensions:newx:lintRelease` (`NewApi` minSdk 29), `:patches:animalsnifferMain`, `:patches:checkExtensionDescriptors` (**301/301** references across 7,182 classes / 41,282 methods in 5 `.mpe` files), `:patches:lintNewxResolvers` (**0 issues**), `:patches:build`, `:patches:buildAndroid`, `:patches:generatePatchesList`: **all passed** (`.mpp` = 15,965,077 bytes; **1,088** parsed `values/newx/strings.xml` entries).
+  - **Real Morphe Patcher (`validate = true`)** against stock X `12.51.0-prod.01` (`stock-base.apk`):
+    - `main` (default NewX patches including `NewX: App updates`): passed all assertions (`failed = 0`, `regErrors = 0`, `reachableUnpatched = 0`, `isPatchEnabled = true`, `REQUEST_INSTALL_PACKAGES` + `AppUpdateInstallReceiver` verified in `AndroidManifest.xml`, `1,088 / 1,088` compiled ARSC strings).
+    - `clone-xenhanced` (`X Enhanced branding` + `NewX: Clone` defaults + `NewX: App updates` with baked feed URL): **75 / 75 applied**, `failed = 0`, 21 DEX files, `regErrors = 0`, `reachableUnpatched = 0`, `1,088 / 1,088` compiled ARSC strings, `isPatchEnabled = true`, `bakedUrl = true`, `aapt2 dump badging` confirmed `com.twitter.android.xenhanced` / `X Enhanced`, `REQUEST_INSTALL_PACKAGES` + `AppUpdateInstallReceiver` verified in manifest.
+    - `alt` (`NewX: Restore Twitter branding` + `NewX: Clone`): **2 / 2 applied**, `failed = 0`, 5 DEX files, `regErrors = 0`, `reachableUnpatched = 0`, `1,088 / 1,088` ARSC strings.
+    - `mount` (Mount-compatible NewX patches, `NewX: Clone` excluded): **72 / 72 applied**, `failed = 0`, 20 DEX files, `regErrors = 0`, `reachableUnpatched = 0`, `1,088 / 1,088` ARSC strings.
+  - Note: `:patches:checkStringResources` targets `values/instagram/strings.xml` from `x-enhanced`; `values/newx/strings.xml` was verified by XML parsing plus full `aapt2` / `ArsclibResourceCoder` compilation above. Live on-device install flow and Cloudflare R2 uploads remain to be exercised after setting R2 + keystore secrets.
+
 ## NewX v3.7.0 expanded languages, partial-translation repair & auto-translate coverage (2026-12-16)
 
 - **Summary of changes**:

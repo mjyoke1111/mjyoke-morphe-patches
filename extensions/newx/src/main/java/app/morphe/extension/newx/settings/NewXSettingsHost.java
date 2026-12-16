@@ -24,6 +24,7 @@ import app.morphe.extension.newx.postfilter.VerifiedAccountWhitelistStore;
 import app.morphe.extension.newx.timeline.ForYouTopicFilter;
 import app.morphe.extension.newx.translation.TranslatorConfig;
 import app.morphe.extension.newx.ui.NewXSettingsTheme;
+import app.morphe.extension.newx.updates.AppUpdateManager;
 import app.morphe.extension.shared.StringRef;
 
 /** Binds the shared settings system to NewX: its logger, resources, theme and built-in settings. */
@@ -49,6 +50,11 @@ public final class NewXSettingsHost {
                 .contributor(BuiltInSettings::register)
                 .build());
         NewXSettingsSearchEnhancer.installIfLoaded();
+        try {
+            AppUpdateManager.onHostInstalled();
+        } catch (Throwable throwable) {
+            NewXLogger.printException(() -> "Failed to schedule update check", throwable);
+        }
     }
 
     /** Convenience entry point to reset a single category's settings and custom stores. */
