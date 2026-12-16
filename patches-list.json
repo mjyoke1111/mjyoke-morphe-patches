@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "3.7.0",
+  "version": "3.8.0",
   "patches": [
     {
       "name": "AMOLED dark theme",
@@ -3239,6 +3239,69 @@
       "options": []
     },
     {
+      "name": "NewX: App updates",
+      "description": "Adds an in-app updater under X Enhanced > Advanced > App updates with automatic update notifications, SHA-256 verification, and 1-tap updates from a configurable HTTPS feed.",
+      "default": true,
+      "category": "NewX patches",
+      "compatiblePackages": [
+        {
+          "packageName": "com.twitter.android",
+          "name": "NewX",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": null,
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "12.48.1-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.49.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.50.0-prod.01",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "12.51.0-prod.01",
+              "versionCodes": {
+                "ARM64_V8A": 312510001,
+                "ARMEABI_V7A": 312510001,
+                "X86_64": 312510001,
+                "X86": 312510001
+              },
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "defaultUpdateFeedUrl",
+          "title": "Update feed URL (optional)",
+          "description": "Optional HTTPS URL to an X Enhanced update.json manifest (e.g. hosted on Cloudflare R2). Leave blank to check GitHub patch releases or configure later in Settings.",
+          "required": false,
+          "type": "java.lang.String (Kotlin reflection is not available)",
+          "default": "",
+          "values": null
+        }
+      ]
+    },
+    {
       "name": "NewX: Browse tweet object",
       "description": "Adds a debug option to browse the tweet object in NewX post menus.",
       "default": false,
@@ -3527,7 +3590,7 @@
           "description": "A new package name for the patched app.",
           "required": true,
           "type": "java.lang.String (Kotlin reflection is not available)",
-          "default": "com.twitter.android.piko",
+          "default": "com.twitter.android.xenhanced",
           "values": null
         },
         {
@@ -3536,7 +3599,7 @@
           "description": "A new app name (label). Entering \"X\" will skip changing the app name.",
           "required": true,
           "type": "java.lang.String (Kotlin reflection is not available)",
-          "default": "X Piko",
+          "default": "X Enhanced",
           "values": null
         }
       ]

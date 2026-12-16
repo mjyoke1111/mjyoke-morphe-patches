@@ -81,9 +81,9 @@ full provenance in [`CREDITS.md`](CREDITS.md) and [NOTICE](NOTICE).
 Generated from [`patches-list.json`](patches-list.json) on every release.
 
 <!-- PATCHES_START -->
-> **[v3.7.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v3.7.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;177 patches total
+> **[v3.8.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v3.8.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;178 patches total
 <details>
-<summary>📦 NewX&nbsp;&nbsp;•&nbsp;&nbsp;78 patches</summary>
+<summary>📦 NewX&nbsp;&nbsp;•&nbsp;&nbsp;79 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -95,6 +95,7 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 |----------|----------------|-----------|
 | [Disable Play Store updates](#disable-play-store-updates) | Prevents the patched app from being listed in Play Store updates by setting the version code to the maximum allowed. This also allows downgrading an existing app install to an older app version. |  |
 | [NewX: App lock](#newx-app-lock) | Protects X with biometric or device credential authentication, configurable lock timeout, and an option to hide app content in Android recents. |  |
+| [NewX: App updates](#newx-app-updates) | Adds an in-app updater under X Enhanced > Advanced > App updates with automatic update notifications, SHA-256 verification, and 1-tap updates from a configurable HTTPS feed. | • Update feed URL (optional) |
 | [NewX: Browse tweet object](#newx-browse-tweet-object) | Adds a debug option to browse the tweet object in NewX post menus. |  |
 | [NewX: Bypass withheld restrictions](#newx-bypass-withheld-restrictions) | Opt-in bypass for country-withheld posts, replies, profiles, searches, media, and Spaces via fallback API, optional self-hosted serverless API relay, or per-app proxy without a system VPN. Setup guide: https://github.com/mjyoke1111/mjyoke-morphe-patches/blob/main/docs/withheld_bypass_relay.md | • API relay URL (optional)<br>• Selective on-demand relay |
 | [NewX: Clean UI feature flags](#newx-clean-ui-feature-flags) | Adds toggles to hide Community Notes, sports/election clutter, and branded hashmojis/like effects, or enable Articles audio and nested quote previews. |  |
