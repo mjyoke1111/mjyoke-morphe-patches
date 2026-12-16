@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-16T11:08:23",
-  "description": "## [3.9.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.8.0...v3.9.0) (2026-12-16)\n\n### ✨ New Features\n\n* **newx:** eliminate auto-translation scroll delay with timeline prefetch, batching, keep-alive, and disk cache ([414821d](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/414821db7bacb37f7eae5aa5ff482f723f340163))",
-  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v3.9.0/patches-3.9.0.mpp",
+  "created_at": "2026-12-16T13:24:24",
+  "description": "## [4.0.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.9.0...v4.0.0) (2026-12-16)\n\n### ⚠ BREAKING CHANGES\n\n* Removed legacy Twitter (com.twitter.android pre-NewX) patches and extensions; X Enhanced (NewX) and GPhotos Ultimate remain at full feature parity.\n\n### ✨ New Features\n\n* remove legacy Twitter patches, optimize codebase, add video/sub-quote auto-translation and Google clients5 anti-429 ([7b7118c](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/7b7118c24124f0c199103a46bbb621c34d5f7d00))",
+  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v4.0.0/patches-4.0.0.mpp",
   "signature_download_url": "",
-  "version": "3.9.0"
+  "version": "4.0.0"
 }
