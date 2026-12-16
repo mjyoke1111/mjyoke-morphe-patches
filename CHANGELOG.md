@@ -1,3 +1,9 @@
+## [4.2.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.1.0...v4.2.0) (2026-12-16)
+
+### ✨ New Features
+
+* **newx:** translate X Articles in WebView and in-app browser as well as native reader ([7139a49](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/7139a490f2cb01fb02812e4321e0fe071da3dda1))
+
 ## [4.1.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.0.0...v4.1.0) (2026-12-16)
 
 ### ✨ New Features
