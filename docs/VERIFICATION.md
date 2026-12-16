@@ -1,5 +1,23 @@
 # Verification
 
+## NewX v3.9.0 instant timeline auto-translation, native batching & persistent cache (2026-12-16)
+
+- **Summary of changes**:
+  - **Timeline prefetch & frame-boundary coalescing (`NewXTimelineFilter`, `PostTranslator`, `QuotedPostTranslator`, `TranslatorPatch`)**: Hooks `NewXTimelineFilter.filterTimelineItems` to prefetch eligible posts (priority batch of top 5 in scroll order, then `sourceHint`-grouped chunks of up to 8, plus quoted-post visible text) on a dedicated background `PREFETCH_EXECUTOR` (3 threads) alongside a 6-thread `TIMELINE_EXECUTOR` and 4-thread `QUOTED_EXECUTOR`. Coalesces rapid Compose timeline renders on the same looper frame into single multi-post batch calls (`enqueueOnScreenBatchItem` / `flushPendingOnScreenBatch`), and patches `PostTranslator.isPatchEnabled()` via `TranslatorPatch`.
+  - **Native batching & script-bucketed Google auto-detect (`GoogleProvider`, `BingProvider`)**: Implemented `GoogleProvider.translateBatch` (up to 8 items / 1,200 code points via collision-safe `<<<901xxx>>>` sentinels, `sl=auto` `dominantScriptBucket` separation so mixed-script batches never poison Google's auto-detector, per-piece untranslated foreign-script repair, and parallel line repair capped at 4) and `BingProvider.translateBatch` (keyless Edge batching chunked at 15 items / 4,000 chars).
+  - **HTTP keep-alive, gzip & circuit breaker (`TranslationHttp`, `PostTranslator`)**: Enabled persistent HTTP keep-alive (`http.keepAlive=true`, `http.maxConnections=12`, reusing 2xx connections), gzip request/response decoding, tightened 6s/8s timeouts, and added a per-provider cooldown circuit breaker (`60s` on HTTP 429, `15s` on transient/5xx with `runWithFastFail`) that routes subsequent items directly to Bing.
+  - **2048-entry LRU + binary disk cache (`TranslationCache`, `PostTranslator`, `QuotedPostTranslator`)**: Expanded in-memory LRU from 512 to 2048 entries, added `AUTO_INDEX` so `source=null` lookups hit hinted cache entries in memory and on disk reload, added crash-safe binary disk LRU (`piko_translation_cache_v1.bin`, up to 1024 entries / 1 MiB, 3s debounced atomic `.tmp` swap), and switched `PostTranslator.translate()` / `QuotedPostTranslator` to check cache synchronously before spinner creation or `TextClassifier` IPC.
+- **Verification (Colab `x-trans-fast`, stopped after verification)**:
+  - `:extensions:newx:testDebugUnitTest`: **618 / 618 passed** (76 classes, 0 failed, 0 errors, 0 skipped, including new `TimelinePrefetchTest` and expanded `TranslationHttpTest`, `TranslationCacheTest`, `ProviderHelpersTest`, `BingProviderTest`, `PostTranslatorTest`, `QuotedPostTranslatorTest`).
+  - `:patches:test`: **152 / 152 passed** (18 classes, 0 failed, 0 errors, 0 skipped).
+  - `:extensions:newx:lintRelease` (`minSdk=29`), `:patches:animalsnifferMain`, `:patches:checkExtensionDescriptors` (**301/301** validated references across 7,234 classes / 41,523 methods in 5 `.mpe` files), `:patches:lintNewxResolvers` (**0 issues**), `:patches:build`, `:patches:buildAndroid`, `:patches:generatePatchesList`: **all passed** (`.mpp` = 15,986,830 bytes; **1,088** parsed `values/newx/strings.xml` entries, 0 duplicates).
+  - **Live Colab HTTP batch verification**: Google `sl=auto` gzip batch preserved **18 / 18** per-script and **6 / 6** mixed sentinel tokens (`558.8–1172.2 ms` initial cold latency, **`44.4 ms`** warm keep-alive repeat); keyless Bing Edge endpoint returned HTTP `200` with **10 / 10** aligned translations on a 10-language mixed batch in **`346.5 ms`** (cold) / **`195.2 ms`** (warm).
+  - **Real Morphe Patcher (`validate = true`)** against stock X `12.51.0-prod.01` (`stock-base.apk`):
+    - `main` (default NewX patches): **73 / 73 applied**, `failed = 0`, 21 DEX files, `regErrors = 0`, `reachableUnpatched = 0`, `1,088 / 1,088` ARSC strings, `updatePatchEnabled = true`, `translatorPatchEnabled = true`, `bakedUrl = false` (`19s`).
+    - `clone-xenhanced`: **75 / 75 applied**, `failed = 0`, 21 DEX files, `regErrors = 0`, `reachableUnpatched = 0`, `1,088 / 1,088` ARSC strings, `updatePatchEnabled = true`, `translatorPatchEnabled = true`, `bakedUrl = true` (`13s`).
+    - `alt` (`NewX: Restore Twitter branding` + `NewX: Clone`): **2 / 2 applied**, `failed = 0`, 5 DEX files, `regErrors = 0`, `reachableUnpatched = 0`, `1,088 / 1,088` ARSC strings, `updatePatchEnabled = false`, `translatorPatchEnabled = false` (`4s`).
+    - `mount`: **72 / 72 applied**, `failed = 0`, 20 DEX files, `regErrors = 0`, `reachableUnpatched = 0`, `1,088 / 1,088` ARSC strings, `updatePatchEnabled = true`, `translatorPatchEnabled = true` (`11s`).
+
 ## NewX v3.8.0 in-app auto-updater, Clone rebrand & R2 auto-builder (2026-12-16)
 
 - **Summary of changes**:
