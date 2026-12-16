@@ -6,6 +6,9 @@ package app.morphe.patches.googlephotos.misc.gms
 
 import app.morphe.patcher.patch.InstallerType
 import app.morphe.patcher.patch.PatchAvailability
+import app.morphe.patcher.patch.classDefForEach
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patches.googlephotos.misc.extension.sharedExtensionPatch
 import app.morphe.patches.googlephotos.misc.gms.Constants.MORPHE_PHOTOS_PACKAGE_NAME
@@ -17,8 +20,10 @@ import app.morphe.patches.shared.misc.gms.gmsCoreSupportPatch
 import app.morphe.patches.shared.misc.settings.preference.BasePreferenceScreen
 import app.morphe.patches.shared.misc.settings.preference.PreferenceScreenPreference
 import app.morphe.util.asSequence
+import app.morphe.util.containsStringConstant
 import app.morphe.util.getNode
 import app.morphe.util.setExtensionIsPatchIncluded
+import com.android.tools.smali.dexlib2.iface.ClassDef
 import org.w3c.dom.Element
 
 private var resolvedPackageNameGetter: () -> String? = { MORPHE_PHOTOS_PACKAGE_NAME }
@@ -51,13 +56,36 @@ val gmsCoreSupportPatch = gmsCoreSupportPatch(
                 if (resolvedPackageName == MORPHE_PHOTOS_PACKAGE_NAME) "" else resolvedPackageName
         }
 
+        // Single shared DEX pass across Maps, Backup, and SystemCompat subsystems
+        var camFactoryClassName: String? = null
+        var camFactoryZoomMethod: String? = null
+        var accountStoreImpl: ClassDef? = null
+        val backupHandlerCandidates = ArrayList<ClassDef>()
+        val compatScan = GmsCoreSystemCompatScan()
+
+        classDefForEach { cd ->
+            if (camFactoryClassName == null) {
+                cd.findCamFactoryZoomPair()?.let { (className, methodName) ->
+                    camFactoryClassName = className
+                    camFactoryZoomMethod = methodName
+                }
+            }
+            if (accountStoreImpl == null && cd.methods.any { m -> m.containsStringConstant("AccountStore#upgradeAccountCreated") }) {
+                accountStoreImpl = cd
+            }
+            if (cd.isBackupHandlerCandidate()) {
+                backupHandlerCandidates.add(cd)
+            }
+            cd.collectGmsCompatTargets(compatScan)
+        }
+
         // Modular internal subsystems
         applyGmsCoreAvatar()
-        applyGmsCoreMaps()
-        applyGmsCoreBackup()
+        applyGmsCoreMaps(GmsCoreMapsScan(camFactoryClassName, camFactoryZoomMethod))
+        applyGmsCoreBackup(GmsCoreBackupScan(accountStoreImpl, backupHandlerCandidates))
         applyGmsCoreMars()
         applyGmsCoreDynamicLinks()
-        applyGmsCoreSystemCompat()
+        applyGmsCoreSystemCompat(compatScan)
         setExtensionIsPatchIncluded("Lapp/morphe/extension/shared/patches/GmsCoreSupportPatch;")
     },
     finalizeBlock = {
@@ -239,7 +267,7 @@ private fun gmsCoreSupportResourcePatch() =
             for (name in phenotypeAssets) {
                 val stream = object {}.javaClass.classLoader.getResourceAsStream("app/morphe/patches/googlephotos/phenotype/$name")
                 if (stream != null) {
-                    val target = this["assets/phenotype/$name", false]
+                    val target = resourceFile("assets/phenotype/$name", false)
                     target.parentFile?.mkdirs()
                     stream.use { input ->
                         target.outputStream().use { output ->
@@ -258,7 +286,7 @@ private fun gmsCoreSupportResourcePatch() =
             for (name in fontAssets) {
                 val stream = object {}.javaClass.classLoader.getResourceAsStream("app/morphe/patches/googlephotos/fonts/$name")
                 if (stream != null) {
-                    val target = this["assets/fonts/$name", false]
+                    val target = resourceFile("assets/fonts/$name", false)
                     target.parentFile?.mkdirs()
                     stream.use { input ->
                         target.outputStream().use { output ->

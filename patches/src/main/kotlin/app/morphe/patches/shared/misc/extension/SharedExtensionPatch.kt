@@ -2,14 +2,12 @@
  * Forked from:
  * https://gitlab.com/ReVanced/revanced-patches/-/blob/main/patches/src/main/kotlin/app/revanced/patches/shared/misc/extension/SharedExtensionPatch.kt
  */
-@file:Suppress("CONTEXT_RECEIVERS_DEPRECATED")
-
 package app.morphe.patches.shared.misc.extension
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.patch.BytecodePatchContext
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.classDefBy
+import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.returnEarly
 import com.android.tools.smali.dexlib2.iface.Method
 import java.net.URLDecoder
@@ -27,7 +25,7 @@ fun sharedExtensionPatch(
     extensionName: String,
     isYouTubeOrYouTubeMusic: Boolean,
     vararg hooks: ExtensionHook,
-) = bytecodePatch {
+) = patch {
     dependsOn(sharedExtensionPatch(isYouTubeOrYouTubeMusic, *hooks))
 
     extendWith("extensions/$extensionName.mpe")
@@ -42,7 +40,7 @@ fun sharedExtensionPatch(
 fun sharedExtensionPatch(
     isYouTubeOrYouTubeMusic: Boolean,
     vararg hooks: ExtensionHook,
-) = bytecodePatch {
+) = patch {
     val extensionName = if (isYouTubeOrYouTubeMusic) "shared-youtube" else "gphotos"
     extendWith("extensions/$extensionName.mpe")
 
@@ -98,11 +96,10 @@ fun sharedExtensionPatch(
  */
 open class ExtensionHook(
     internal val fingerprint: Fingerprint,
-    private val insertIndexResolver: BytecodePatchContext.(Method) -> Int = { 0 },
-    private val contextRegisterResolver: BytecodePatchContext.(Method) -> String = { "p0" },
+    private val insertIndexResolver: (Method) -> Int = { 0 },
+    private val contextRegisterResolver: (Method) -> String = { "p0" },
 ) {
-    context(patchContext: BytecodePatchContext)
-    operator fun invoke(extensionClassDescriptor: String) = with(patchContext) {
+    operator fun invoke(extensionClassDescriptor: String) {
         fingerprint.method.apply {
             val insertIndex = insertIndexResolver(this)
             val contextRegister = contextRegisterResolver(this)

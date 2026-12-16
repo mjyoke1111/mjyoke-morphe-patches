@@ -7,7 +7,9 @@ import app.morphe.patcher.extensions.InstructionExtensions.removeInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.booleanOption
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import app.morphe.patches.googlephotos.misc.extension.sharedExtensionPatch
@@ -42,7 +44,7 @@ import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import java.util.logging.Logger
 
 @Suppress("unused")
-val dcimAndBackupControlPatch = bytecodePatch(
+val dcimAndBackupControlPatch = patch(
     name = "DCIM & backup folder control",
     description = "Prevents Camera/DCIM folders from auto-backing up unless enabled, restores independent " +
         "Camera folder backup controls & upload status badges, and optionally adds the 'Upload photos only' " +

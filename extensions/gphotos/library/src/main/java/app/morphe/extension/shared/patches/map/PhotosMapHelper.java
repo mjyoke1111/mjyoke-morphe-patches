@@ -8,7 +8,10 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Set;
@@ -18,6 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import app.morphe.extension.shared.Logger;
 import app.morphe.extension.shared.Utils;
 import app.morphe.extension.shared.diagnostics.SafeLog;
+import app.morphe.extension.shared.patches.toolkit.ReflectionCache;
 
 @SuppressWarnings("unused")
 public class PhotosMapHelper {
@@ -55,48 +59,53 @@ public class PhotosMapHelper {
     private static String getBoundCameraUpdateZoomMethod() { return ""; }
 
     private static volatile Class<?> sCachedMixinClass;
-    private static volatile java.lang.reflect.Field sMixinContextField;
-    private static volatile java.lang.reflect.Field sMixinFabField;
-    private static volatile java.lang.reflect.Field sMixinFocusedField;
-    private static volatile java.lang.reflect.Field sMixinPendingField;
-    private static volatile java.lang.reflect.Field sMixinMapField;
+    private static volatile Field sMixinContextField;
+    private static volatile Field sMixinFabField;
+    private static volatile Field sMixinFocusedField;
+    private static volatile Field sMixinPendingField;
+    private static volatile Field sMixinMapField;
     private static volatile Method sMixinTintMethod;
+
+    private static void setAccessibleSafe(java.lang.reflect.AccessibleObject member) {
+        if (member != null) {
+            try { member.setAccessible(true); } catch (SecurityException ignored) {}
+        }
+    }
+
+    private static Object readFieldSafe(Field f, Object target) {
+        if (f == null) return null;
+        try {
+            setAccessibleSafe(f);
+            return f.get(target);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Field getDeclaredFieldIfNamed(Class<?> clazz, String name) {
+        return (name != null && !name.isEmpty()) ? ReflectionCache.getDeclaredFieldOrNull(clazz, name) : null;
+    }
 
     private static void ensureMixinReflection(Class<?> clazz) {
         if (sCachedMixinClass == clazz) return;
-        java.lang.reflect.Field ctxF = null, fabF = null, focF = null, pendF = null, mapF = null;
-        Method tintM = null;
-        String ctxName = getBoundMixinContextField();
-        if (ctxName != null && !ctxName.isEmpty()) {
-            try { ctxF = clazz.getDeclaredField(ctxName); ctxF.setAccessible(true); } catch (Throwable ignored) {}
-        }
+        Field ctxF = getDeclaredFieldIfNamed(clazz, getBoundMixinContextField());
         if (ctxF == null) {
-            for (java.lang.reflect.Field f : clazz.getDeclaredFields()) {
+            for (Field f : ReflectionCache.getDeclaredFields(clazz)) {
                 if (Context.class.isAssignableFrom(f.getType())) {
-                    f.setAccessible(true); ctxF = f; break;
+                    setAccessibleSafe(f);
+                    ctxF = f;
+                    break;
                 }
             }
         }
-        String fabName = getBoundMixinFabField();
-        if (fabName != null && !fabName.isEmpty()) {
-            try { fabF = clazz.getDeclaredField(fabName); fabF.setAccessible(true); } catch (Throwable ignored) {}
-        }
-        String focName = getBoundMixinFocusedField();
-        if (focName != null && !focName.isEmpty()) {
-            try { focF = clazz.getDeclaredField(focName); focF.setAccessible(true); } catch (Throwable ignored) {}
-        }
-        String pendName = getBoundMixinPendingField();
-        if (pendName != null && !pendName.isEmpty()) {
-            try { pendF = clazz.getDeclaredField(pendName); pendF.setAccessible(true); } catch (Throwable ignored) {}
-        }
-        String mapName = getBoundMixinMapField();
-        if (mapName != null && !mapName.isEmpty()) {
-            try { mapF = clazz.getDeclaredField(mapName); mapF.setAccessible(true); } catch (Throwable ignored) {}
-        }
+        Field fabF = getDeclaredFieldIfNamed(clazz, getBoundMixinFabField());
+        Field focF = getDeclaredFieldIfNamed(clazz, getBoundMixinFocusedField());
+        Field pendF = getDeclaredFieldIfNamed(clazz, getBoundMixinPendingField());
+        Field mapF = getDeclaredFieldIfNamed(clazz, getBoundMixinMapField());
         String tintName = getBoundMixinTintMethod();
-        if (tintName != null && !tintName.isEmpty()) {
-            try { tintM = clazz.getDeclaredMethod(tintName, boolean.class); tintM.setAccessible(true); } catch (Throwable ignored) {}
-        }
+        Method tintM = (tintName != null && !tintName.isEmpty())
+                ? ReflectionCache.getDeclaredMethodOrNull(clazz, tintName, boolean.class)
+                : null;
         sMixinContextField = ctxF;
         sMixinFabField = fabF;
         sMixinFocusedField = focF;
@@ -106,6 +115,19 @@ public class PhotosMapHelper {
         sCachedMixinClass = clazz;
     }
 
+    private static Activity unwrapActivity(Context context) {
+        Context cur = context;
+        while (cur instanceof android.content.ContextWrapper) {
+            if (cur instanceof Activity) {
+                return (Activity) cur;
+            }
+            cur = ((android.content.ContextWrapper) cur).getBaseContext();
+        }
+        return null;
+    }
+
+    private static final int[] LOCATION_PUSH_CODES = {1, 2};
+    private static final android.os.Handler sMainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final android.os.Handler sCameraIdleHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final Runnable sCameraIdleRunnable = () -> doTriggerGmsCameraIdle();
 
@@ -179,7 +201,7 @@ public class PhotosMapHelper {
                 pushLoc.setAccuracy(15.0f);
             }
 
-            for (int code : new int[]{1, 2}) {
+            for (int code : LOCATION_PUSH_CODES) {
                 if (!b.isBinderAlive()) {
                     this.listenerBinder = null;
                     break;
@@ -387,7 +409,7 @@ public class PhotosMapHelper {
                             }
                         } else if (attempts < 8) {
                             attempts++;
-                            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this, 300);
+                            sMainHandler.postDelayed(this, 300);
                         }
                     } catch (Throwable t) {
                         SafeLog.e("MorpheLocation", "initMapLocation error in poll", t);
@@ -423,18 +445,10 @@ public class PhotosMapHelper {
             boolean hasCoarse = context.checkCallingOrSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
             if (!hasFine && !hasCoarse) {
                 SafeLog.w("MorpheLocation", "Location permission not granted to Google Photos");
-                Activity activity = null;
-                Context cur = context;
-                while (cur instanceof android.content.ContextWrapper) {
-                    if (cur instanceof Activity) {
-                        activity = (Activity) cur;
-                        break;
-                    }
-                    cur = ((android.content.ContextWrapper) cur).getBaseContext();
-                }
+                Activity activity = unwrapActivity(context);
                 if (activity != null) {
                     final Activity finalAct = activity;
-                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                    sMainHandler.post(() -> {
                         try {
                             android.widget.Toast.makeText(finalAct, "Location permission required for map", android.widget.Toast.LENGTH_SHORT).show();
                             if (Build.VERSION.SDK_INT >= 23) {
@@ -474,7 +488,7 @@ public class PhotosMapHelper {
 
             if (!isGpsEnabled && !isNetworkEnabled && !isFusedEnabled) {
                 SafeLog.w("MorpheLocation", "Location providers are disabled on device");
-                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                sMainHandler.post(() -> {
                     try {
                         android.widget.Toast.makeText(finalContext, "Please enable Location in device settings", android.widget.Toast.LENGTH_SHORT).show();
                     } catch (Throwable ignored) {}
@@ -509,7 +523,7 @@ public class PhotosMapHelper {
                 sLastLocation = loc;
                 SafeLog.d("MorpheLocation", "Applying location: " + loc.getLatitude() + ", " + loc.getLongitude());
 
-                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                sMainHandler.post(() -> {
                     try {
                         Object mapObj = findMapObject(finalMixin);
                         if (mapObj == null) {
@@ -532,9 +546,11 @@ public class PhotosMapHelper {
                         try {
                             String setMyLocName = getBoundMapSetMyLocationMethod();
                             if (setMyLocName != null && !setMyLocName.isEmpty()) {
-                                Method m = mapObj.getClass().getMethod(setMyLocName, boolean.class);
-                                m.invoke(mapObj, true);
-                                SafeLog.d("MorpheLocation", "Invoked map." + setMyLocName + "(true)");
+                                Method m = ReflectionCache.getMethodOrNull(mapObj.getClass(), setMyLocName, boolean.class);
+                                if (m != null) {
+                                    m.invoke(mapObj, true);
+                                    SafeLog.d("MorpheLocation", "Invoked map." + setMyLocName + "(true)");
+                                }
                             }
                         } catch (Throwable ignored) {}
 
@@ -551,45 +567,18 @@ public class PhotosMapHelper {
                                 sContinuousListener = null;
                             }
                             try {
-                                Class<?> latLngClass = Class.forName("com.google.android.gms.maps.model.LatLng", true, clazz.getClassLoader());
-                                Object latLng = latLngClass.getConstructor(double.class, double.class)
-                                        .newInstance(loc.getLatitude(), loc.getLongitude());
+                                Class<?> latLngClass = ReflectionCache.findClassOrNull(
+                                        clazz.getClassLoader(), "com.google.android.gms.maps.model.LatLng");
+                                Constructor<?> latLngCtor = latLngClass != null
+                                        ? ReflectionCache.getConstructorOrNull(latLngClass, double.class, double.class)
+                                        : null;
+                                Object latLng = latLngCtor != null
+                                        ? latLngCtor.newInstance(loc.getLatitude(), loc.getLongitude())
+                                        : null;
 
                                 Object camUpdate = createCameraUpdate(clazz.getClassLoader(), latLng, 15.0f);
                                 if (camUpdate != null) {
-                                    boolean animated = false;
-                                    Class<?> cuClass = camUpdate.getClass();
-                                    for (Method m : mapObj.getClass().getMethods()) {
-                                        Class<?>[] pts = m.getParameterTypes();
-                                        if (pts.length == 2 && (pts[0].isAssignableFrom(cuClass) || cuClass.isAssignableFrom(pts[0]))
-                                                && (pts[1] == int.class || pts[1] == Integer.class)) {
-                                            try {
-                                                m.setAccessible(true);
-                                                m.invoke(mapObj, camUpdate, 500);
-                                                SafeLog.d("MorpheLocation", "Invoked map." + m.getName() + "(camUpdate, 500)");
-                                                animated = true;
-                                                break;
-                                            } catch (Throwable t) {
-                                                SafeLog.w("MorpheLocation", "Failed invoking " + m.getName() + "(camUpdate, 500)", t);
-                                            }
-                                        }
-                                    }
-                                    if (!animated) {
-                                        for (Method m : mapObj.getClass().getMethods()) {
-                                            Class<?>[] pts = m.getParameterTypes();
-                                            if (pts.length == 1 && (pts[0].isAssignableFrom(cuClass) || cuClass.isAssignableFrom(pts[0]))) {
-                                                try {
-                                                    m.setAccessible(true);
-                                                    m.invoke(mapObj, camUpdate);
-                                                    SafeLog.d("MorpheLocation", "Invoked map." + m.getName() + "(camUpdate)");
-                                                    animated = true;
-                                                    break;
-                                                } catch (Throwable t) {
-                                                    SafeLog.w("MorpheLocation", "Failed invoking " + m.getName() + "(camUpdate)", t);
-                                                }
-                                            }
-                                        }
-                                    }
+                                    animateCameraWithUpdate(mapObj, camUpdate);
                                 }
                             } catch (Throwable t) {
                                 SafeLog.w("MorpheLocation", "Camera animation failed", t);
@@ -622,7 +611,7 @@ public class PhotosMapHelper {
                                 } catch (Throwable ignored) {}
                             }
 
-                            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                            sMainHandler.postDelayed(() -> {
                                 sIsLocatingAnimation.set(false);
                             }, 600);
                         }
@@ -665,7 +654,7 @@ public class PhotosMapHelper {
             final boolean finalGps = isGpsEnabled;
             final boolean finalNetwork = isNetworkEnabled;
             final boolean finalFused = isFusedEnabled;
-            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            sMainHandler.post(() -> {
                 try {
                     if (sContinuousListener == null && !cameraAnimated.get()) {
                         sContinuousListener = new android.location.LocationListener() {
@@ -707,7 +696,7 @@ public class PhotosMapHelper {
                         }
                         SafeLog.d("MorpheLocation", "Registered single-burst LocationListener for map centering");
 
-                        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                        sMainHandler.postDelayed(() -> {
                             if (sContinuousListener != null) {
                                 try {
                                     lm.removeUpdates(sContinuousListener);
@@ -745,6 +734,38 @@ public class PhotosMapHelper {
         }
     }
 
+    private static void animateCameraWithUpdate(Object mapObj, Object camUpdate) {
+        Class<?> cuClass = camUpdate.getClass();
+        Method[] mapMethods = ReflectionCache.getMethods(mapObj.getClass());
+        for (Method m : mapMethods) {
+            Class<?>[] pts = m.getParameterTypes();
+            if (pts.length == 2 && (pts[0].isAssignableFrom(cuClass) || cuClass.isAssignableFrom(pts[0]))
+                    && (pts[1] == int.class || pts[1] == Integer.class)) {
+                try {
+                    setAccessibleSafe(m);
+                    m.invoke(mapObj, camUpdate, 500);
+                    SafeLog.d("MorpheLocation", "Invoked map." + m.getName() + "(camUpdate, 500)");
+                    return;
+                } catch (Throwable t) {
+                    SafeLog.w("MorpheLocation", "Failed invoking " + m.getName() + "(camUpdate, 500)", t);
+                }
+            }
+        }
+        for (Method m : mapMethods) {
+            Class<?>[] pts = m.getParameterTypes();
+            if (pts.length == 1 && (pts[0].isAssignableFrom(cuClass) || cuClass.isAssignableFrom(pts[0]))) {
+                try {
+                    setAccessibleSafe(m);
+                    m.invoke(mapObj, camUpdate);
+                    SafeLog.d("MorpheLocation", "Invoked map." + m.getName() + "(camUpdate)");
+                    return;
+                } catch (Throwable t) {
+                    SafeLog.w("MorpheLocation", "Failed invoking " + m.getName() + "(camUpdate)", t);
+                }
+            }
+        }
+    }
+
     private static boolean isGoogleMapDelegateBinder(android.os.IBinder b) {
         if (b == null) return false;
         try {
@@ -769,63 +790,55 @@ public class PhotosMapHelper {
         return true;
     }
 
+    private static android.os.IBinder asBinderFromValue(Object val) {
+        if (val instanceof android.os.IInterface) {
+            return ((android.os.IInterface) val).asBinder();
+        }
+        if (val instanceof android.os.IBinder) {
+            return (android.os.IBinder) val;
+        }
+        return null;
+    }
+
     private static android.os.IBinder extractMapBinder(Object mapObj) {
         if (mapObj == null) return null;
         try {
             android.os.IBinder fallback = null;
             for (Class<?> clazz = mapObj.getClass(); clazz != null && clazz != Object.class; clazz = clazz.getSuperclass()) {
-                for (java.lang.reflect.Field f : clazz.getDeclaredFields()) {
-                    f.setAccessible(true);
-                    Object val = f.get(mapObj);
+                for (Field f : ReflectionCache.getDeclaredFields(clazz)) {
+                    Object val = readFieldSafe(f, mapObj);
                     if (val == null) continue;
 
-                    if (val instanceof android.os.IInterface) {
-                        android.os.IBinder b = ((android.os.IInterface) val).asBinder();
-                        if (isGoogleMapDelegateBinder(b)) {
-                            SafeLog.d("MorpheLocation", "Found IGoogleMapDelegate directly: " + b);
-                            return b;
+                    android.os.IBinder direct = asBinderFromValue(val);
+                    if (direct != null) {
+                        if (isGoogleMapDelegateBinder(direct)) {
+                            SafeLog.d("MorpheLocation", "Found IGoogleMapDelegate: " + direct);
+                            return direct;
                         }
-                        if (fallback == null && isValidBinderCandidate(b)) fallback = b;
-                    } else if (val instanceof android.os.IBinder) {
-                        android.os.IBinder b = (android.os.IBinder) val;
-                        if (isGoogleMapDelegateBinder(b)) {
-                            SafeLog.d("MorpheLocation", "Found IGoogleMapDelegate IBinder: " + b);
-                            return b;
-                        }
-                        if (fallback == null && isValidBinderCandidate(b)) fallback = b;
-                    } else {
-                        try {
-                            java.lang.reflect.Field mRemote = val.getClass().getDeclaredField("mRemote");
-                            mRemote.setAccessible(true);
-                            Object remoteObj = mRemote.get(val);
-                            if (remoteObj instanceof android.os.IBinder) {
-                                android.os.IBinder b = (android.os.IBinder) remoteObj;
-                                if (isGoogleMapDelegateBinder(b)) {
-                                    SafeLog.d("MorpheLocation", "Found IGoogleMapDelegate in mRemote: " + b);
-                                    return b;
-                                }
-                                if (fallback == null && isValidBinderCandidate(b)) fallback = b;
-                            }
-                        } catch (Throwable ignored) {}
+                        if (fallback == null && isValidBinderCandidate(direct)) fallback = direct;
+                        continue;
+                    }
 
-                        for (java.lang.reflect.Field sf : val.getClass().getDeclaredFields()) {
-                            sf.setAccessible(true);
-                            Object sval = sf.get(val);
-                            if (sval instanceof android.os.IBinder) {
-                                android.os.IBinder b = (android.os.IBinder) sval;
-                                if (isGoogleMapDelegateBinder(b)) {
-                                    SafeLog.d("MorpheLocation", "Found IGoogleMapDelegate in subfield: " + b);
-                                    return b;
-                                }
-                                if (fallback == null && isValidBinderCandidate(b)) fallback = b;
-                            } else if (sval instanceof android.os.IInterface) {
-                                android.os.IBinder b = ((android.os.IInterface) sval).asBinder();
-                                if (isGoogleMapDelegateBinder(b)) {
-                                    SafeLog.d("MorpheLocation", "Found IGoogleMapDelegate in subfield IInterface: " + b);
-                                    return b;
-                                }
-                                if (fallback == null && isValidBinderCandidate(b)) fallback = b;
+                    Field mRemote = ReflectionCache.getDeclaredFieldOrNull(val.getClass(), "mRemote");
+                    Object remoteObj = readFieldSafe(mRemote, val);
+                    if (remoteObj instanceof android.os.IBinder) {
+                        android.os.IBinder b = (android.os.IBinder) remoteObj;
+                        if (isGoogleMapDelegateBinder(b)) {
+                            SafeLog.d("MorpheLocation", "Found IGoogleMapDelegate in mRemote: " + b);
+                            return b;
+                        }
+                        if (fallback == null && isValidBinderCandidate(b)) fallback = b;
+                    }
+
+                    for (Field sf : ReflectionCache.getDeclaredFields(val.getClass())) {
+                        Object sval = readFieldSafe(sf, val);
+                        android.os.IBinder sb = asBinderFromValue(sval);
+                        if (sb != null) {
+                            if (isGoogleMapDelegateBinder(sb)) {
+                                SafeLog.d("MorpheLocation", "Found IGoogleMapDelegate in subfield: " + sb);
+                                return sb;
                             }
+                            if (fallback == null && isValidBinderCandidate(sb)) fallback = sb;
                         }
                     }
                 }
@@ -844,10 +857,8 @@ public class PhotosMapHelper {
         if (mapObj == null) return null;
         try {
             for (Class<?> clazz = mapObj.getClass(); clazz != null && clazz != Object.class; clazz = clazz.getSuperclass()) {
-                for (java.lang.reflect.Field f : clazz.getDeclaredFields()) {
-                    f.setAccessible(true);
-                    Object val = f.get(mapObj);
-                    if (val == null) continue;
+                for (Field f : ReflectionCache.getDeclaredFields(clazz)) {
+                    Object val = readFieldSafe(f, mapObj);
                     if (val instanceof android.os.IInterface) {
                         android.os.IBinder b = ((android.os.IInterface) val).asBinder();
                         if (isGoogleMapDelegateBinder(b)) {
@@ -901,27 +912,20 @@ public class PhotosMapHelper {
                 target = ((android.os.IInterface) target).asBinder();
             }
             Class<?> clazz = target.getClass();
-            for (Method m : clazz.getMethods()) {
+            for (Method m : ReflectionCache.getMethods(clazz)) {
                 if ("setLocationSource".equals(m.getName()) && m.getParameterTypes().length == 1) {
-                    m.setAccessible(true);
+                    setAccessibleSafe(m);
                     m.invoke(target, locationSource);
                     SafeLog.d("MorpheLocation", "Invoked setLocationSource directly on " + clazz.getSimpleName());
                     break;
                 }
             }
-            java.lang.reflect.Field fDefault = null;
-            java.lang.reflect.Field fCurrent = null;
-            for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
-                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
-                    if ("defaultLocationEngine".equals(f.getName())) fDefault = f;
-                    if ("locationEngine".equals(f.getName())) fCurrent = f;
-                }
-            }
+            Field fDefault = ReflectionCache.findFieldInHierarchy(clazz, "defaultLocationEngine");
+            Field fCurrent = ReflectionCache.findFieldInHierarchy(clazz, "locationEngine");
             if (fDefault != null && fCurrent != null) {
-                fDefault.setAccessible(true);
-                fCurrent.setAccessible(true);
-                Object currentEngine = fCurrent.get(target);
+                Object currentEngine = readFieldSafe(fCurrent, target);
                 if (currentEngine != null) {
+                    setAccessibleSafe(fDefault);
                     fDefault.set(target, currentEngine);
                     SafeLog.d("MorpheLocation", "Successfully replaced defaultLocationEngine with SourceLocationEngine on " + clazz.getSimpleName());
                 }
@@ -953,23 +957,17 @@ public class PhotosMapHelper {
 
     private static boolean isMapObject(Object obj) {
         if (obj == null) return false;
-        Class<?> cls = obj.getClass();
-        for (Method m : cls.getMethods()) {
+        Method[] methods = ReflectionCache.getMethods(obj.getClass());
+        boolean hasLocation = false;
+        for (Method m : methods) {
             if (m.getReturnType() != null && m.getReturnType().getName().contains("CameraPosition")) {
                 return true;
             }
-        }
-        boolean hasLocationOrCamera = false;
-        for (Method m : cls.getMethods()) {
             if (m.getName().equals("f") && m.getParameterTypes().length == 1 && m.getParameterTypes()[0] == boolean.class) {
-                hasLocationOrCamera = true;
-            }
-            if ((m.getName().equals("t") || m.getName().equals("s") || m.getName().equals("r") || m.getName().equals("v") || m.getName().equals("u"))
-                    && (m.getParameterTypes().length == 1 || m.getParameterTypes().length == 2)) {
-                if (hasLocationOrCamera) return true;
+                hasLocation = true;
             }
         }
-        return hasLocationOrCamera;
+        return hasLocation;
     }
 
     private static Object findMapObject(Object mixin) {
@@ -977,33 +975,28 @@ public class PhotosMapHelper {
         Class<?> clazz = mixin.getClass();
         ensureMixinReflection(clazz);
         if (sMixinMapField != null) {
-            try {
-                Object boundMap = sMixinMapField.get(mixin);
-                if (boundMap != null) return boundMap;
-            } catch (Throwable ignored) {}
+            Object boundMap = readFieldSafe(sMixinMapField, mixin);
+            if (boundMap != null) return boundMap;
         }
-        for (java.lang.reflect.Field f : clazz.getDeclaredFields()) {
-            try {
-                f.setAccessible(true);
-                Object val = f.get(mixin);
-                if (val == null) continue;
+        for (Field f : ReflectionCache.getDeclaredFields(clazz)) {
+            Object val = readFieldSafe(f, mixin);
+            if (val == null) continue;
 
-                if (isMapObject(val)) {
-                    return val;
-                }
+            if (isMapObject(val)) {
+                return val;
+            }
 
-                for (Method m : val.getClass().getDeclaredMethods()) {
-                    if ((m.getName().equals("a") || m.getName().equals("get")) && m.getParameterTypes().length == 0) {
-                        try {
-                            m.setAccessible(true);
-                            Object inner = m.invoke(val);
-                            if (inner != null && isMapObject(inner)) {
-                                return inner;
-                            }
-                        } catch (Throwable ignored) {}
-                    }
+            for (Method m : ReflectionCache.getDeclaredMethods(val.getClass())) {
+                if ((m.getName().equals("a") || m.getName().equals("get")) && m.getParameterTypes().length == 0) {
+                    try {
+                        setAccessibleSafe(m);
+                        Object inner = m.invoke(val);
+                        if (inner != null && isMapObject(inner)) {
+                            return inner;
+                        }
+                    } catch (Throwable ignored) {}
                 }
-            } catch (Throwable ignored) {}
+            }
         }
         return null;
     }
@@ -1024,14 +1017,17 @@ public class PhotosMapHelper {
         String boundMethod = getBoundCameraUpdateZoomMethod();
         if (boundClass != null && !boundClass.isEmpty() && boundMethod != null && !boundMethod.isEmpty()) {
             try {
-                Class<?> c = cl != null ? cl.loadClass(boundClass) : Class.forName(boundClass);
-                Method m = c.getMethod(boundMethod, latLngClass, float.class);
-                m.setAccessible(true);
-                Object cu = m.invoke(null, latLng, zoom);
-                if (cu != null) {
-                    sCachedCameraUpdateFactoryClass = c;
-                    sCachedCameraUpdateZoomMethod = m;
-                    return cu;
+                Class<?> c = cl != null
+                        ? ReflectionCache.loadClassOrNull(cl, boundClass)
+                        : ReflectionCache.findClassOrNull(boundClass);
+                Method m = c != null ? ReflectionCache.getMethodOrNull(c, boundMethod, latLngClass, float.class) : null;
+                if (m != null) {
+                    Object cu = m.invoke(null, latLng, zoom);
+                    if (cu != null) {
+                        sCachedCameraUpdateFactoryClass = c;
+                        sCachedCameraUpdateZoomMethod = m;
+                        return cu;
+                    }
                 }
             } catch (Throwable ignored) {}
         }
@@ -1051,10 +1047,9 @@ public class PhotosMapHelper {
         };
         for (String clsName : knownClasses) {
             try {
-                Class<?> c = null;
-                try { c = Class.forName(clsName); } catch (Throwable ignored) {}
+                Class<?> c = ReflectionCache.findClassOrNull(clsName);
                 if (c == null && cl != null) {
-                    try { c = cl.loadClass(clsName); } catch (Throwable ignored) {}
+                    c = ReflectionCache.loadClassOrNull(cl, clsName);
                 }
                 if (c != null) {
                     Object cu = invokeCameraUpdateFactory(c, latLng, zoom, latLngClass);
@@ -1068,42 +1063,35 @@ public class PhotosMapHelper {
 
         if (cl != null) {
             try {
-                Class<?> current = cl.getClass();
-                java.lang.reflect.Field pathListField = null;
-                while (current != null && current != Object.class) {
-                    try {
-                        pathListField = current.getDeclaredField("pathList");
-                        break;
-                    } catch (NoSuchFieldException e) {
-                        current = current.getSuperclass();
-                    }
-                }
+                Field pathListField = ReflectionCache.findFieldInHierarchy(cl.getClass(), "pathList");
                 if (pathListField != null) {
-                    pathListField.setAccessible(true);
-                    Object pathList = pathListField.get(cl);
-                    java.lang.reflect.Field dexElementsField = pathList.getClass().getDeclaredField("dexElements");
-                    dexElementsField.setAccessible(true);
-                    Object[] dexElements = (Object[]) dexElementsField.get(pathList);
-                    for (Object element : dexElements) {
-                        java.lang.reflect.Field dexFileField = element.getClass().getDeclaredField("dexFile");
-                        dexFileField.setAccessible(true);
-                        dalvik.system.DexFile dexFile = (dalvik.system.DexFile) dexFileField.get(element);
-                        if (dexFile != null) {
-                            java.util.Enumeration<String> entries = dexFile.entries();
-                            while (entries.hasMoreElements()) {
-                                String className = entries.nextElement();
-                                int dotIdx = className.lastIndexOf('.');
-                                String simpleName = dotIdx >= 0 ? className.substring(dotIdx + 1) : className;
-                                if (simpleName.length() <= 4 || simpleName.endsWith("CameraUpdateFactory")) {
-                                    try {
-                                        Class<?> candidate = cl.loadClass(className);
-                                        Object cu = invokeCameraUpdateFactory(candidate, latLng, zoom, latLngClass);
-                                        if (cu != null) {
-                                            sCachedCameraUpdateFactoryClass = candidate;
-                                            SafeLog.d("MorpheLocation", "Discovered CameraUpdateFactory dynamically: " + className);
-                                            return cu;
-                                        }
-                                    } catch (Throwable ignored) {}
+                    Object pathList = readFieldSafe(pathListField, cl);
+                    Field dexElementsField = pathList != null
+                            ? ReflectionCache.getDeclaredFieldOrNull(pathList.getClass(), "dexElements")
+                            : null;
+                    Object[] dexElements = (Object[]) readFieldSafe(dexElementsField, pathList);
+                    if (dexElements != null) {
+                        for (Object element : dexElements) {
+                            if (element == null) continue;
+                            Field dexFileField = ReflectionCache.getDeclaredFieldOrNull(element.getClass(), "dexFile");
+                            dalvik.system.DexFile dexFile = (dalvik.system.DexFile) readFieldSafe(dexFileField, element);
+                            if (dexFile != null) {
+                                java.util.Enumeration<String> entries = dexFile.entries();
+                                while (entries.hasMoreElements()) {
+                                    String className = entries.nextElement();
+                                    int dotIdx = className.lastIndexOf('.');
+                                    String simpleName = dotIdx >= 0 ? className.substring(dotIdx + 1) : className;
+                                    if (simpleName.length() <= 4 || simpleName.endsWith("CameraUpdateFactory")) {
+                                        try {
+                                            Class<?> candidate = cl.loadClass(className);
+                                            Object cu = invokeCameraUpdateFactory(candidate, latLng, zoom, latLngClass);
+                                            if (cu != null) {
+                                                sCachedCameraUpdateFactoryClass = candidate;
+                                                SafeLog.d("MorpheLocation", "Discovered CameraUpdateFactory dynamically: " + className);
+                                                return cu;
+                                            }
+                                        } catch (Throwable ignored) {}
+                                    }
                                 }
                             }
                         }
@@ -1119,21 +1107,22 @@ public class PhotosMapHelper {
 
     private static Object invokeCameraUpdateFactory(Class<?> c, Object latLng, float zoom, Class<?> latLngClass) {
         try {
-            for (Method m : c.getMethods()) {
-                if (java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
+            Method[] methods = ReflectionCache.getMethods(c);
+            for (Method m : methods) {
+                if (Modifier.isStatic(m.getModifiers())) {
                     Class<?>[] pts = m.getParameterTypes();
                     if (pts.length == 2 && pts[0] == latLngClass && (pts[1] == float.class || pts[1] == Float.class)) {
-                        m.setAccessible(true);
+                        setAccessibleSafe(m);
                         Object cu = m.invoke(null, latLng, zoom);
                         if (cu != null) return cu;
                     }
                 }
             }
-            for (Method m : c.getMethods()) {
-                if (java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
+            for (Method m : methods) {
+                if (Modifier.isStatic(m.getModifiers())) {
                     Class<?>[] pts = m.getParameterTypes();
                     if (pts.length == 1 && pts[0] == latLngClass) {
-                        m.setAccessible(true);
+                        setAccessibleSafe(m);
                         Object cu = m.invoke(null, latLng);
                         if (cu != null) return cu;
                     }
@@ -1147,56 +1136,46 @@ public class PhotosMapHelper {
         if (mixinObj == null) return null;
         try {
             Class<?> mixinClass = mixinObj.getClass();
-            Context context = null;
-            for (java.lang.reflect.Field f : mixinClass.getDeclaredFields()) {
-                if (Context.class.isAssignableFrom(f.getType())) {
-                    f.setAccessible(true);
-                    context = (Context) f.get(mixinObj);
-                    break;
+            ensureMixinReflection(mixinClass);
+            Context context = (Context) readFieldSafe(sMixinContextField, mixinObj);
+            if (context == null) {
+                for (Field f : ReflectionCache.getDeclaredFields(mixinClass)) {
+                    if (Context.class.isAssignableFrom(f.getType())) {
+                        context = (Context) readFieldSafe(f, mixinObj);
+                        break;
+                    }
                 }
             }
-            if (context == null) return null;
-            Activity activity = null;
-            Context cur = context;
-            while (cur instanceof android.content.ContextWrapper) {
-                if (cur instanceof Activity) {
-                    activity = (Activity) cur;
-                    break;
-                }
-                cur = ((android.content.ContextWrapper) cur).getBaseContext();
-            }
+            Activity activity = unwrapActivity(context);
             if (activity == null) return null;
 
+            String idleMethod = getBoundMapExploreCameraIdleMethod();
+            boolean hasIdleMethod = idleMethod != null && !idleMethod.isEmpty();
             for (Class<?> c = activity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
-                    f.setAccessible(true);
-                    Object val = f.get(activity);
+                for (Field f : ReflectionCache.getDeclaredFields(c)) {
+                    Object val = readFieldSafe(f, activity);
                     if (val != null) {
                         String valCls = val.getClass().getName().toLowerCase(Locale.ROOT);
                         if (valCls.contains("mapexplore")) {
                             SafeLog.d("MorpheLocation", "Found MapExploreController by name: " + f.getName() + " (" + val.getClass().getName() + ")");
                             return val;
                         }
-                        try {
-                            String idleMethod = getBoundMapExploreCameraIdleMethod();
-                            if (idleMethod != null && !idleMethod.isEmpty()) {
-                                val.getClass().getDeclaredMethod(idleMethod);
-                                SafeLog.d("MorpheLocation", "Found MapExploreController in field: " + f.getName() + " (" + val.getClass().getName() + ")");
-                                return val;
-                            }
-                        } catch (NoSuchMethodException ignored) {}
+                        if (hasIdleMethod && ReflectionCache.getDeclaredMethodOrNull(val.getClass(), idleMethod) != null) {
+                            SafeLog.d("MorpheLocation", "Found MapExploreController in field: " + f.getName() + " (" + val.getClass().getName() + ")");
+                            return val;
+                        }
                     }
                 }
             }
 
             try {
-                Class<?> faClass = Class.forName("androidx.fragment.app.FragmentActivity");
-                if (faClass.isInstance(activity)) {
-                    Method mGetFM = faClass.getMethod("getSupportFragmentManager");
-                    Object fm = mGetFM.invoke(activity);
+                Class<?> faClass = ReflectionCache.findClassOrNull("androidx.fragment.app.FragmentActivity");
+                if (faClass != null && faClass.isInstance(activity)) {
+                    Method mGetFM = ReflectionCache.getMethodOrNull(faClass, "getSupportFragmentManager");
+                    Object fm = mGetFM != null ? mGetFM.invoke(activity) : null;
                     if (fm != null) {
-                        Method mGetFrags = fm.getClass().getMethod("getFragments");
-                        java.util.List<?> frags = (java.util.List<?>) mGetFrags.invoke(fm);
+                        Method mGetFrags = ReflectionCache.getMethodOrNull(fm.getClass(), "getFragments");
+                        java.util.List<?> frags = mGetFrags != null ? (java.util.List<?>) mGetFrags.invoke(fm) : null;
                         if (frags != null) {
                             for (Object frag : frags) {
                                 if (frag != null && frag.getClass().getName().toLowerCase(Locale.ROOT).contains("mapexplore")) {
@@ -1223,12 +1202,7 @@ public class PhotosMapHelper {
         Object delegate = sGoogleMapDelegate;
         if (delegate == null) return;
         try {
-            android.os.IBinder serverBinder = null;
-            if (delegate instanceof android.os.IInterface) {
-                serverBinder = ((android.os.IInterface) delegate).asBinder();
-            } else if (delegate instanceof android.os.IBinder) {
-                serverBinder = (android.os.IBinder) delegate;
-            }
+            android.os.IBinder serverBinder = asBinderFromValue(delegate);
 
             SafeLog.d("MorpheLocation",
                     "triggerGmsCameraIdle: serverBinder=" +
@@ -1238,8 +1212,8 @@ public class PhotosMapHelper {
             if (serverBinder != null && sDumpedGoogleMapImplFields.compareAndSet(false, true)) {
                 StringBuilder sb = new StringBuilder("GoogleMapImpl fields: ");
                 for (Class<?> c = serverBinder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                    for (java.lang.reflect.Field f : c.getDeclaredFields()) {
-                        f.setAccessible(true);
+                    for (Field f : ReflectionCache.getDeclaredFields(c)) {
+                        setAccessibleSafe(f);
                         Object val;
                         try { val = f.get(serverBinder); } catch (Throwable e) { val = "<err>"; }
                         sb.append(f.getName()).append("=").append(val == null ? "null" : val.getClass().getSimpleName()).append(", ");
@@ -1252,24 +1226,13 @@ public class PhotosMapHelper {
             if (delegate != serverBinder && searchAndFireCameraIdleListener(delegate)) return;
 
             if (serverBinder != null) {
-                for (Method m : serverBinder.getClass().getDeclaredMethods()) {
-                    if ("onCameraIdle".equals(m.getName()) && m.getParameterTypes().length == 0) {
-                        m.setAccessible(true);
+                for (Class<?> c = serverBinder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                    Method m = ReflectionCache.getDeclaredMethodOrNull(c, "onCameraIdle");
+                    if (m != null) {
                         m.invoke(serverBinder);
                         SafeLog.d("MorpheLocation",
-                                "triggerGmsCameraIdle: called onCameraIdle() directly on GoogleMapImpl");
+                                "triggerGmsCameraIdle: called onCameraIdle() on " + c.getSimpleName());
                         return;
-                    }
-                }
-                for (Class<?> c = serverBinder.getClass().getSuperclass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                    for (Method m : c.getDeclaredMethods()) {
-                        if ("onCameraIdle".equals(m.getName()) && m.getParameterTypes().length == 0) {
-                            m.setAccessible(true);
-                            m.invoke(serverBinder);
-                            SafeLog.d("MorpheLocation",
-                                    "triggerGmsCameraIdle: called onCameraIdle() on superclass " + c.getSimpleName());
-                            return;
-                        }
                     }
                 }
             }
@@ -1283,19 +1246,11 @@ public class PhotosMapHelper {
 
     private static boolean searchAndFireCameraIdleListener(Object obj) {
         for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
-                f.setAccessible(true);
-                Object val;
-                try { val = f.get(obj); } catch (Throwable ignored) { continue; }
+            for (Field f : ReflectionCache.getDeclaredFields(c)) {
+                Object val = readFieldSafe(f, obj);
                 if (val == null) continue;
 
-                android.os.IBinder binder = null;
-                if (val instanceof android.os.IBinder) {
-                    binder = (android.os.IBinder) val;
-                } else if (val instanceof android.os.IInterface) {
-                    binder = ((android.os.IInterface) val).asBinder();
-                }
-
+                android.os.IBinder binder = asBinderFromValue(val);
                 if (binder != null) {
                     String descriptor = null;
                     try { descriptor = binder.getInterfaceDescriptor(); } catch (Throwable ignored) {}
@@ -1303,12 +1258,14 @@ public class PhotosMapHelper {
                         SafeLog.d("MorpheLocation",
                                 "searchAndFire: found CameraIdle listener in field " + f.getName() +
                                 " descriptor=" + descriptor + " on " + c.getSimpleName());
-                        try {
-                            Method m = val.getClass().getMethod("onCameraIdle");
-                            m.invoke(val);
-                            SafeLog.d("MorpheLocation", "searchAndFire: invoked via reflection");
-                            return true;
-                        } catch (NoSuchMethodException | IllegalAccessException | java.lang.reflect.InvocationTargetException ignored) {}
+                        Method m = ReflectionCache.getMethodOrNull(val.getClass(), "onCameraIdle");
+                        if (m != null) {
+                            try {
+                                m.invoke(val);
+                                SafeLog.d("MorpheLocation", "searchAndFire: invoked via reflection");
+                                return true;
+                            } catch (IllegalAccessException | java.lang.reflect.InvocationTargetException ignored) {}
+                        }
                         try {
                             android.os.Parcel data = android.os.Parcel.obtain();
                             android.os.Parcel reply = android.os.Parcel.obtain();

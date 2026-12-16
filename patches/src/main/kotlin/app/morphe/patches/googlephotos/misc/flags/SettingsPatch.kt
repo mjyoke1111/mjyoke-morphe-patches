@@ -4,8 +4,9 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.morphe.patcher.patch.bytecodePatch
-import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.resource.hasResourceId
 import app.morphe.patcher.resource.resourceId
@@ -21,7 +22,7 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import org.w3c.dom.Element
 import java.util.logging.Logger
 
-private val settingsThemeResourcePatch = resourcePatch {
+private val settingsThemeResourcePatch = patch {
     execute {
         document("AndroidManifest.xml").use { doc ->
             val activities = doc.getElementsByTagName("activity")
@@ -40,7 +41,7 @@ private val settingsThemeResourcePatch = resourcePatch {
 }
 
 @Suppress("unused")
-val settingsPatch = bytecodePatch(
+val settingsPatch = patch(
     name = "Morphe settings",
     description = "Adds the in-app Morphe Settings hub inside Google Photos Settings, " +
         "including diagnostics, session logs, and shared settings screens for other Morphe patches.",

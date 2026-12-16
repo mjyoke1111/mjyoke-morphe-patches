@@ -8,13 +8,14 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.morphe.patcher.patch.BytecodePatchBuilder
-import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.Patch
-import app.morphe.patcher.patch.ResourcePatchBuilder
-import app.morphe.patcher.patch.ResourcePatchContext
-import app.morphe.patcher.patch.bytecodePatch
-import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.patch.PatchDefinition
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.classDefForEach
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.InstallerType
 import app.morphe.patcher.patch.Option
 import app.morphe.patcher.patch.PatchAvailability
@@ -106,10 +107,10 @@ fun gmsCoreSupportPatch(
     mainActivityOnCreateFingerprint: Fingerprint,
     extensionPatch: Patch,
     gmsCoreSupportResourcePatchFactory: () -> Patch,
-    executeBlock: BytecodePatchContext.() -> Unit = {},
-    finalizeBlock: BytecodePatchContext.() -> Unit = {},
-    block: BytecodePatchBuilder.() -> Unit = {},
-) = bytecodePatch(
+    executeBlock: () -> Unit = {},
+    finalizeBlock: () -> Unit = {},
+    block: PatchDefinition.() -> Unit = {},
+) = patch(
     name = "GmsCore support",
     description = "Enables GmsCore / MicroG support and renames package for non-root installs. " +
         "Leave enabled for standard non-root installs; disable only for rooted system installs using genuine Google Play Services.",
@@ -127,7 +128,7 @@ fun gmsCoreSupportPatch(
         extensionPatch,
     )
 
-    fun BytecodePatchContext.transformStringReferences(transform: (str: String) -> String?) = classDefForEach {
+    fun transformStringReferences(transform: (str: String) -> String?) = classDefForEach {
         val mutableClass by lazy {
             mutableClassDefBy(it)
         }
@@ -224,7 +225,7 @@ fun gmsCoreSupportPatch(
         }
     }
 
-    fun BytecodePatchContext.transformPrimeMethod(packageName: String) {
+    fun transformPrimeMethod(packageName: String) {
         primeMethodFingerprint!!.method.apply {
             var register = 2
 
@@ -772,9 +773,9 @@ fun gmsCoreSupportResourcePatch(
     toPackageName: String,
     spoofedPackageSignature: String,
     screen: BasePreferenceScreen.Screen,
-    executeBlock: ResourcePatchContext.() -> Unit = {},
-    block: ResourcePatchBuilder.() -> Unit = {},
-) = resourcePatch {
+    executeBlock: () -> Unit = {},
+    block: PatchDefinition.() -> Unit = {},
+) = patch {
     execute {
         /**
          * Add metadata to manifest to support spoofing the package name and signature of GmsCore.
@@ -832,7 +833,7 @@ fun gmsCoreSupportResourcePatch(
          */
         fun patchManifest() {
             val gmsPkgElement = "<package android:name=\"$GMS_CORE_VENDOR_GROUP_ID.android.gms\"/>"
-            val manifest = get("AndroidManifest.xml")
+            val manifest = resourceFile("AndroidManifest.xml")
             var text = manifest.readText().replace(
                 "com.google.android.c2dm",
                 "$GMS_CORE_VENDOR_GROUP_ID.android.c2dm",

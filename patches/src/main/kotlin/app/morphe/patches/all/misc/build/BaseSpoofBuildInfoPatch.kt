@@ -7,7 +7,7 @@ package app.morphe.patches.all.misc.build
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.patch
 import app.morphe.patches.all.misc.transformation.transformInstructionsPatch
 import app.morphe.patcher.util.getReference
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -53,7 +53,7 @@ private fun String.isSpoofExcluded() =
     EXCLUDED_TYPE_PREFIXES.any { startsWith(it) } ||
     EXCLUDED_TYPE_SEGMENTS.any { contains(it) }
 
-fun baseSpoofBuildInfoPatch(buildInfoSupplier: () -> BuildInfo) = bytecodePatch {
+fun baseSpoofBuildInfoPatch(buildInfoSupplier: () -> BuildInfo) = patch {
     val replacements by lazy {
         with(buildInfoSupplier()) {
             buildMap {

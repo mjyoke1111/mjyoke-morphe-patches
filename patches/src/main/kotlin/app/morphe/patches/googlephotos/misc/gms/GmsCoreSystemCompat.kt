@@ -4,13 +4,18 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.morphe.patcher.patch.BytecodePatchContext
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.classDefForEach
+import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patches.googlephotos.misc.gms.Constants.PHOTOS_PACKAGE_NAME
 import app.morphe.util.findMutableMethodOf
 import app.morphe.patcher.util.getReference
 import app.morphe.util.indexOfFirstInstructionOrThrow
 import app.morphe.patcher.util.returnEarly
+import app.morphe.util.stringConstantOrNull
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.ClassDef
+import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -20,38 +25,54 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import java.util.logging.Logger
 
-internal fun BytecodePatchContext.applyGmsCoreSystemCompat() {
-    // 1. Fast metadata scan: Google Play Services availability & signature check hooks
-    classDefForEach { classDef ->
-        val mutableClass by lazy { mutableClassDefBy(classDef) }
+internal class GmsCoreSystemCompatScan(
+    val availabilityTargets: MutableList<Pair<ClassDef, Method>> = ArrayList(),
+    val signatureTargets: MutableList<Pair<ClassDef, Method>> = ArrayList(),
+)
 
-        classDef.methods.forEach classLoop@{ method ->
-            // Check A: Google Play Services availability check
-            val isAvailabilityCheck = method.returnType == "I" &&
-                (
-                    (method.parameterTypes.size == 2 && method.parameterTypes[0] == "Landroid/content/Context;" && method.parameterTypes[1] == "I") ||
+internal fun ClassDef.collectGmsCompatTargets(scan: GmsCoreSystemCompatScan) {
+    for (method in methods) {
+        val isAvailabilityCheck = method.returnType == "I" &&
+            (
+                (method.parameterTypes.size == 2 && method.parameterTypes[0] == "Landroid/content/Context;" && method.parameterTypes[1] == "I") ||
                     (method.parameterTypes.size == 1 && method.parameterTypes[0] == "Landroid/content/Context;")
                 )
-            if (isAvailabilityCheck) {
-                val impl = method.implementation
-                if (impl != null && impl.instructions.any { instr ->
-                    val str = (instr.getReference<StringReference>())?.string
-                    str?.contains("android.gms") == true || str?.contains("GooglePlayServices") == true
-                }) {
-                    mutableClass.findMutableMethodOf(method).returnEarly(0)
-                    return@classLoop
-                }
+        if (isAvailabilityCheck) {
+            val insns = method.implementation?.instructions
+            if (insns != null && insns.any { instr ->
+                val str = instr.stringConstantOrNull()
+                str != null && (str.contains("android.gms") || str.contains("GooglePlayServices"))
             }
-
-            // Check B: PackageInfo signature verification
-            val isSignatureCheck = method.returnType == "Z" &&
-                method.parameterTypes.size in 1..2 &&
-                method.parameterTypes[0] == "Landroid/content/pm/PackageInfo;"
-            if (isSignatureCheck) {
-                mutableClass.findMutableMethodOf(method).returnEarly(true)
-                return@classLoop
+            ) {
+                scan.availabilityTargets.add(this to method)
+                continue
             }
         }
+
+        val isSignatureCheck = method.returnType == "Z" &&
+            method.parameterTypes.size in 1..2 &&
+            method.parameterTypes[0] == "Landroid/content/pm/PackageInfo;"
+        if (isSignatureCheck) {
+            scan.signatureTargets.add(this to method)
+        }
+    }
+}
+
+internal fun applyGmsCoreSystemCompat(preScanned: GmsCoreSystemCompatScan? = null) {
+    // 1. Fast metadata scan: Google Play Services availability & signature check hooks
+    val scan = if (preScanned != null) {
+        preScanned
+    } else {
+        GmsCoreSystemCompatScan().also { collected ->
+            classDefForEach { classDef -> classDef.collectGmsCompatTargets(collected) }
+        }
+    }
+
+    for ((classDef, method) in scan.availabilityTargets) {
+        mutableClassDefBy(classDef).findMutableMethodOf(method).returnEarly(0)
+    }
+    for ((classDef, method) in scan.signatureTargets) {
+        mutableClassDefBy(classDef).findMutableMethodOf(method).returnEarly(true)
     }
 
     // 2. Disable the AccountValidityMonitor check that runs on resume

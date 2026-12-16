@@ -22,18 +22,13 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Outline;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.app.KeyguardManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
@@ -51,7 +46,6 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -63,7 +57,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ProgressBar;
-import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.util.Pair;
 import android.widget.HorizontalScrollView;
@@ -71,7 +64,6 @@ import android.media.MediaScannerConnection;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.util.TypedValue;
 import android.util.Size;
 import android.media.ThumbnailUtils;
 import android.provider.MediaStore;
@@ -110,6 +102,7 @@ import app.morphe.extension.shared.diagnostics.DiagnosticRedactor;
 import app.morphe.extension.shared.patches.toolkit.similarity.DuplicateFinder;
 import app.morphe.extension.shared.requests.TrustedGoogleMedia;
 import app.morphe.extension.shared.patches.PhenotypeFlagManager;
+import app.morphe.extension.shared.patches.ToolkitUiBuilder;
 import app.morphe.extension.shared.settings.MorpheUiPrimitives.MaterialVectorDrawable;
 import app.morphe.extension.shared.settings.MorpheUiPrimitives.Theme;
 
@@ -222,17 +215,8 @@ public class NativeToolkitDialog {
 
         boolean isLarge = PhenotypeFlagManager.isLargeScreen(activity);
 
-        Dialog dialog = isLarge ? new Dialog(activity) : new Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        int statusBarHeight = 0;
-        int sbResId = activity.getResources().getIdentifier("status_bar_height", "dimen", "android");
-        if (sbResId > 0) {
-            statusBarHeight = activity.getResources().getDimensionPixelSize(sbResId);
-        }
-        if (statusBarHeight <= 0) {
-            statusBarHeight = (int) (28 * density);
-        }
+        Dialog dialog = ToolkitUiBuilder.createDialog(activity, true, isLarge);
+        int statusBarHeight = ToolkitUiBuilder.resolveStatusBarHeight(activity, density);
 
         Window window = dialog.getWindow();
         if (window != null && !isLarge) {
@@ -243,16 +227,9 @@ public class NativeToolkitDialog {
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         if (isLarge) {
-            root.setBackground(createRoundedDrawable(theme.surface, 28 * density));
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                root.setOutlineProvider(new ViewOutlineProvider() {
-                    @Override
-                    public void getOutline(View view, Outline outline) {
-                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), 28 * density);
-                    }
-                });
-                root.setClipToOutline(true);
-            }
+            float shellRadius = ToolkitUiBuilder.dpF(28f, density);
+            root.setBackground(ToolkitUiBuilder.roundedDrawable(theme.surface, shellRadius));
+            ToolkitUiBuilder.clipToRoundedRect(root, shellRadius);
         } else {
             root.setBackgroundColor(theme.surface);
         }
@@ -265,54 +242,6 @@ public class NativeToolkitDialog {
         // ─────────────────────────────────────────────────────────────────────
         // Top Header Bar
         // ─────────────────────────────────────────────────────────────────────
-        LinearLayout topBar = new LinearLayout(activity);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        int tbPad = (int) (16 * density);
-        int tbPadV = (int) (8 * density);
-        int initialTopPadding = isLarge ? tbPadV : (statusBarHeight + tbPadV);
-        topBar.setPadding(tbPad, initialTopPadding, tbPad, tbPadV);
-
-        if (!isLarge) {
-            Drawable backDrawable = PhenotypeFlagManager.getStockDrawable(activity, "quantum_gm_ic_arrow_back_vd_theme_24", theme.textPrimary);
-            if (backDrawable == null) {
-                backDrawable = new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_ARROW_BACK, theme.textPrimary);
-            }
-            View btnBack = MorpheUiPrimitives.createHeaderIconButton(
-                    activity, backDrawable, density, theme, "Navigate back", dialog::dismiss);
-            ((LinearLayout.LayoutParams) btnBack.getLayoutParams()).setMargins((int) (-8 * density), 0, (int) (4 * density), 0);
-            topBar.addView(btnBack);
-        } else {
-            FrameLayout iconContainer = new FrameLayout(activity);
-            int icBox = (int) (34 * density);
-            LinearLayout.LayoutParams icBoxLp = new LinearLayout.LayoutParams(icBox, icBox);
-            icBoxLp.setMargins(0, 0, (int) (10 * density), 0);
-            iconContainer.setLayoutParams(icBoxLp);
-            GradientDrawable icBg = new GradientDrawable();
-            icBg.setCornerRadius(10 * density);
-            icBg.setColor(theme.surfaceContainer);
-            iconContainer.setBackground(icBg);
-
-            ImageView ivLead = new ImageView(activity);
-            ivLead.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_TOOLKIT, theme.primary));
-            int ivLeadSize = (int) (20 * density);
-            FrameLayout.LayoutParams ivLeadLp = new FrameLayout.LayoutParams(ivLeadSize, ivLeadSize, Gravity.CENTER);
-            ivLead.setLayoutParams(ivLeadLp);
-            iconContainer.addView(ivLead);
-            topBar.addView(iconContainer);
-        }
-
-        LinearLayout titleCol = new LinearLayout(activity);
-        titleCol.setOrientation(LinearLayout.VERTICAL);
-        titleCol.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView tvTitle = new TextView(activity);
-        tvTitle.setText("Google Photos Toolkit");
-        tvTitle.setTextSize(18f);
-        tvTitle.setTextColor(theme.textPrimary);
-        tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        titleCol.addView(tvTitle);
-
         if (currentAccount == null) {
             currentAccount = StorageScanner.getActiveAccount(activity);
         }
@@ -329,13 +258,15 @@ public class NativeToolkitDialog {
             }
         });
 
-        TextView tvSub = new TextView(activity);
+        int tbPad = ToolkitUiBuilder.dp(16f, density);
+        int tbPadV = ToolkitUiBuilder.dp(8f, density);
         String accLabel = currentAccount != null ? currentAccount.accountName : "No Account";
-        tvSub.setText(accLabel + " (Active Account)");
-        tvSub.setTextSize(11.5f);
-        tvSub.setTextColor(theme.textSecondary);
-        titleCol.addView(tvSub);
-        topBar.addView(titleCol);
+        ToolkitUiBuilder.DialogHeaderBar headerBar = ToolkitUiBuilder.createDialogHeaderBar(
+                activity, density, theme, isLarge, statusBarHeight, 8,
+                MaterialVectorDrawable.TYPE_TOOLKIT, "Google Photos Toolkit", 18f,
+                Typeface.create("sans-serif-medium", Typeface.BOLD),
+                accLabel + " (Active Account)", dialog::dismiss);
+        LinearLayout topBar = headerBar.root;
 
         View btnRefresh = MorpheUiPrimitives.createHeaderIconButton(
                 activity,
@@ -383,10 +314,7 @@ public class NativeToolkitDialog {
         syncHubSwitcher.run();
 
         // Divider
-        View divTop = new View(activity);
-        divTop.setBackgroundColor(theme.outline);
-        divTop.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (1 * density)));
-        root.addView(divTop);
+        root.addView(ToolkitUiBuilder.createDivider(activity, theme.outline, false, ToolkitUiBuilder.dp(1f, density)));
 
         // ─────────────────────────────────────────────────────────────────────
         // Main Container (Adaptive Dual-Pane for Tablets, Single-Pane for Phones)
@@ -610,9 +538,7 @@ public class NativeToolkitDialog {
                 leftPane.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 leftScroll.addView(leftPane);
 
-                View centerDivider = new View(activity);
-                centerDivider.setBackgroundColor(theme.outline);
-                centerDivider.setLayoutParams(new LinearLayout.LayoutParams((int) (1 * density), ViewGroup.LayoutParams.MATCH_PARENT));
+                View centerDivider = ToolkitUiBuilder.createDivider(activity, theme.outline, true, ToolkitUiBuilder.dp(1f, density));
 
                 ScrollView rightScroll = new ScrollView(activity);
                 rightScroll.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.0f));
@@ -678,33 +604,19 @@ public class NativeToolkitDialog {
         tvExportBanner.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         exportBanner.addView(tvExportBanner);
 
-        TextView btnBannerResume = new TextView(activity);
-        btnBannerResume.setText("Resume");
-        btnBannerResume.setTextSize(12f);
-        btnBannerResume.setTypeface(null, Typeface.BOLD);
-        btnBannerResume.setTextColor(theme.onPrimary);
-        btnBannerResume.setGravity(Gravity.CENTER);
-        btnBannerResume.setMinimumHeight((int) (38 * density));
-        btnBannerResume.setBackground(createActionPillDrawable(theme.primary, 12 * density));
-        btnBannerResume.setPadding((int) (12 * density), (int) (6 * density), (int) (12 * density), (int) (6 * density));
+        TextView btnBannerResume = ToolkitUiBuilder.createActionPillButton(
+                activity, "Resume", 12f, theme.onPrimary, theme.primary, 12f, 12f, 6f, 38, density);
         LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        brLp.leftMargin = (int) (8 * density);
+        brLp.leftMargin = ToolkitUiBuilder.dp(8f, density);
         btnBannerResume.setLayoutParams(brLp);
         btnBannerResume.setOnClickListener(v -> ExportForegroundService.resumeExport(activity));
         exportBanner.addView(btnBannerResume);
 
-        TextView btnBannerQueue = new TextView(activity);
-        btnBannerQueue.setText("View Queue");
-        btnBannerQueue.setTextSize(12f);
-        btnBannerQueue.setTypeface(null, Typeface.BOLD);
-        btnBannerQueue.setTextColor(theme.textPrimary);
-        btnBannerQueue.setGravity(Gravity.CENTER);
-        btnBannerQueue.setMinimumHeight((int) (38 * density));
-        btnBannerQueue.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                theme.surfaceContainer, 0x225AE3CF, theme.cardBorder, (int) Math.max(1, density), 12 * density));
-        btnBannerQueue.setPadding((int) (12 * density), (int) (6 * density), (int) (12 * density), (int) (6 * density));
+        TextView btnBannerQueue = ToolkitUiBuilder.createOutlinedPillButton(
+                activity, "View Queue", 12f, theme.textPrimary, theme.surfaceContainer, theme.cardBorder,
+                12f, 12f, 6f, 38, density);
         LinearLayout.LayoutParams bqLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bqLp.leftMargin = (int) (8 * density);
+        bqLp.leftMargin = ToolkitUiBuilder.dp(8f, density);
         btnBannerQueue.setLayoutParams(bqLp);
         btnBannerQueue.setOnClickListener(v -> ExportQueueDialog.show(activity, density, theme));
         exportBanner.addView(btnBannerQueue);
@@ -765,58 +677,13 @@ public class NativeToolkitDialog {
         // ─────────────────────────────────────────────────────────────────────
         // STEP 1: CHOOSE SOURCE (Collapsible)
         // ─────────────────────────────────────────────────────────────────────
-        LinearLayout sourceHeaderRow = new LinearLayout(activity);
-        sourceHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
-        sourceHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
-        sourceHeaderRow.setMinimumHeight((int) (48 * density));
-        sourceHeaderRow.setPadding(0, (int) (10 * density), 0, (int) (8 * density));
-        sourceHeaderRow.setClickable(true);
-        sourceHeaderRow.setFocusable(true);
-
-        TextView badge1 = new TextView(activity);
-        badge1.setText("1");
-        badge1.setTextSize(11f);
-        badge1.setTypeface(null, Typeface.BOLD);
-        badge1.setTextColor(theme.onPrimary);
-        badge1.setGravity(Gravity.CENTER);
-        int b1Size = (int) (20 * density);
-        LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(b1Size, b1Size);
-        b1Lp.rightMargin = (int) (8 * density);
-        badge1.setLayoutParams(b1Lp);
-        badge1.setBackground(createRoundedDrawable(theme.primary, 10 * density));
-        sourceHeaderRow.addView(badge1);
-
-        TextView tvSourceTitle = new TextView(activity);
-        tvSourceTitle.setText("Choose Source");
-        tvSourceTitle.setTextSize(14f);
-        tvSourceTitle.setTypeface(null, Typeface.BOLD);
-        tvSourceTitle.setTextColor(theme.textPrimary);
-        sourceHeaderRow.addView(tvSourceTitle);
-
-        TextView tvSourceActiveBadge = new TextView(activity);
-        tvSourceActiveBadge.setText(currentCriteria.source.displayName);
-        tvSourceActiveBadge.setTextSize(10.5f);
-        tvSourceActiveBadge.setTypeface(null, Typeface.BOLD);
-        tvSourceActiveBadge.setTextColor(theme.onPrimaryContainer);
-        tvSourceActiveBadge.setBackground(createRoundedDrawable(theme.primaryContainer, 10 * density));
-        int sabPadH = (int) (7 * density);
-        int sabPadV = (int) (2 * density);
-        tvSourceActiveBadge.setPadding(sabPadH, sabPadV, sabPadH, sabPadV);
-        LinearLayout.LayoutParams sabLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sabLp.leftMargin = (int) (8 * density);
-        tvSourceActiveBadge.setLayoutParams(sabLp);
+        ToolkitUiBuilder.CollapsibleSectionHeader sourceHeader = ToolkitUiBuilder.createCollapsibleSectionHeader(
+                activity, "1", "Choose Source", currentCriteria.source.displayName,
+                theme.onPrimaryContainer, theme.primaryContainer, false, 0, density, theme);
+        LinearLayout sourceHeaderRow = sourceHeader.root;
+        TextView tvSourceActiveBadge = sourceHeader.activeBadge;
         tvSourceActiveBadge.setVisibility(View.GONE);
-        sourceHeaderRow.addView(tvSourceActiveBadge);
-
-        View sourceHeaderSpacer = new View(activity);
-        sourceHeaderRow.addView(sourceHeaderSpacer, new LinearLayout.LayoutParams(0, 0, 1f));
-
-        ImageView ivSourceChevron = new ImageView(activity);
-        ivSourceChevron.setTag("no_avatar");
-        ivSourceChevron.setContentDescription("collapse");
-        ivSourceChevron.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CHEVRON_UP, theme.textSecondary));
-        ivSourceChevron.setLayoutParams(new LinearLayout.LayoutParams((int) (20 * density), (int) (20 * density)));
-        sourceHeaderRow.addView(ivSourceChevron);
+        ImageView ivSourceChevron = sourceHeader.chevron;
 
         leftPane.addView(sourceHeaderRow);
 
@@ -861,22 +728,19 @@ public class NativeToolkitDialog {
 
                 boolean isSelected = (src == currentCriteria.source);
                 pill.setTextColor(isSelected ? theme.onPrimaryContainer : theme.textSecondary);
-                pill.setBackground(createRoundedDrawable(isSelected ? theme.primaryContainer : theme.surfaceContainer, 12 * density));
+                pill.setBackground(ToolkitUiBuilder.roundedDrawable(isSelected ? theme.primaryContainer : theme.surfaceContainer, ToolkitUiBuilder.dpF(12f, density)));
 
                 sourceViews.add(pill);
                 if (currentRow != null) currentRow.addView(pill);
             }
             if (currentRow != null) {
-                int remainder = sources.length % cols;
-                if (remainder != 0) {
-                    int missing = cols - remainder;
-                    for (int m = 0; m < missing; m++) {
-                        View spacer = new View(activity);
-                        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(0, 0, 1f);
-                        if (m < missing - 1) spLp.rightMargin = (int) (5 * density);
-                        spacer.setLayoutParams(spLp);
-                        currentRow.addView(spacer);
-                    }
+                int missing = ToolkitUiBuilder.computeGridSpacerCount(sources.length, cols);
+                for (int m = 0; m < missing; m++) {
+                    View spacer = new View(activity);
+                    LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(0, 0, 1f);
+                    if (m < missing - 1) spLp.rightMargin = ToolkitUiBuilder.dp(5f, density);
+                    spacer.setLayoutParams(spLp);
+                    currentRow.addView(spacer);
                 }
             }
             sourceSelectorContainer = sourceGrid;
@@ -907,12 +771,7 @@ public class NativeToolkitDialog {
                 pill.setLayoutParams(pLp);
 
                 boolean isSelected = (src == currentCriteria.source);
-                pill.setTextColor(isSelected ? theme.onPrimary : theme.textPrimary);
-                pill.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                        isSelected ? theme.primary : theme.surfaceContainer,
-                        0x225AE3CF,
-                        isSelected ? theme.primary : theme.cardBorder,
-                        (int) Math.max(1, density), 14 * density));
+                stylePhoneSourcePill(pill, isSelected, density, theme);
 
                 sourceViews.add(pill);
                 sourcePillsInner.addView(pill);
@@ -957,12 +816,7 @@ public class NativeToolkitDialog {
                     tvSourceActiveBadge.setText(src.displayName);
                     for (int j = 0; j < sources.length; j++) {
                         boolean sel = (sources[j] == currentCriteria.source);
-                        sourceViews.get(j).setTextColor(sel ? theme.onPrimary : theme.textPrimary);
-                        sourceViews.get(j).setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                                sel ? theme.primary : theme.surfaceContainer,
-                                0x225AE3CF,
-                                sel ? theme.primary : theme.cardBorder,
-                                (int) Math.max(1, density), 14 * density));
+                        stylePhoneSourcePill(sourceViews.get(j), sel, density, theme);
                     }
                     int count = updateFilterVisibility(activity, src, filterCardsRef[0], filtersAccordionContainerRef[0], density);
                     if (tvFiltersTitleRef[0] != null) {
@@ -988,63 +842,15 @@ public class NativeToolkitDialog {
         // ─────────────────────────────────────────────────────────────────────
         // STEP 2: CONFIGURE FILTERS (Collapsible Section + Active Filter Chips)
         // ─────────────────────────────────────────────────────────────────────
-        LinearLayout filterHeaderRow = new LinearLayout(activity);
-        filterHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
-        filterHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
-        filterHeaderRow.setMinimumHeight((int) (48 * density));
-        filterHeaderRow.setPadding(0, (int) (10 * density), 0, (int) (8 * density));
-        filterHeaderRow.setClickable(true);
-        filterHeaderRow.setFocusable(true);
-
-        TextView badge2 = new TextView(activity);
-        badge2.setText("2");
-        badge2.setTextSize(11f);
-        badge2.setTypeface(null, Typeface.BOLD);
-        badge2.setTextColor(theme.onPrimary);
-        badge2.setGravity(Gravity.CENTER);
-        int b2Size = (int) (20 * density);
-        LinearLayout.LayoutParams b2Lp = new LinearLayout.LayoutParams(b2Size, b2Size);
-        b2Lp.rightMargin = (int) (8 * density);
-        badge2.setLayoutParams(b2Lp);
-        badge2.setBackground(createRoundedDrawable(theme.primary, 10 * density));
-        filterHeaderRow.addView(badge2);
-
-        TextView tvFiltersTitle = new TextView(activity);
+        ToolkitUiBuilder.CollapsibleSectionHeader filterHeader = ToolkitUiBuilder.createCollapsibleSectionHeader(
+                activity, "2", "Configure Filters", "All Media (No filters)",
+                theme.textSecondary, theme.surfaceContainer, true, 6, density, theme);
+        LinearLayout filterHeaderRow = filterHeader.root;
+        TextView tvFiltersTitle = filterHeader.titleView;
         tvFiltersTitleRef[0] = tvFiltersTitle;
-        tvFiltersTitle.setText("Configure Filters");
-        tvFiltersTitle.setTextSize(14f);
-        tvFiltersTitle.setTypeface(null, Typeface.BOLD);
-        tvFiltersTitle.setTextColor(theme.textPrimary);
-        filterHeaderRow.addView(tvFiltersTitle);
-
-        TextView tvFiltersActiveBadge = new TextView(activity);
-        tvFiltersActiveBadge.setTextSize(10.5f);
-        tvFiltersActiveBadge.setTypeface(null, Typeface.BOLD);
-        tvFiltersActiveBadge.setTextColor(theme.textSecondary);
-        tvFiltersActiveBadge.setBackground(createRoundedDrawable(theme.surfaceContainer, 10 * density));
-        tvFiltersActiveBadge.setText("All Media (No filters)");
-        tvFiltersActiveBadge.setSingleLine(true);
-        tvFiltersActiveBadge.setEllipsize(TextUtils.TruncateAt.END);
-        int fabPadH = (int) (7 * density);
-        int fabPadV = (int) (2 * density);
-        tvFiltersActiveBadge.setPadding(fabPadH, fabPadV, fabPadH, fabPadV);
-        LinearLayout.LayoutParams fabLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        fabLp.leftMargin = (int) (8 * density);
-        fabLp.rightMargin = (int) (6 * density);
-        tvFiltersActiveBadge.setLayoutParams(fabLp);
+        TextView tvFiltersActiveBadge = filterHeader.activeBadge;
         tvFiltersActiveBadge.setVisibility(View.GONE);
-        filterHeaderRow.addView(tvFiltersActiveBadge);
-
-        View filterHeaderSpacer = new View(activity);
-        filterHeaderRow.addView(filterHeaderSpacer, new LinearLayout.LayoutParams(0, 0, 1f));
-
-        ImageView ivFiltersChevron = new ImageView(activity);
-        ivFiltersChevron.setTag("no_avatar");
-        ivFiltersChevron.setContentDescription("collapse");
-        ivFiltersChevron.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CHEVRON_UP, theme.textSecondary));
-        LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams((int) (20 * density), (int) (20 * density));
-        ivFiltersChevron.setLayoutParams(ivLp);
-        filterHeaderRow.addView(ivFiltersChevron);
+        ImageView ivFiltersChevron = filterHeader.chevron;
 
         leftPane.addView(filterHeaderRow);
 
@@ -1077,29 +883,23 @@ public class NativeToolkitDialog {
 
         // Scan / Filter Trigger Buttons
 
-        TextView btnResetFilters = new TextView(activity);
-        btnResetFilters.setText("Reset Filters");
-        btnResetFilters.setTextSize(13.5f);
-        btnResetFilters.setTypeface(null, Typeface.BOLD);
-        btnResetFilters.setTextColor(theme.textPrimary);
-        btnResetFilters.setGravity(Gravity.CENTER);
-        btnResetFilters.setMinimumHeight((int) (46 * density));
-        btnResetFilters.setPadding((int) (14 * density), (int) (10 * density), (int) (14 * density), (int) (10 * density));
-        btnResetFilters.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                theme.surfaceContainer, 0x225AE3CF, theme.cardBorder, (int) Math.max(1, density), 14 * density));
+        TextView btnResetFilters = ToolkitUiBuilder.createOutlinedPillButton(
+                activity, "Reset Filters", 13.5f, theme.textPrimary, theme.surfaceContainer, theme.cardBorder,
+                14f, 14f, 10f, 46, density);
         LinearLayout.LayoutParams rfLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        rfLp.rightMargin = (int) (8 * density);
+        rfLp.rightMargin = ToolkitUiBuilder.dp(8f, density);
         btnResetFilters.setLayoutParams(rfLp);
         filterActionRow.addView(btnResetFilters);
 
         LinearLayout btnApplyScan = new LinearLayout(activity);
         btnApplyScan.setOrientation(LinearLayout.HORIZONTAL);
         btnApplyScan.setGravity(Gravity.CENTER);
-        btnApplyScan.setMinimumHeight((int) (46 * density));
+        btnApplyScan.setMinimumHeight(ToolkitUiBuilder.dp(46f, density));
         btnApplyScan.setClickable(true);
         btnApplyScan.setFocusable(true);
-        btnApplyScan.setBackground(createActionPillDrawable(theme.primary, 14 * density));
-        btnApplyScan.setPadding((int) (16 * density), (int) (10 * density), (int) (16 * density), (int) (10 * density));
+        btnApplyScan.setBackground(ToolkitUiBuilder.actionPillDrawable(theme.primary, ToolkitUiBuilder.dpF(14f, density)));
+        btnApplyScan.setPadding(ToolkitUiBuilder.dp(16f, density), ToolkitUiBuilder.dp(10f, density),
+                ToolkitUiBuilder.dp(16f, density), ToolkitUiBuilder.dp(10f, density));
         btnApplyScan.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f));
 
         tvScanButtonLabel.setText("Apply & Scan");
@@ -1121,8 +921,7 @@ public class NativeToolkitDialog {
                 }
                 if (activeList.size() > 2) summary.append("...");
                 tvFiltersActiveBadge.setText(activeCount + " Active: " + summary.toString());
-                tvFiltersActiveBadge.setTextColor(theme.onPrimaryContainer);
-                tvFiltersActiveBadge.setBackground(createRoundedDrawable(theme.primaryContainer, 10 * density));
+                ToolkitUiBuilder.styleBadge(tvFiltersActiveBadge, theme.onPrimaryContainer, theme.primaryContainer, 10f, density);
                 tvFiltersActiveBadge.setVisibility(View.VISIBLE);
                 hChipsScroll.setVisibility(View.VISIBLE);
             } else {
@@ -1215,57 +1014,12 @@ public class NativeToolkitDialog {
         // ─────────────────────────────────────────────────────────────────────
         // STEP 3: CHOOSE ACTION (13 Actions, Collapsible)
         // ─────────────────────────────────────────────────────────────────────
-        LinearLayout actionHeaderRow = new LinearLayout(activity);
-        actionHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
-        actionHeaderRow.setMinimumHeight((int) (48 * density));
-        actionHeaderRow.setPadding(0, (int) (10 * density), 0, (int) (8 * density));
-        actionHeaderRow.setClickable(true);
-        actionHeaderRow.setFocusable(true);
-
-        TextView badge3 = new TextView(activity);
-        badge3.setText("3");
-        badge3.setTextSize(11f);
-        badge3.setTypeface(null, Typeface.BOLD);
-        badge3.setTextColor(theme.onPrimary);
-        badge3.setGravity(Gravity.CENTER);
-        int b3Size = (int) (20 * density);
-        LinearLayout.LayoutParams b3Lp = new LinearLayout.LayoutParams(b3Size, b3Size);
-        b3Lp.rightMargin = (int) (8 * density);
-        badge3.setLayoutParams(b3Lp);
-        badge3.setBackground(createRoundedDrawable(theme.primary, 10 * density));
-        actionHeaderRow.addView(badge3);
-
-        TextView tvActionsTitle = new TextView(activity);
-        tvActionsTitle.setText("Choose Action (16)");
-        tvActionsTitle.setTextSize(14f);
-        tvActionsTitle.setTypeface(null, Typeface.BOLD);
-        tvActionsTitle.setTextColor(theme.textPrimary);
-        actionHeaderRow.addView(tvActionsTitle);
-
-        TextView tvActionsActiveBadge = new TextView(activity);
-        tvActionsActiveBadge.setText("0 selected");
-        tvActionsActiveBadge.setTextSize(10.5f);
-        tvActionsActiveBadge.setTypeface(null, Typeface.BOLD);
-        tvActionsActiveBadge.setTextColor(theme.onPrimaryContainer);
-        tvActionsActiveBadge.setBackground(createRoundedDrawable(theme.primaryContainer, 10 * density));
-        int aabPadH = (int) (7 * density);
-        int aabPadV = (int) (2 * density);
-        tvActionsActiveBadge.setPadding(aabPadH, aabPadV, aabPadH, aabPadV);
-        LinearLayout.LayoutParams aabLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        aabLp.leftMargin = (int) (8 * density);
-        tvActionsActiveBadge.setLayoutParams(aabLp);
-        actionHeaderRow.addView(tvActionsActiveBadge);
-
-        View actionHeaderSpacer = new View(activity);
-        actionHeaderRow.addView(actionHeaderSpacer, new LinearLayout.LayoutParams(0, 0, 1f));
-
-        ImageView ivActionsChevron = new ImageView(activity);
-        ivActionsChevron.setTag("no_avatar");
-        ivActionsChevron.setContentDescription("collapse");
-        ivActionsChevron.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CHEVRON_UP, theme.textSecondary));
-        ivActionsChevron.setLayoutParams(new LinearLayout.LayoutParams((int) (20 * density), (int) (20 * density)));
-        actionHeaderRow.addView(ivActionsChevron);
+        ToolkitUiBuilder.CollapsibleSectionHeader actionHeader = ToolkitUiBuilder.createCollapsibleSectionHeader(
+                activity, "3", "Choose Action (16)", "0 selected",
+                theme.onPrimaryContainer, theme.primaryContainer, false, 0, density, theme);
+        LinearLayout actionHeaderRow = actionHeader.root;
+        TextView tvActionsActiveBadge = actionHeader.activeBadge;
+        ImageView ivActionsChevron = actionHeader.chevron;
 
         rightPane.addView(actionHeaderRow);
 
@@ -1301,15 +1055,11 @@ public class NativeToolkitDialog {
         });
 
         // Visual Material Progress Bar
-        sProgressBar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-        sProgressBar.setIndeterminate(true);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            sProgressBar.setIndeterminateTintList(ColorStateList.valueOf(theme.primary));
-        }
+        sProgressBar = ToolkitUiBuilder.createHorizontalProgressBar(activity, theme, true, 0);
         sProgressBar.setVisibility(View.GONE);
-        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (4 * density));
-        pbLp.topMargin = (int) (8 * density);
-        pbLp.bottomMargin = (int) (4 * density);
+        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ToolkitUiBuilder.dp(4f, density));
+        pbLp.topMargin = ToolkitUiBuilder.dp(8f, density);
+        pbLp.bottomMargin = ToolkitUiBuilder.dp(4f, density);
         sProgressBar.setLayoutParams(pbLp);
         rightPane.addView(sProgressBar);
 
@@ -1331,148 +1081,61 @@ public class NativeToolkitDialog {
         resultsHeader.setOrientation(LinearLayout.VERTICAL);
         resultsHeader.setPadding(0, (int) (8 * density), 0, (int) (6 * density));
 
-        LinearLayout resTitleRow = createSectionHeader(activity, 4, "Matched Media Results", density, theme);
+        LinearLayout resTitleRow = ToolkitUiBuilder.createStepSectionHeader(
+                activity, "4", "Matched Media Results", 14f, 8, 12, 8, density, theme);
         resultsHeader.addView(resTitleRow);
 
         HorizontalScrollView hControlsScroll = new HorizontalScrollView(activity);
         hControlsScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout.LayoutParams hctrlLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hctrlLp.topMargin = (int) (1 * density);
-        hctrlLp.bottomMargin = (int) (5 * density);
+        hctrlLp.topMargin = ToolkitUiBuilder.dp(1f, density);
+        hctrlLp.bottomMargin = ToolkitUiBuilder.dp(5f, density);
         hControlsScroll.setLayoutParams(hctrlLp);
 
         LinearLayout controlsRow = new LinearLayout(activity);
         controlsRow.setOrientation(LinearLayout.HORIZONTAL);
         controlsRow.setGravity(Gravity.CENTER_VERTICAL);
-        controlsRow.setPadding(0, (int) (2 * density), 0, (int) (2 * density));
+        controlsRow.setPadding(0, ToolkitUiBuilder.dp(2f, density), 0, ToolkitUiBuilder.dp(2f, density));
 
-        TextView btnSelectDuplicates = new TextView(activity);
+        TextView btnSelectDuplicates = createControlPill(
+                activity, "Duplicates", theme.primary, theme.surfaceContainer, theme.cardBorder, 12f, 6f, density);
         btnSelectDuplicatesRef[0] = btnSelectDuplicates;
-        btnSelectDuplicates.setText("Duplicates");
-        btnSelectDuplicates.setTextSize(12f);
-        btnSelectDuplicates.setTypeface(null, Typeface.BOLD);
-        btnSelectDuplicates.setTextColor(theme.primary);
-        btnSelectDuplicates.setGravity(Gravity.CENTER);
-        btnSelectDuplicates.setMinimumHeight((int) (40 * density));
-        btnSelectDuplicates.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                theme.surfaceContainer, 0x225AE3CF, theme.cardBorder, (int) Math.max(1, density), 12 * density));
-        btnSelectDuplicates.setPadding((int) (12 * density), (int) (8 * density), (int) (12 * density), (int) (8 * density));
-        LinearLayout.LayoutParams dupLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dupLp.rightMargin = (int) (6 * density);
-        btnSelectDuplicates.setLayoutParams(dupLp);
-        btnSelectDuplicates.setClickable(true);
-        btnSelectDuplicates.setFocusable(true);
         btnSelectDuplicates.setVisibility(View.GONE);
         controlsRow.addView(btnSelectDuplicates);
 
-        TextView btnKeepRule = new TextView(activity);
+        TextView btnKeepRule = createControlPill(
+                activity, "Keep: " + activeKeepRuleRef[0].label, theme.textPrimary, theme.surfaceContainer, theme.cardBorder, 12f, 6f, density);
         btnKeepRuleRef[0] = btnKeepRule;
-        btnKeepRule.setText("Keep: " + activeKeepRuleRef[0].label);
-        btnKeepRule.setTextSize(12f);
-        btnKeepRule.setTypeface(null, Typeface.BOLD);
-        btnKeepRule.setTextColor(theme.textPrimary);
-        btnKeepRule.setGravity(Gravity.CENTER);
-        btnKeepRule.setMinimumHeight((int) (40 * density));
-        btnKeepRule.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                theme.surfaceContainer, 0x225AE3CF, theme.cardBorder, (int) Math.max(1, density), 12 * density));
-        btnKeepRule.setPadding((int) (12 * density), (int) (8 * density), (int) (12 * density), (int) (8 * density));
-        LinearLayout.LayoutParams keepLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        keepLp.rightMargin = (int) (6 * density);
-        btnKeepRule.setLayoutParams(keepLp);
-        btnKeepRule.setClickable(true);
-        btnKeepRule.setFocusable(true);
         btnKeepRule.setVisibility(View.GONE);
         controlsRow.addView(btnKeepRule);
 
-        TextView btnSelectAll = new TextView(activity);
-        btnSelectAll.setText("All");
-        btnSelectAll.setTextSize(12f);
-        btnSelectAll.setTypeface(null, Typeface.BOLD);
-        btnSelectAll.setTextColor(theme.textPrimary);
-        btnSelectAll.setGravity(Gravity.CENTER);
-        btnSelectAll.setMinimumHeight((int) (40 * density));
-        btnSelectAll.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                theme.surfaceContainer, 0x225AE3CF, theme.cardBorder, (int) Math.max(1, density), 12 * density));
-        btnSelectAll.setPadding((int) (14 * density), (int) (8 * density), (int) (14 * density), (int) (8 * density));
-        LinearLayout.LayoutParams allLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        allLp.rightMargin = (int) (6 * density);
-        btnSelectAll.setLayoutParams(allLp);
-        btnSelectAll.setClickable(true);
-        btnSelectAll.setFocusable(true);
+        TextView btnSelectAll = createControlPill(
+                activity, "All", theme.textPrimary, theme.surfaceContainer, theme.cardBorder, 14f, 6f, density);
         controlsRow.addView(btnSelectAll);
 
-        TextView btnSmartBatch = new TextView(activity);
-        btnSmartBatch.setText("Smart Batch");
-        btnSmartBatch.setTextSize(12f);
-        btnSmartBatch.setTypeface(null, Typeface.BOLD);
-        btnSmartBatch.setTextColor(theme.onPrimaryContainer);
-        btnSmartBatch.setGravity(Gravity.CENTER);
-        btnSmartBatch.setMinimumHeight((int) (40 * density));
-        btnSmartBatch.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                theme.primaryContainer, 0x225AE3CF, theme.cardBorderActive, (int) Math.max(1, density), 12 * density));
-        btnSmartBatch.setPadding((int) (12 * density), (int) (8 * density), (int) (12 * density), (int) (8 * density));
-        LinearLayout.LayoutParams batchLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        batchLp.rightMargin = (int) (6 * density);
-        btnSmartBatch.setLayoutParams(batchLp);
-        btnSmartBatch.setClickable(true);
-        btnSmartBatch.setFocusable(true);
+        TextView btnSmartBatch = createControlPill(
+                activity, "Smart Batch", theme.onPrimaryContainer, theme.primaryContainer, theme.cardBorderActive, 12f, 6f, density);
         controlsRow.addView(btnSmartBatch);
 
-        TextView btnClearSelect = new TextView(activity);
-        btnClearSelect.setText("None");
-        btnClearSelect.setTextSize(12f);
-        btnClearSelect.setTypeface(null, Typeface.BOLD);
-        btnClearSelect.setTextColor(theme.textSecondary);
-        btnClearSelect.setGravity(Gravity.CENTER);
-        btnClearSelect.setMinimumHeight((int) (40 * density));
-        btnClearSelect.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                theme.surfaceContainer, 0x225AE3CF, theme.cardBorder, (int) Math.max(1, density), 12 * density));
-        btnClearSelect.setPadding((int) (12 * density), (int) (8 * density), (int) (12 * density), (int) (8 * density));
-        LinearLayout.LayoutParams noneLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        noneLp.rightMargin = (int) (6 * density);
-        btnClearSelect.setLayoutParams(noneLp);
-        btnClearSelect.setClickable(true);
-        btnClearSelect.setFocusable(true);
+        TextView btnClearSelect = createControlPill(
+                activity, "None", theme.textSecondary, theme.surfaceContainer, theme.cardBorder, 12f, 6f, density);
         controlsRow.addView(btnClearSelect);
 
-        TextView btnSort = new TextView(activity);
-        btnSort.setText(currentSortOrder.shortLabel);
-        btnSort.setTextSize(12f);
-        btnSort.setTypeface(null, Typeface.BOLD);
-        btnSort.setTextColor(theme.textPrimary);
-        btnSort.setGravity(Gravity.CENTER);
-        btnSort.setMinimumHeight((int) (40 * density));
-        btnSort.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                theme.surfaceContainer, 0x225AE3CF, theme.cardBorder, (int) Math.max(1, density), 12 * density));
-        btnSort.setPadding((int) (12 * density), (int) (8 * density), (int) (12 * density), (int) (8 * density));
+        TextView btnSort = createControlPill(
+                activity, currentSortOrder.shortLabel, theme.textPrimary, theme.surfaceContainer, theme.cardBorder, 12f, 6f, density);
         Drawable sortVec = new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_SORT, theme.primary);
-        sortVec.setBounds(0, 0, (int) (14 * density), (int) (14 * density));
+        sortVec.setBounds(0, 0, ToolkitUiBuilder.dp(14f, density), ToolkitUiBuilder.dp(14f, density));
         btnSort.setCompoundDrawables(sortVec, null, null, null);
-        btnSort.setCompoundDrawablePadding((int) (5 * density));
-        LinearLayout.LayoutParams sortLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sortLp.rightMargin = (int) (6 * density);
-        btnSort.setLayoutParams(sortLp);
-        btnSort.setClickable(true);
-        btnSort.setFocusable(true);
+        btnSort.setCompoundDrawablePadding(ToolkitUiBuilder.dp(5f, density));
         controlsRow.addView(btnSort);
 
-        TextView btnToggleView = new TextView(activity);
-        btnToggleView.setText(isGridViewRef[0] ? "Grid" : "List");
-        btnToggleView.setTextSize(12f);
-        btnToggleView.setTypeface(null, Typeface.BOLD);
-        btnToggleView.setTextColor(theme.onPrimaryContainer);
-        btnToggleView.setGravity(Gravity.CENTER);
-        btnToggleView.setMinimumHeight((int) (40 * density));
-        btnToggleView.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                theme.primaryContainer, 0x225AE3CF, theme.cardBorderActive, (int) Math.max(1, density), 12 * density));
-        btnToggleView.setPadding((int) (12 * density), (int) (8 * density), (int) (12 * density), (int) (8 * density));
+        TextView btnToggleView = createControlPill(
+                activity, isGridViewRef[0] ? "Grid" : "List", theme.onPrimaryContainer, theme.primaryContainer, theme.cardBorderActive, 12f, 0f, density);
         Drawable viewVec = new MaterialVectorDrawable(
                 isGridViewRef[0] ? MaterialVectorDrawable.TYPE_GRID : MaterialVectorDrawable.TYPE_LIST, theme.onPrimaryContainer);
-        viewVec.setBounds(0, 0, (int) (14 * density), (int) (14 * density));
+        viewVec.setBounds(0, 0, ToolkitUiBuilder.dp(14f, density), ToolkitUiBuilder.dp(14f, density));
         btnToggleView.setCompoundDrawables(viewVec, null, null, null);
-        btnToggleView.setCompoundDrawablePadding((int) (5 * density));
-        btnToggleView.setClickable(true);
-        btnToggleView.setFocusable(true);
+        btnToggleView.setCompoundDrawablePadding(ToolkitUiBuilder.dp(5f, density));
         controlsRow.addView(btnToggleView);
 
         hControlsScroll.addView(controlsRow);
@@ -1613,12 +1276,7 @@ public class NativeToolkitDialog {
             tvSourceActiveBadge.setText(currentCriteria.source.displayName);
             for (int j = 0; j < sources.length; j++) {
                 boolean sel = (sources[j] == currentCriteria.source);
-                sourceViews.get(j).setTextColor(sel ? theme.onPrimary : theme.textPrimary);
-                sourceViews.get(j).setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                        sel ? theme.primary : theme.surfaceContainer,
-                        0x225AE3CF,
-                        sel ? theme.primary : theme.cardBorder,
-                        (int) Math.max(1, density), 14 * density));
+                stylePhoneSourcePill(sourceViews.get(j), sel, density, theme);
             }
             filterCardsRef[0] = build21FiltersAccordion(activity, filtersAccordionContainer, density, theme, onFilterChanged);
             int rCount = updateFilterVisibility(activity, currentCriteria.source, filterCardsRef[0], filtersAccordionContainer, density);
@@ -1703,124 +1361,41 @@ public class NativeToolkitDialog {
         }
     }
 
-    private interface OnIndexSelectedListener {
-        void onSelected(int index);
+    private static void stylePhoneSourcePill(TextView pill, boolean selected, float density, Theme theme) {
+        pill.setTextColor(selected ? theme.onPrimary : theme.textPrimary);
+        pill.setBackground(ToolkitUiBuilder.outlinedRipplePillDrawable(
+                selected ? theme.primary : theme.surfaceContainer,
+                selected ? theme.primary : theme.cardBorder,
+                density, 14f));
     }
 
-    private static LinearLayout createStepBadgeWithLabel(Activity activity, String stepNum, String label, float density, Theme theme) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView badge = new TextView(activity);
-        badge.setText(stepNum);
-        badge.setTextSize(11f);
-        badge.setTypeface(null, Typeface.BOLD);
-        badge.setTextColor(theme.onPrimary);
-        badge.setGravity(Gravity.CENTER);
-        int bSize = (int) (20 * density);
-        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(bSize, bSize);
-        bLp.rightMargin = (int) (6 * density);
-        badge.setLayoutParams(bLp);
-        badge.setBackground(createRoundedDrawable(theme.primary, 10 * density));
-        row.addView(badge);
-
-        TextView tv = new TextView(activity);
-        tv.setText(label);
-        tv.setTextSize(11f);
-        tv.setTypeface(null, Typeface.BOLD);
-        tv.setTextColor(theme.textPrimary);
-        row.addView(tv);
-
-        return row;
-    }
-
-    private static TextView createCanvasToolbarButton(Activity activity, String text, int textColor, float density, Theme theme) {
-        TextView btn = new TextView(activity);
-        btn.setText(text);
-        btn.setTextSize(11f);
-        btn.setTypeface(null, Typeface.BOLD);
-        btn.setTextColor(textColor);
-        btn.setBackground(createActionPillDrawable(theme.surfaceContainer, 8 * density));
-        btn.setPadding((int) (8 * density), (int) (3 * density), (int) (8 * density), (int) (3 * density));
-        btn.setClickable(true);
-        btn.setFocusable(true);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = (int) (5 * density);
-        btn.setLayoutParams(lp);
-        return btn;
-    }
-
-    private static LinearLayout createSegmentedGroup(Activity activity, String[] options, int selectedIdx, float density, Theme theme, OnIndexSelectedListener listener) {
-        LinearLayout group = new LinearLayout(activity);
-        group.setOrientation(LinearLayout.HORIZONTAL);
-        group.setBackground(createRoundedDrawable(theme.surface, 8 * density));
-        group.setPadding((int) (2 * density), (int) (2 * density), (int) (2 * density), (int) (2 * density));
-
-        List<TextView> pills = new ArrayList<>();
-        final int[] currentIdx = new int[]{selectedIdx};
-
-        Runnable updatePills = () -> {
-            for (int i = 0; i < options.length; i++) {
-                boolean sel = (i == currentIdx[0]);
-                TextView p = pills.get(i);
-                p.setTextColor(sel ? theme.onPrimary : theme.textSecondary);
-                p.setBackground(createRoundedDrawable(sel ? theme.primary : Color.TRANSPARENT, 6 * density));
-            }
-        };
-
-        for (int i = 0; i < options.length; i++) {
-            final int idx = i;
-            TextView p = new TextView(activity);
-            p.setText(options[i]);
-            p.setTextSize(10f);
-            p.setTypeface(null, Typeface.BOLD);
-            p.setSingleLine(true);
-            p.setLines(1);
-            p.setIncludeFontPadding(false);
-            p.setGravity(Gravity.CENTER);
-            p.setClickable(true);
-            p.setFocusable(true);
-            p.setPadding((int) (8 * density), (int) (4 * density), (int) (8 * density), (int) (4 * density));
-            LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            p.setLayoutParams(pLp);
-            p.setOnClickListener(v -> {
-                currentIdx[0] = idx;
-                updatePills.run();
-                if (listener != null) listener.onSelected(idx);
-            });
-            pills.add(p);
-            group.addView(p);
+    private static TextView createControlPill(Activity activity, String text, int textColor,
+                                              int bgColor, int strokeColor, float padHDp,
+                                              float rightMarginDp, float density) {
+        TextView pill = ToolkitUiBuilder.createOutlinedPillButton(
+                activity, text, 12f, textColor, bgColor, strokeColor, 12f, padHDp, 8f, 40, density);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (rightMarginDp > 0f) {
+            lp.rightMargin = ToolkitUiBuilder.dp(rightMarginDp, density);
         }
-        updatePills.run();
-        return group;
+        pill.setLayoutParams(lp);
+        return pill;
     }
 
     private static EditText createFilterStudioInput(Activity activity, String placeholder, String initialText, float density, Theme theme, SimpleConsumer onText, Runnable onFilterChanged) {
-        EditText et = new EditText(activity);
-        et.setHint(placeholder);
-        et.setHintTextColor(theme.textTertiary);
-        et.setTextColor(theme.textPrimary);
-        et.setTextSize(11f);
+        EditText et = ToolkitUiBuilder.createRoundedEditText(
+                activity, placeholder, initialText, 11f, theme.searchInputBg,
+                Color.TRANSPARENT, theme.textTertiary, 6f, 8, 4, density, theme);
         et.setSingleLine(true);
-        et.setBackground(createRoundedDrawable(theme.searchInputBg, 6 * density));
-        int padH = (int) (8 * density);
-        int padV = (int) (4 * density);
-        et.setPadding(padH, padV, padH, padV);
-        if (initialText != null && !initialText.isEmpty()) et.setText(initialText);
         et.addTextChangedListener(new DebounceWatcher(onText, onFilterChanged));
         return et;
     }
 
     private static void showTabletAlbumSelectionDialog(Activity activity, Theme theme, float density, Runnable onFilterChanged) {
-        Dialog d = new Dialog(activity);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        Dialog d = ToolkitUiBuilder.createDialog(activity, false, true);
 
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(createRoundedDrawable(theme.surface, 16 * density));
-        int p = (int) (18 * density);
-        box.setPadding(p, p, p, (int) (14 * density));
+        LinearLayout box = ToolkitUiBuilder.createSurfaceDialogCard(activity, density, theme, 16f, 18, 18, 18, 14);
 
         TextView tvTitle = new TextView(activity);
         tvTitle.setText("Select Target Albums");
@@ -1830,7 +1405,7 @@ public class NativeToolkitDialog {
         box.addView(tvTitle);
 
         ScrollView scroll = new ScrollView(activity);
-        scroll.setLayoutParams(new LinearLayout.LayoutParams((int) (380 * density), (int) (300 * density)));
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(ToolkitUiBuilder.dp(380f, density), ToolkitUiBuilder.dp(300f, density)));
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(content);
@@ -1838,22 +1413,16 @@ public class NativeToolkitDialog {
         populateAlbumCheckboxes(activity, theme, content, () -> {}, false, onFilterChanged);
         box.addView(scroll);
 
-        TextView btnDone = new TextView(activity);
-        btnDone.setText("Done");
-        btnDone.setTextSize(12.5f);
-        btnDone.setTypeface(null, Typeface.BOLD);
-        btnDone.setTextColor(theme.onPrimary);
-        btnDone.setGravity(Gravity.CENTER);
-        btnDone.setBackground(createActionPillDrawable(theme.primary, 10 * density));
-        btnDone.setPadding((int) (16 * density), (int) (8 * density), (int) (16 * density), (int) (8 * density));
+        TextView btnDone = ToolkitUiBuilder.createActionPillButton(
+                activity, "Done", 12.5f, theme.onPrimary, theme.primary, 10f, 16f, 8f, 0, density);
         btnDone.setOnClickListener(v -> d.dismiss());
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        btnLp.topMargin = (int) (12 * density);
+        btnLp.topMargin = ToolkitUiBuilder.dp(12f, density);
         btnDone.setLayoutParams(btnLp);
         box.addView(btnDone);
 
         d.setContentView(box);
-        if (d.getWindow() != null) d.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        ToolkitUiBuilder.configureDialogWindow(d, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0);
         d.show();
     }
 
@@ -1881,8 +1450,9 @@ public class NativeToolkitDialog {
         sourceRow.setPadding(p16, p6, p16, p6);
         sourceRow.setBackgroundColor(theme.surfaceContainer);
 
-        LinearLayout step1Header = createStepBadgeWithLabel(activity, "1", "SOURCE", density, theme);
-        LinearLayout.LayoutParams s1HdrLp = new LinearLayout.LayoutParams((int) (96 * density), ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout step1Header = ToolkitUiBuilder.createStepSectionHeader(
+                activity, "1", "SOURCE", 11f, 6, 0, 0, density, theme);
+        LinearLayout.LayoutParams s1HdrLp = new LinearLayout.LayoutParams(ToolkitUiBuilder.dp(96f, density), ViewGroup.LayoutParams.WRAP_CONTENT);
         step1Header.setLayoutParams(s1HdrLp);
         sourceRow.addView(step1Header);
 
@@ -1907,7 +1477,7 @@ public class NativeToolkitDialog {
                 boolean isSelected = (sources[i] == currentCriteria.source);
                 TextView pill = sourceViews.get(i);
                 pill.setTextColor(isSelected ? theme.onPrimary : theme.textSecondary);
-                pill.setBackground(createRoundedDrawable(isSelected ? theme.primary : theme.surface, 10 * density));
+                pill.setBackground(ToolkitUiBuilder.roundedDrawable(isSelected ? theme.primary : theme.surface, ToolkitUiBuilder.dpF(10f, density)));
                 MaterialVectorDrawable d = new MaterialVectorDrawable(sourceIcons[i], isSelected ? theme.onPrimary : theme.textSecondary);
                 d.setBounds(0, 0, (int) (13 * density), (int) (13 * density));
                 pill.setCompoundDrawables(d, null, null, null);
@@ -1962,52 +1532,37 @@ public class NativeToolkitDialog {
         sourceRow.addView(pillsContainer);
         root.addView(sourceRow);
 
-        View div1 = new View(activity);
-        div1.setBackgroundColor(theme.outline);
-        div1.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (1 * density)));
-        root.addView(div1);
+        root.addView(ToolkitUiBuilder.createDivider(activity, theme.outline, false, ToolkitUiBuilder.dp(1f, density)));
 
         // ─────────────────────────────────────────────────────────────────────
         // STEP 2: FILTERS STUDIO (4 Category Tabs & Compact Inspector Panel)
         // ─────────────────────────────────────────────────────────────────────
         LinearLayout filterStudioContainer = new LinearLayout(activity);
         filterStudioContainer.setOrientation(LinearLayout.VERTICAL);
-        filterStudioContainer.setPadding(p16, (int) (6 * density), p16, (int) (6 * density));
+        filterStudioContainer.setPadding(p16, ToolkitUiBuilder.dp(6f, density), p16, ToolkitUiBuilder.dp(6f, density));
 
         LinearLayout fsTopBar = new LinearLayout(activity);
         fsTopBar.setOrientation(LinearLayout.HORIZONTAL);
         fsTopBar.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams fsTbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        fsTbLp.bottomMargin = (int) (6 * density);
+        fsTbLp.bottomMargin = ToolkitUiBuilder.dp(6f, density);
         fsTopBar.setLayoutParams(fsTbLp);
 
-        LinearLayout step2Header = createStepBadgeWithLabel(activity, "2", "FILTERS STUDIO", density, theme);
-        fsTopBar.addView(step2Header);
+        fsTopBar.addView(ToolkitUiBuilder.createStepSectionHeader(
+                activity, "2", "FILTERS STUDIO", 11f, 6, 0, 0, density, theme));
 
-        TextView tvStudioBadge = new TextView(activity);
-        tvStudioBadge.setText("18 Available • 0 Active");
-        tvStudioBadge.setTextSize(10f);
-        tvStudioBadge.setTypeface(null, Typeface.BOLD);
-        tvStudioBadge.setTextColor(theme.onPrimaryContainer);
-        tvStudioBadge.setBackground(createRoundedDrawable(theme.primaryContainer, 8 * density));
-        int sPadH = (int) (8 * density);
-        int sPadV = (int) (2.5f * density);
-        tvStudioBadge.setPadding(sPadH, sPadV, sPadH, sPadV);
+        TextView tvStudioBadge = ToolkitUiBuilder.createBadge(
+                activity, "18 Available • 0 Active", 10f, theme.onPrimaryContainer, theme.primaryContainer,
+                8f, 8f, 2.5f, density);
         LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sbLp.leftMargin = (int) (8 * density);
+        sbLp.leftMargin = ToolkitUiBuilder.dp(8f, density);
         tvStudioBadge.setLayoutParams(sbLp);
         fsTopBar.addView(tvStudioBadge);
 
-        TextView btnResetFilters = new TextView(activity);
-        btnResetFilters.setText("Reset");
-        btnResetFilters.setTextSize(10.5f);
-        btnResetFilters.setTypeface(null, Typeface.BOLD);
-        btnResetFilters.setTextColor(theme.primary);
-        btnResetFilters.setBackground(createActionPillDrawable(theme.surfaceContainer, 8 * density));
-        btnResetFilters.setPadding((int) (8 * density), (int) (2.5f * density), (int) (8 * density), (int) (2.5f * density));
-        btnResetFilters.setClickable(true);
+        TextView btnResetFilters = ToolkitUiBuilder.createActionPillButton(
+                activity, "Reset", 10.5f, theme.primary, theme.surfaceContainer, 8f, 8f, 2.5f, 0, density);
         LinearLayout.LayoutParams rfbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rfbLp.leftMargin = (int) (6 * density);
+        rfbLp.leftMargin = ToolkitUiBuilder.dp(6f, density);
         btnResetFilters.setLayoutParams(rfbLp);
         fsTopBar.addView(btnResetFilters);
 
@@ -2016,8 +1571,9 @@ public class NativeToolkitDialog {
 
         LinearLayout categoryTabsGroup = new LinearLayout(activity);
         categoryTabsGroup.setOrientation(LinearLayout.HORIZONTAL);
-        categoryTabsGroup.setBackground(createRoundedDrawable(theme.surfaceContainer, 10 * density));
-        categoryTabsGroup.setPadding((int) (2 * density), (int) (2 * density), (int) (2 * density), (int) (2 * density));
+        categoryTabsGroup.setBackground(ToolkitUiBuilder.roundedDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(10f, density)));
+        int pad2 = ToolkitUiBuilder.dp(2f, density);
+        categoryTabsGroup.setPadding(pad2, pad2, pad2, pad2);
 
         String[] categoryTitles = new String[]{
                 "Time & Dimensions (4)",
@@ -2037,8 +1593,8 @@ public class NativeToolkitDialog {
         final List<View> categoryPanels = new ArrayList<>();
 
         FrameLayout panelsContainer = new FrameLayout(activity);
-        panelsContainer.setBackground(createRoundedDrawable(theme.surfaceContainer, 12 * density));
-        panelsContainer.setPadding((int) (10 * density), (int) (8 * density), (int) (10 * density), (int) (8 * density));
+        panelsContainer.setBackground(ToolkitUiBuilder.roundedDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(12f, density)));
+        panelsContainer.setPadding(ToolkitUiBuilder.dp(10f, density), ToolkitUiBuilder.dp(8f, density), ToolkitUiBuilder.dp(10f, density), ToolkitUiBuilder.dp(8f, density));
         panelsContainer.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         Runnable updateTabStyles = () -> {
@@ -2046,9 +1602,9 @@ public class NativeToolkitDialog {
                 boolean active = (t == activeTabIdx[0]);
                 TextView tabBtn = categoryTabViews.get(t);
                 tabBtn.setTextColor(active ? theme.onPrimary : theme.textSecondary);
-                tabBtn.setBackground(createRoundedDrawable(active ? theme.primary : Color.TRANSPARENT, 8 * density));
+                tabBtn.setBackground(ToolkitUiBuilder.roundedDrawable(active ? theme.primary : Color.TRANSPARENT, ToolkitUiBuilder.dpF(8f, density)));
                 MaterialVectorDrawable d = new MaterialVectorDrawable(categoryIcons[t], active ? theme.onPrimary : theme.textSecondary);
-                d.setBounds(0, 0, (int) (12 * density), (int) (12 * density));
+                d.setBounds(0, 0, ToolkitUiBuilder.dp(12f, density), ToolkitUiBuilder.dp(12f, density));
                 tabBtn.setCompoundDrawables(d, null, null, null);
                 categoryPanels.get(t).setVisibility(active ? View.VISIBLE : View.GONE);
             }
@@ -2110,18 +1666,18 @@ public class NativeToolkitDialog {
         View p0dHdrSpacer = new View(activity);
         p0DateHdr.addView(p0dHdrSpacer, new LinearLayout.LayoutParams(0, 0, 1f));
 
-        LinearLayout grpRange = createSegmentedGroup(activity, new String[]{"Include", "Exclude"},
+        LinearLayout grpRange = ToolkitUiBuilder.createSegmentedGroup(activity, new String[]{"Include", "Exclude"},
                 "exclude".equals(currentCriteria.intervalType) ? 1 : 0, density, theme, idx -> {
                     currentCriteria.intervalType = (idx == 1) ? "exclude" : "include";
                     updateFilterBadge.run();
                     onFilterChanged.run();
                 });
         LinearLayout.LayoutParams grpRangeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        grpRangeLp.rightMargin = (int) (4 * density);
+        grpRangeLp.rightMargin = ToolkitUiBuilder.dp(4f, density);
         grpRange.setLayoutParams(grpRangeLp);
         p0DateHdr.addView(grpRange);
 
-        LinearLayout grpDateType = createSegmentedGroup(activity, new String[]{"Taken", "Uploaded"},
+        LinearLayout grpDateType = ToolkitUiBuilder.createSegmentedGroup(activity, new String[]{"Taken", "Uploaded"},
                 "uploaded".equals(currentCriteria.dateType) ? 1 : 0, density, theme, idx -> {
                     currentCriteria.dateType = (idx == 1) ? "uploaded" : "taken";
                     updateFilterBadge.run();
@@ -2138,19 +1694,17 @@ public class NativeToolkitDialog {
         SimpleDateFormat dFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
         SimpleDateFormat tFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
 
-        TextView btnFrom = new TextView(activity);
-        btnFrom.setText(currentCriteria.lowerBoundaryDate > 0
-                ? (dFmt.format(new Date(currentCriteria.lowerBoundaryDate)) + " " + tFmt.format(new Date(currentCriteria.lowerBoundaryDate)))
-                : "From: Any Date");
-        btnFrom.setTextSize(10.5f);
-        btnFrom.setTypeface(null, Typeface.BOLD);
-        btnFrom.setTextColor(currentCriteria.lowerBoundaryDate > 0 ? theme.primary : theme.textSecondary);
-        btnFrom.setBackground(createRoundedDrawable(theme.surface, 8 * density));
-        btnFrom.setGravity(Gravity.CENTER);
-        btnFrom.setPadding((int) (8 * density), (int) (5 * density), (int) (8 * density), (int) (5 * density));
-        btnFrom.setClickable(true);
+        TextView btnFrom = ToolkitUiBuilder.createPillButton(
+                activity,
+                currentCriteria.lowerBoundaryDate > 0
+                        ? (dFmt.format(new Date(currentCriteria.lowerBoundaryDate)) + " " + tFmt.format(new Date(currentCriteria.lowerBoundaryDate)))
+                        : "From: Any Date",
+                10.5f,
+                currentCriteria.lowerBoundaryDate > 0 ? theme.primary : theme.textSecondary,
+                ToolkitUiBuilder.roundedDrawable(theme.surface, ToolkitUiBuilder.dpF(8f, density)),
+                8f, 5f, 0, density);
         LinearLayout.LayoutParams bfLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        bfLp.rightMargin = (int) (4 * density);
+        bfLp.rightMargin = ToolkitUiBuilder.dp(4f, density);
         btnFrom.setLayoutParams(bfLp);
         p0DateRow.addView(btnFrom);
 
@@ -2159,34 +1713,27 @@ public class NativeToolkitDialog {
         tvArrow.setTextSize(11f);
         tvArrow.setTypeface(null, Typeface.BOLD);
         tvArrow.setTextColor(theme.textTertiary);
-        tvArrow.setPadding((int) (2 * density), 0, (int) (2 * density), 0);
+        tvArrow.setPadding(ToolkitUiBuilder.dp(2f, density), 0, ToolkitUiBuilder.dp(2f, density), 0);
         p0DateRow.addView(tvArrow);
 
-        TextView btnTo = new TextView(activity);
-        btnTo.setText(currentCriteria.higherBoundaryDate > 0
-                ? (dFmt.format(new Date(currentCriteria.higherBoundaryDate)) + " " + tFmt.format(new Date(currentCriteria.higherBoundaryDate)))
-                : "To: Any Date");
-        btnTo.setTextSize(10.5f);
-        btnTo.setTypeface(null, Typeface.BOLD);
-        btnTo.setTextColor(currentCriteria.higherBoundaryDate > 0 ? theme.primary : theme.textSecondary);
-        btnTo.setBackground(createRoundedDrawable(theme.surface, 8 * density));
-        btnTo.setGravity(Gravity.CENTER);
-        btnTo.setPadding((int) (8 * density), (int) (5 * density), (int) (8 * density), (int) (5 * density));
-        btnTo.setClickable(true);
+        TextView btnTo = ToolkitUiBuilder.createPillButton(
+                activity,
+                currentCriteria.higherBoundaryDate > 0
+                        ? (dFmt.format(new Date(currentCriteria.higherBoundaryDate)) + " " + tFmt.format(new Date(currentCriteria.higherBoundaryDate)))
+                        : "To: Any Date",
+                10.5f,
+                currentCriteria.higherBoundaryDate > 0 ? theme.primary : theme.textSecondary,
+                ToolkitUiBuilder.roundedDrawable(theme.surface, ToolkitUiBuilder.dpF(8f, density)),
+                8f, 5f, 0, density);
         LinearLayout.LayoutParams btLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        btLp.leftMargin = (int) (4 * density);
-        btLp.rightMargin = (int) (6 * density);
+        btLp.leftMargin = ToolkitUiBuilder.dp(4f, density);
+        btLp.rightMargin = ToolkitUiBuilder.dp(6f, density);
         btnTo.setLayoutParams(btLp);
         p0DateRow.addView(btnTo);
 
-        TextView btnDateClear = new TextView(activity);
-        btnDateClear.setText("Clear");
-        btnDateClear.setTextSize(10.5f);
-        btnDateClear.setTypeface(null, Typeface.BOLD);
-        btnDateClear.setTextColor(theme.isDark ? 0xFFFFB4AB : 0xFFBA1A1A);
-        btnDateClear.setBackground(createActionPillDrawable(theme.surface, 8 * density));
-        btnDateClear.setPadding((int) (8 * density), (int) (5 * density), (int) (8 * density), (int) (5 * density));
-        btnDateClear.setClickable(true);
+        TextView btnDateClear = ToolkitUiBuilder.createActionPillButton(
+                activity, "Clear", 10.5f, ToolkitUiBuilder.destructiveTextColor(theme),
+                theme.surface, 8f, 8f, 5f, 0, density);
         p0DateRow.addView(btnDateClear);
 
         btnFrom.setOnClickListener(v -> {
@@ -2245,11 +1792,10 @@ public class NativeToolkitDialog {
         p0Left.addView(p0DateRow);
         panelTimeSize.addView(p0Left);
 
-        View p0Div = new View(activity);
-        p0Div.setBackgroundColor(theme.outline);
-        LinearLayout.LayoutParams p0DivLp = new LinearLayout.LayoutParams((int) (1 * density), ViewGroup.LayoutParams.MATCH_PARENT);
-        p0DivLp.leftMargin = (int) (12 * density);
-        p0DivLp.rightMargin = (int) (12 * density);
+        View p0Div = ToolkitUiBuilder.createDivider(activity, theme.outline, true, ToolkitUiBuilder.dp(1f, density));
+        LinearLayout.LayoutParams p0DivLp = new LinearLayout.LayoutParams(ToolkitUiBuilder.dp(1f, density), ViewGroup.LayoutParams.MATCH_PARENT);
+        p0DivLp.leftMargin = ToolkitUiBuilder.dp(12f, density);
+        p0DivLp.rightMargin = ToolkitUiBuilder.dp(12f, density);
         p0Div.setLayoutParams(p0DivLp);
         panelTimeSize.addView(p0Div);
 
@@ -2259,15 +1805,7 @@ public class NativeToolkitDialog {
         p0Right.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         // Subcol 1: Size (MB)
-        LinearLayout colSize = new LinearLayout(activity);
-        colSize.setOrientation(LinearLayout.VERTICAL);
-        colSize.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView tvSizeTitle = new TextView(activity);
-        tvSizeTitle.setText("Size (MB)");
-        tvSizeTitle.setTextSize(10.5f);
-        tvSizeTitle.setTypeface(null, Typeface.BOLD);
-        tvSizeTitle.setTextColor(theme.textPrimary);
-        colSize.addView(tvSizeTitle);
+        LinearLayout colSize = ToolkitUiBuilder.createLabeledColumn(activity, "Size (MB)", 10.5f, 1f, 6f, density, theme);
         LinearLayout rowSizeIn = new LinearLayout(activity);
         rowSizeIn.setOrientation(LinearLayout.HORIZONTAL);
         rowSizeIn.setGravity(Gravity.CENTER_VERTICAL);
@@ -2285,25 +1823,14 @@ public class NativeToolkitDialog {
         TextView tvSizeDash = new TextView(activity);
         tvSizeDash.setText("–");
         tvSizeDash.setTextColor(theme.textTertiary);
-        tvSizeDash.setPadding((int) (2 * density), 0, (int) (2 * density), 0);
+        tvSizeDash.setPadding(ToolkitUiBuilder.dp(2f, density), 0, ToolkitUiBuilder.dp(2f, density), 0);
         rowSizeIn.addView(tvSizeDash);
         rowSizeIn.addView(etMaxSize);
         colSize.addView(rowSizeIn);
-        LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        csLp.rightMargin = (int) (6 * density);
-        colSize.setLayoutParams(csLp);
         p0Right.addView(colSize);
 
         // Subcol 2: Resolution
-        LinearLayout colRes = new LinearLayout(activity);
-        colRes.setOrientation(LinearLayout.VERTICAL);
-        colRes.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView tvResTitle = new TextView(activity);
-        tvResTitle.setText("Resolution");
-        tvResTitle.setTextSize(10.5f);
-        tvResTitle.setTypeface(null, Typeface.BOLD);
-        tvResTitle.setTextColor(theme.textPrimary);
-        colRes.addView(tvResTitle);
+        LinearLayout colRes = ToolkitUiBuilder.createLabeledColumn(activity, "Resolution", 10.5f, 1f, 6f, density, theme);
         LinearLayout rowResIn = new LinearLayout(activity);
         rowResIn.setOrientation(LinearLayout.HORIZONTAL);
         rowResIn.setGravity(Gravity.CENTER_VERTICAL);
@@ -2321,25 +1848,14 @@ public class NativeToolkitDialog {
         TextView tvResX = new TextView(activity);
         tvResX.setText("×");
         tvResX.setTextColor(theme.textTertiary);
-        tvResX.setPadding((int) (2 * density), 0, (int) (2 * density), 0);
+        tvResX.setPadding(ToolkitUiBuilder.dp(2f, density), 0, ToolkitUiBuilder.dp(2f, density), 0);
         rowResIn.addView(tvResX);
         rowResIn.addView(etMaxRes);
         colRes.addView(rowResIn);
-        LinearLayout.LayoutParams crLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        crLp.rightMargin = (int) (6 * density);
-        colRes.setLayoutParams(crLp);
         p0Right.addView(colRes);
 
         // Subcol 3: Duration (s)
-        LinearLayout colDur = new LinearLayout(activity);
-        colDur.setOrientation(LinearLayout.VERTICAL);
-        colDur.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView tvDurTitle = new TextView(activity);
-        tvDurTitle.setText("Duration (s)");
-        tvDurTitle.setTextSize(10.5f);
-        tvDurTitle.setTypeface(null, Typeface.BOLD);
-        tvDurTitle.setTextColor(theme.textPrimary);
-        colDur.addView(tvDurTitle);
+        LinearLayout colDur = ToolkitUiBuilder.createLabeledColumn(activity, "Duration (s)", 10.5f, 1f, 0f, density, theme);
         LinearLayout rowDurIn = new LinearLayout(activity);
         rowDurIn.setOrientation(LinearLayout.HORIZONTAL);
         rowDurIn.setGravity(Gravity.CENTER_VERTICAL);
@@ -2357,11 +1873,10 @@ public class NativeToolkitDialog {
         TextView tvDurDash = new TextView(activity);
         tvDurDash.setText("–");
         tvDurDash.setTextColor(theme.textTertiary);
-        tvDurDash.setPadding((int) (2 * density), 0, (int) (2 * density), 0);
+        tvDurDash.setPadding(ToolkitUiBuilder.dp(2f, density), 0, ToolkitUiBuilder.dp(2f, density), 0);
         rowDurIn.addView(tvDurDash);
         rowDurIn.addView(etMaxDur);
         colDur.addView(rowDurIn);
-        colDur.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         p0Right.addView(colDur);
 
         panelTimeSize.addView(p0Right);
@@ -2374,74 +1889,37 @@ public class NativeToolkitDialog {
         panelMediaStorage.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // 1. Media Type
-        LinearLayout colType = new LinearLayout(activity);
-        colType.setOrientation(LinearLayout.VERTICAL);
-        TextView tvType = new TextView(activity);
-        tvType.setText("Media Type");
-        tvType.setTextSize(10.5f);
-        tvType.setTypeface(null, Typeface.BOLD);
-        tvType.setTextColor(theme.textPrimary);
-        colType.addView(tvType);
+        LinearLayout colType = ToolkitUiBuilder.createLabeledColumn(activity, "Media Type", 10.5f, 1f, 6f, density, theme);
         int typeIdx = "image".equals(currentCriteria.mediaType) ? 1 : "video".equals(currentCriteria.mediaType) ? 2 : "live".equals(currentCriteria.mediaType) ? 3 : 0;
-        colType.addView(createSegmentedGroup(activity, new String[]{"Any", "Photo", "Video", "Live"}, typeIdx, density, theme, idx -> {
+        colType.addView(ToolkitUiBuilder.createSegmentedGroup(activity, new String[]{"Any", "Photo", "Video", "Live"}, typeIdx, density, theme, idx -> {
             currentCriteria.mediaType = (idx == 1) ? "image" : (idx == 2) ? "video" : (idx == 3) ? "live" : null;
             updateFilterBadge.run();
             onFilterChanged.run();
         }));
-        LinearLayout.LayoutParams ctLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        ctLp.rightMargin = (int) (6 * density);
-        colType.setLayoutParams(ctLp);
         panelMediaStorage.addView(colType);
 
         // 2. Quality
-        LinearLayout colQuality = new LinearLayout(activity);
-        colQuality.setOrientation(LinearLayout.VERTICAL);
-        TextView tvQual = new TextView(activity);
-        tvQual.setText("Quality");
-        tvQual.setTextSize(10.5f);
-        tvQual.setTypeface(null, Typeface.BOLD);
-        tvQual.setTextColor(theme.textPrimary);
-        colQuality.addView(tvQual);
+        LinearLayout colQuality = ToolkitUiBuilder.createLabeledColumn(activity, "Quality", 10.5f, 1f, 6f, density, theme);
         int qualIdx = "original".equals(currentCriteria.quality) ? 1 : "storage-saver".equals(currentCriteria.quality) ? 2 : 0;
-        colQuality.addView(createSegmentedGroup(activity, new String[]{"Any", "Original", "Saver"}, qualIdx, density, theme, idx -> {
+        colQuality.addView(ToolkitUiBuilder.createSegmentedGroup(activity, new String[]{"Any", "Original", "Saver"}, qualIdx, density, theme, idx -> {
             currentCriteria.quality = (idx == 1) ? "original" : (idx == 2) ? "storage-saver" : null;
             updateFilterBadge.run();
             onFilterChanged.run();
         }));
-        LinearLayout.LayoutParams cqLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        cqLp.rightMargin = (int) (6 * density);
-        colQuality.setLayoutParams(cqLp);
         panelMediaStorage.addView(colQuality);
 
         // 3. Storage Quota (Space)
-        LinearLayout colQuota = new LinearLayout(activity);
-        colQuota.setOrientation(LinearLayout.VERTICAL);
-        TextView tvQuota = new TextView(activity);
-        tvQuota.setText("Storage Quota");
-        tvQuota.setTextSize(10.5f);
-        tvQuota.setTypeface(null, Typeface.BOLD);
-        tvQuota.setTextColor(theme.textPrimary);
-        colQuota.addView(tvQuota);
+        LinearLayout colQuota = ToolkitUiBuilder.createLabeledColumn(activity, "Storage Quota", 10.5f, 1f, 6f, density, theme);
         int spaceIdx = (currentCriteria.space == StorageScanner.SpaceFilter.CONSUMING) ? 1 : (currentCriteria.space == StorageScanner.SpaceFilter.NON_CONSUMING) ? 2 : 0;
-        colQuota.addView(createSegmentedGroup(activity, new String[]{"Any", "Consuming", "Free"}, spaceIdx, density, theme, idx -> {
+        colQuota.addView(ToolkitUiBuilder.createSegmentedGroup(activity, new String[]{"Any", "Consuming", "Free"}, spaceIdx, density, theme, idx -> {
             currentCriteria.space = (idx == 1) ? StorageScanner.SpaceFilter.CONSUMING : (idx == 2) ? StorageScanner.SpaceFilter.NON_CONSUMING : StorageScanner.SpaceFilter.ANY;
             updateFilterBadge.run();
             onFilterChanged.run();
         }));
-        LinearLayout.LayoutParams cquLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        cquLp.rightMargin = (int) (6 * density);
-        colQuota.setLayoutParams(cquLp);
         panelMediaStorage.addView(colQuota);
 
         // 4. Similarity Threshold
-        LinearLayout colSim = new LinearLayout(activity);
-        colSim.setOrientation(LinearLayout.VERTICAL);
-        TextView tvSim = new TextView(activity);
-        tvSim.setText("Similarity Threshold");
-        tvSim.setTextSize(10.5f);
-        tvSim.setTypeface(null, Typeface.BOLD);
-        tvSim.setTextColor(theme.textPrimary);
-        colSim.addView(tvSim);
+        LinearLayout colSim = ToolkitUiBuilder.createLabeledColumn(activity, "Similarity Threshold", 10.5f, 1f, 0f, density, theme);
         EditText etSim = createFilterStudioInput(activity, "0.01 - 1.0 (e.g. 0.90)", currentCriteria.similarityThreshold > 0 ? String.valueOf(currentCriteria.similarityThreshold) : "", density, theme, s -> {
             try { currentCriteria.similarityThreshold = Float.parseFloat(s); } catch (Exception e) { currentCriteria.similarityThreshold = 0; }
             updateFilterBadge.run();
@@ -2458,7 +1936,6 @@ public class NativeToolkitDialog {
                     updateFilterBadge.run();
                 }, onFilterChanged);
         colSim.addView(etCompareCap);
-        colSim.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         panelMediaStorage.addView(colSim);
 
         panelMediaStorage.setVisibility(View.GONE);
@@ -2471,122 +1948,64 @@ public class NativeToolkitDialog {
         panelStatusFlags.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // 1. Backup
-        LinearLayout colBackup = new LinearLayout(activity);
-        colBackup.setOrientation(LinearLayout.VERTICAL);
-        TextView tvBkp = new TextView(activity);
-        tvBkp.setText("Backup");
-        tvBkp.setTextSize(10.5f);
-        tvBkp.setTypeface(null, Typeface.BOLD);
-        tvBkp.setTextColor(theme.textPrimary);
-        colBackup.addView(tvBkp);
+        LinearLayout colBackup = ToolkitUiBuilder.createLabeledColumn(activity, "Backup", 10.5f, 1f, 4f, density, theme);
         int bkpIdx = "full".equals(currentCriteria.uploadStatus) ? 1 : 0;
-        colBackup.addView(createSegmentedGroup(activity, new String[]{"Any", "Cloud"}, bkpIdx, density, theme, idx -> {
+        colBackup.addView(ToolkitUiBuilder.createSegmentedGroup(activity, new String[]{"Any", "Cloud"}, bkpIdx, density, theme, idx -> {
             currentCriteria.uploadStatus = (idx == 1) ? "full" : null;
             updateFilterBadge.run();
             onFilterChanged.run();
         }));
-        LinearLayout.LayoutParams cbkLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        cbkLp.rightMargin = (int) (4 * density);
-        colBackup.setLayoutParams(cbkLp);
         panelStatusFlags.addView(colBackup);
 
         // 2. Archive
-        LinearLayout colArch = new LinearLayout(activity);
-        colArch.setOrientation(LinearLayout.VERTICAL);
-        TextView tvArch = new TextView(activity);
-        tvArch.setText("Archive");
-        tvArch.setTextSize(10.5f);
-        tvArch.setTypeface(null, Typeface.BOLD);
-        tvArch.setTextColor(theme.textPrimary);
-        colArch.addView(tvArch);
+        LinearLayout colArch = ToolkitUiBuilder.createLabeledColumn(activity, "Archive", 10.5f, 1f, 4f, density, theme);
         int archIdx = Boolean.TRUE.equals(currentCriteria.archived) ? 1 : 0;
-        colArch.addView(createSegmentedGroup(activity, new String[]{"Active", "Archived"}, archIdx, density, theme, idx -> {
+        colArch.addView(ToolkitUiBuilder.createSegmentedGroup(activity, new String[]{"Active", "Archived"}, archIdx, density, theme, idx -> {
             currentCriteria.archived = (idx == 1) ? Boolean.TRUE : null;
             updateFilterBadge.run();
             onFilterChanged.run();
         }));
-        LinearLayout.LayoutParams carLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        carLp.rightMargin = (int) (4 * density);
-        colArch.setLayoutParams(carLp);
         panelStatusFlags.addView(colArch);
 
         // 3. Favorites
-        LinearLayout colFav = new LinearLayout(activity);
-        colFav.setOrientation(LinearLayout.VERTICAL);
-        TextView tvFav = new TextView(activity);
-        tvFav.setText("Favorites");
-        tvFav.setTextSize(10.5f);
-        tvFav.setTypeface(null, Typeface.BOLD);
-        tvFav.setTextColor(theme.textPrimary);
-        colFav.addView(tvFav);
+        LinearLayout colFav = ToolkitUiBuilder.createLabeledColumn(activity, "Favorites", 10.5f, 1f, 4f, density, theme);
         int favIdx = Boolean.TRUE.equals(currentCriteria.favorite) ? 1 : currentCriteria.excludeFavorites ? 2 : 0;
-        colFav.addView(createSegmentedGroup(activity, new String[]{"Any", "Only", "Omit"}, favIdx, density, theme, idx -> {
+        colFav.addView(ToolkitUiBuilder.createSegmentedGroup(activity, new String[]{"Any", "Only", "Omit"}, favIdx, density, theme, idx -> {
             currentCriteria.favorite = (idx == 1) ? Boolean.TRUE : null;
             currentCriteria.excludeFavorites = (idx == 2);
             updateFilterBadge.run();
             onFilterChanged.run();
         }));
-        LinearLayout.LayoutParams cfvLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        cfvLp.rightMargin = (int) (4 * density);
-        colFav.setLayoutParams(cfvLp);
         panelStatusFlags.addView(colFav);
 
         // 4. Shared
-        LinearLayout colShared = new LinearLayout(activity);
-        colShared.setOrientation(LinearLayout.VERTICAL);
-        TextView tvSh = new TextView(activity);
-        tvSh.setText("Shared");
-        tvSh.setTextSize(10.5f);
-        tvSh.setTypeface(null, Typeface.BOLD);
-        tvSh.setTextColor(theme.textPrimary);
-        colShared.addView(tvSh);
+        LinearLayout colShared = ToolkitUiBuilder.createLabeledColumn(activity, "Shared", 10.5f, 1f, 4f, density, theme);
         int shIdx = currentCriteria.excludeShared ? 1 : 0;
-        colShared.addView(createSegmentedGroup(activity, new String[]{"Include", "Omit"}, shIdx, density, theme, idx -> {
+        colShared.addView(ToolkitUiBuilder.createSegmentedGroup(activity, new String[]{"Include", "Omit"}, shIdx, density, theme, idx -> {
             currentCriteria.excludeShared = (idx == 1);
             updateFilterBadge.run();
             onFilterChanged.run();
         }));
-        LinearLayout.LayoutParams cshLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        cshLp.rightMargin = (int) (4 * density);
-        colShared.setLayoutParams(cshLp);
         panelStatusFlags.addView(colShared);
 
         // 5. Ownership
-        LinearLayout colOwn = new LinearLayout(activity);
-        colOwn.setOrientation(LinearLayout.VERTICAL);
-        TextView tvOwn = new TextView(activity);
-        tvOwn.setText("Ownership");
-        tvOwn.setTextSize(10.5f);
-        tvOwn.setTypeface(null, Typeface.BOLD);
-        tvOwn.setTextColor(theme.textPrimary);
-        colOwn.addView(tvOwn);
+        LinearLayout colOwn = ToolkitUiBuilder.createLabeledColumn(activity, "Ownership", 10.5f, 1f, 4f, density, theme);
         int ownIdx = Boolean.TRUE.equals(currentCriteria.owned) ? 1 : 0;
-        colOwn.addView(createSegmentedGroup(activity, new String[]{"Any", "Mine"}, ownIdx, density, theme, idx -> {
+        colOwn.addView(ToolkitUiBuilder.createSegmentedGroup(activity, new String[]{"Any", "Mine"}, ownIdx, density, theme, idx -> {
             currentCriteria.owned = (idx == 1) ? Boolean.TRUE : null;
             updateFilterBadge.run();
             onFilterChanged.run();
         }));
-        LinearLayout.LayoutParams coLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        coLp.rightMargin = (int) (4 * density);
-        colOwn.setLayoutParams(coLp);
         panelStatusFlags.addView(colOwn);
 
         // 6. Location
-        LinearLayout colLoc = new LinearLayout(activity);
-        colLoc.setOrientation(LinearLayout.VERTICAL);
-        TextView tvLoc = new TextView(activity);
-        tvLoc.setText("Location");
-        tvLoc.setTextSize(10.5f);
-        tvLoc.setTypeface(null, Typeface.BOLD);
-        tvLoc.setTextColor(theme.textPrimary);
-        colLoc.addView(tvLoc);
+        LinearLayout colLoc = ToolkitUiBuilder.createLabeledColumn(activity, "Location", 10.5f, 1f, 0f, density, theme);
         int locIdx = Boolean.TRUE.equals(currentCriteria.hasLocation) ? 1 : 0;
-        colLoc.addView(createSegmentedGroup(activity, new String[]{"Any", "GPS"}, locIdx, density, theme, idx -> {
+        colLoc.addView(ToolkitUiBuilder.createSegmentedGroup(activity, new String[]{"Any", "GPS"}, locIdx, density, theme, idx -> {
             currentCriteria.hasLocation = (idx == 1) ? Boolean.TRUE : null;
             updateFilterBadge.run();
             onFilterChanged.run();
         }));
-        colLoc.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         panelStatusFlags.addView(colLoc);
 
         panelStatusFlags.setVisibility(View.GONE);
@@ -2599,82 +2018,41 @@ public class NativeToolkitDialog {
         panelSearchSort.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // 1. Sort Order
-        LinearLayout colSort = new LinearLayout(activity);
-        colSort.setOrientation(LinearLayout.VERTICAL);
-        TextView tvSo = new TextView(activity);
-        tvSo.setText("Sort Order");
-        tvSo.setTextSize(10.5f);
-        tvSo.setTypeface(null, Typeface.BOLD);
-        tvSo.setTextColor(theme.textPrimary);
-        colSort.addView(tvSo);
+        LinearLayout colSort = ToolkitUiBuilder.createLabeledColumn(activity, "Sort Order", 10.5f, 1f, 6f, density, theme);
         int sortIdx = currentCriteria.sortBySize ? 1 : 0;
-        colSort.addView(createSegmentedGroup(activity, new String[]{"Date", "Size (Desc)"}, sortIdx, density, theme, idx -> {
+        colSort.addView(ToolkitUiBuilder.createSegmentedGroup(activity, new String[]{"Date", "Size (Desc)"}, sortIdx, density, theme, idx -> {
             currentCriteria.sortBySize = (idx == 1);
             updateFilterBadge.run();
             onFilterChanged.run();
         }));
-        LinearLayout.LayoutParams csoLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        csoLp.rightMargin = (int) (6 * density);
-        colSort.setLayoutParams(csoLp);
         panelSearchSort.addView(colSort);
 
         // 2. Search Query
-        LinearLayout colQuery = new LinearLayout(activity);
-        colQuery.setOrientation(LinearLayout.VERTICAL);
-        TextView tvQ = new TextView(activity);
-        tvQ.setText("Search Query");
-        tvQ.setTextSize(10.5f);
-        tvQ.setTypeface(null, Typeface.BOLD);
-        tvQ.setTextColor(theme.textPrimary);
-        colQuery.addView(tvQ);
+        LinearLayout colQuery = ToolkitUiBuilder.createLabeledColumn(activity, "Search Query", 10.5f, 1f, 6f, density, theme);
         EditText etQuery = createFilterStudioInput(activity, "Query keywords...", currentCriteria.searchQuery != null ? currentCriteria.searchQuery : "", density, theme, s -> {
             currentCriteria.searchQuery = s;
             updateFilterBadge.run();
         }, onFilterChanged);
         colQuery.addView(etQuery);
-        LinearLayout.LayoutParams cqyLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        cqyLp.rightMargin = (int) (6 * density);
-        colQuery.setLayoutParams(cqyLp);
         panelSearchSort.addView(colQuery);
 
         // 3. Filename Regex
-        LinearLayout colFile = new LinearLayout(activity);
-        colFile.setOrientation(LinearLayout.VERTICAL);
-        TextView tvFn = new TextView(activity);
-        tvFn.setText("Filename Regex");
-        tvFn.setTextSize(10.5f);
-        tvFn.setTypeface(null, Typeface.BOLD);
-        tvFn.setTextColor(theme.textPrimary);
-        colFile.addView(tvFn);
+        LinearLayout colFile = ToolkitUiBuilder.createLabeledColumn(activity, "Filename Regex", 10.5f, 1f, 6f, density, theme);
         EditText etFile = createFilterStudioInput(activity, "e.g. IMG_.*\\.jpg", currentCriteria.fileNameRegex != null ? currentCriteria.fileNameRegex : "", density, theme, s -> {
             currentCriteria.fileNameRegex = s;
             updateFilterBadge.run();
         }, onFilterChanged);
         colFile.addView(etFile);
-        LinearLayout.LayoutParams cflLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        cflLp.rightMargin = (int) (6 * density);
-        colFile.setLayoutParams(cflLp);
         panelSearchSort.addView(colFile);
 
         // 4. Caption / Description & Album Selector
-        LinearLayout colDesc = new LinearLayout(activity);
-        colDesc.setOrientation(LinearLayout.VERTICAL);
-        TextView tvDc = new TextView(activity);
-        tvDc.setText("Caption / Target");
-        tvDc.setTextSize(10.5f);
-        tvDc.setTypeface(null, Typeface.BOLD);
-        tvDc.setTextColor(theme.textPrimary);
-        colDesc.addView(tvDc);
+        LinearLayout colDesc = ToolkitUiBuilder.createLabeledColumn(activity, "Caption / Target", 10.5f, 1f, 0f, density, theme);
 
         if (currentCriteria.source == StorageScanner.SourceType.ALBUMS) {
-            TextView btnAlbums = new TextView(activity);
-            btnAlbums.setText(!currentCriteria.albumsInclude.isEmpty() ? (currentCriteria.albumsInclude.size() + " Albums Selected") : "Select Albums...");
-            btnAlbums.setTextSize(11f);
-            btnAlbums.setTypeface(null, Typeface.BOLD);
-            btnAlbums.setTextColor(theme.primary);
-            btnAlbums.setBackground(createActionPillDrawable(theme.surface, 8 * density));
-            btnAlbums.setGravity(Gravity.CENTER);
-            btnAlbums.setPadding((int) (8 * density), (int) (4 * density), (int) (8 * density), (int) (4 * density));
+            TextView btnAlbums = ToolkitUiBuilder.createActionPillButton(
+                    activity,
+                    !currentCriteria.albumsInclude.isEmpty() ? (currentCriteria.albumsInclude.size() + " Albums Selected") : "Select Albums...",
+                    11f, theme.primary, theme.surface, 8f, 8f, 4f, 0, density);
             btnAlbums.setOnClickListener(v -> showTabletAlbumSelectionDialog(activity, theme, density, onFilterChanged));
             colDesc.addView(btnAlbums);
         } else {
@@ -2684,7 +2062,6 @@ public class NativeToolkitDialog {
             }, onFilterChanged);
             colDesc.addView(etDesc);
         }
-        colDesc.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         panelSearchSort.addView(colDesc);
 
         panelSearchSort.setVisibility(View.GONE);
@@ -2703,10 +2080,7 @@ public class NativeToolkitDialog {
             Toast.makeText(activity, "Filters reset", Toast.LENGTH_SHORT).show();
         });
 
-        View div2 = new View(activity);
-        div2.setBackgroundColor(theme.outline);
-        div2.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (1 * density)));
-        root.addView(div2);
+        root.addView(ToolkitUiBuilder.createDivider(activity, theme.outline, false, ToolkitUiBuilder.dp(1f, density)));
 
         // ─────────────────────────────────────────────────────────────────────
         // STEP 3: CHOOSE ACTION (BELOW FILTERS! 2 Symmetrical Rows x 7 Columns)
@@ -2714,11 +2088,12 @@ public class NativeToolkitDialog {
         LinearLayout actionsRow = new LinearLayout(activity);
         actionsRow.setOrientation(LinearLayout.HORIZONTAL);
         actionsRow.setGravity(Gravity.CENTER_VERTICAL);
-        actionsRow.setPadding(p16, (int) (6 * density), p16, (int) (6 * density));
+        actionsRow.setPadding(p16, ToolkitUiBuilder.dp(6f, density), p16, ToolkitUiBuilder.dp(6f, density));
         actionsRow.setBackgroundColor(theme.surfaceContainer);
 
-        LinearLayout step3Header = createStepBadgeWithLabel(activity, "3", "ACTIONS", density, theme);
-        LinearLayout.LayoutParams s3HdrLp = new LinearLayout.LayoutParams((int) (96 * density), ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout step3Header = ToolkitUiBuilder.createStepSectionHeader(
+                activity, "3", "ACTIONS", 11f, 6, 0, 0, density, theme);
+        LinearLayout.LayoutParams s3HdrLp = new LinearLayout.LayoutParams(ToolkitUiBuilder.dp(96f, density), ViewGroup.LayoutParams.WRAP_CONTENT);
         step3Header.setLayoutParams(s3HdrLp);
         actionsRow.addView(step3Header);
 
@@ -2813,7 +2188,7 @@ public class NativeToolkitDialog {
                 btn.setSingleLine(true);
                 btn.setEllipsize(TextUtils.TruncateAt.END);
                 btn.setMinHeight((int) (28 * density));
-                btn.setBackground(createActionPillDrawable(theme.surface, 8 * density));
+                btn.setBackground(ToolkitUiBuilder.actionPillDrawable(theme.surface, ToolkitUiBuilder.dpF(8f, density)));
                 btn.setPadding((int) (3 * density), (int) (3 * density), (int) (3 * density), (int) (3 * density));
 
                 MaterialVectorDrawable d = new MaterialVectorDrawable(iconType, theme.primary);
@@ -2844,60 +2219,60 @@ public class NativeToolkitDialog {
 
         updateActionStates(currentCriteria.source, currentCriteria, actionButtonsMap);
 
-        View div3 = new View(activity);
-        div3.setBackgroundColor(theme.outline);
-        div3.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (1 * density)));
-        root.addView(div3);
+        root.addView(ToolkitUiBuilder.createDivider(activity, theme.outline, false, ToolkitUiBuilder.dp(1f, density)));
 
         // ─────────────────────────────────────────────────────────────────────
         // STEP 4: MATCHED MEDIA RESULTS CANVAS (Below Actions Spanning 100% Width)
         // ─────────────────────────────────────────────────────────────────────
         LinearLayout resultsCanvas = new LinearLayout(activity);
         resultsCanvas.setOrientation(LinearLayout.VERTICAL);
-        resultsCanvas.setPadding(p16, (int) (6 * density), p16, (int) (6 * density));
+        resultsCanvas.setPadding(p16, ToolkitUiBuilder.dp(6f, density), p16, ToolkitUiBuilder.dp(6f, density));
         resultsCanvas.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
 
         LinearLayout tb = new LinearLayout(activity);
         tb.setOrientation(LinearLayout.HORIZONTAL);
         tb.setGravity(Gravity.CENTER_VERTICAL);
-        tb.setPadding(0, 0, 0, (int) (4 * density));
+        tb.setPadding(0, 0, 0, ToolkitUiBuilder.dp(4f, density));
 
-        LinearLayout step4Header = createStepBadgeWithLabel(activity, "4", "MATCHED MEDIA RESULTS", density, theme);
-        tb.addView(step4Header);
+        tb.addView(ToolkitUiBuilder.createStepSectionHeader(
+                activity, "4", "MATCHED MEDIA RESULTS", 11f, 6, 0, 0, density, theme));
 
         tvResultsStatus.setText("Scanning media...");
         tvResultsStatus.setTextSize(11f);
         tvResultsStatus.setTextColor(theme.textSecondary);
         LinearLayout.LayoutParams rsLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rsLp.leftMargin = (int) (10 * density);
+        rsLp.leftMargin = ToolkitUiBuilder.dp(10f, density);
         tvResultsStatus.setLayoutParams(rsLp);
         tb.addView(tvResultsStatus);
 
         View tbSpacer = new View(activity);
         tb.addView(tbSpacer, new LinearLayout.LayoutParams(0, 0, 1f));
 
-        TextView btnSort = createCanvasToolbarButton(activity, currentSortOrder.shortLabel, theme.textPrimary, density, theme);
-        TextView btnViewToggle = createCanvasToolbarButton(activity, isGridViewRef[0] ? "Grid" : "List", theme.onPrimaryContainer, density, theme);
-        btnViewToggle.setBackground(createActionPillDrawable(theme.primaryContainer, 8 * density));
+        TextView btnSort = ToolkitUiBuilder.createActionPillButton(
+                activity, currentSortOrder.shortLabel, 11f, theme.textPrimary, theme.surfaceContainer,
+                8f, 8f, 3f, 0, density);
+        LinearLayout.LayoutParams sortBtnLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sortBtnLp.leftMargin = ToolkitUiBuilder.dp(5f, density);
+        btnSort.setLayoutParams(sortBtnLp);
+
+        TextView btnViewToggle = ToolkitUiBuilder.createActionPillButton(
+                activity, isGridViewRef[0] ? "Grid" : "List", 11f, theme.onPrimaryContainer, theme.primaryContainer,
+                8f, 8f, 3f, 0, density);
+        LinearLayout.LayoutParams viewToggleLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        viewToggleLp.leftMargin = ToolkitUiBuilder.dp(5f, density);
+        btnViewToggle.setLayoutParams(viewToggleLp);
 
         tb.addView(btnSort);
         tb.addView(btnViewToggle);
 
-        TextView btnScan = new TextView(activity);
+        TextView btnScan = ToolkitUiBuilder.createActionPillButton(
+                activity, "Apply & Scan", 11.5f, theme.onPrimary, theme.primary, 10f, 12f, 5f, 0, density);
         tvScanButtonLabel.setText("Apply & Scan");
         tvScanButtonLabel.setTextSize(11.5f);
         tvScanButtonLabel.setTypeface(null, Typeface.BOLD);
         tvScanButtonLabel.setTextColor(theme.onPrimary);
-        btnScan.setText("Apply & Scan");
-        btnScan.setTextSize(11.5f);
-        btnScan.setTypeface(null, Typeface.BOLD);
-        btnScan.setTextColor(theme.onPrimary);
-        btnScan.setBackground(createActionPillDrawable(theme.primary, 10 * density));
-        btnScan.setPadding((int) (12 * density), (int) (5 * density), (int) (12 * density), (int) (5 * density));
-        btnScan.setClickable(true);
-        btnScan.setFocusable(true);
         LinearLayout.LayoutParams sbtnLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sbtnLp.leftMargin = (int) (8 * density);
+        sbtnLp.leftMargin = ToolkitUiBuilder.dp(8f, density);
         btnScan.setLayoutParams(sbtnLp);
         btnScan.setOnClickListener(v -> {
             if (runScanRef[0] != null) runScanRef[0].run();
@@ -2905,14 +2280,10 @@ public class NativeToolkitDialog {
         tb.addView(btnScan);
         resultsCanvas.addView(tb);
 
-        sProgressBar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-        sProgressBar.setIndeterminate(true);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            sProgressBar.setIndeterminateTintList(ColorStateList.valueOf(theme.primary));
-        }
+        sProgressBar = ToolkitUiBuilder.createHorizontalProgressBar(activity, theme, true, 0);
         sProgressBar.setVisibility(View.GONE);
-        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (3 * density));
-        pbLp.bottomMargin = (int) (4 * density);
+        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ToolkitUiBuilder.dp(3f, density));
+        pbLp.bottomMargin = ToolkitUiBuilder.dp(4f, density);
         sProgressBar.setLayoutParams(pbLp);
         resultsCanvas.addView(sProgressBar);
 
@@ -3053,38 +2424,6 @@ public class NativeToolkitDialog {
             list.add(new Pair<>("Sort: Default", () -> crit.sortBySize = true));
         }
         return list;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // Section Header Builder (Step Badges)
-    // ─────────────────────────────────────────────────────────────────────────
-    private static LinearLayout createSectionHeader(Activity activity, int stepNum, String title, float density, Theme theme) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, (int) (12 * density), 0, (int) (8 * density));
-
-        TextView badge = new TextView(activity);
-        badge.setText(String.valueOf(stepNum));
-        badge.setTextSize(11f);
-        badge.setTypeface(null, Typeface.BOLD);
-        badge.setTextColor(theme.onPrimary);
-        badge.setGravity(Gravity.CENTER);
-        int bSize = (int) (20 * density);
-        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(bSize, bSize);
-        bLp.rightMargin = (int) (8 * density);
-        badge.setLayoutParams(bLp);
-        badge.setBackground(createRoundedDrawable(theme.primary, 10 * density));
-        row.addView(badge);
-
-        TextView tvTitle = new TextView(activity);
-        tvTitle.setText(title);
-        tvTitle.setTextSize(14f);
-        tvTitle.setTypeface(null, Typeface.BOLD);
-        tvTitle.setTextColor(theme.textPrimary);
-        row.addView(tvTitle);
-
-        return row;
     }
 
     private static void populateAlbumCheckboxes(Activity activity, Theme theme, LinearLayout content, Runnable updateBadge, boolean isExclude, Runnable onFilterChanged) {
@@ -3842,8 +3181,7 @@ public class NativeToolkitDialog {
                 int padV = (int) ((isLarge && isLandscape ? 6 : 10) * density);
                 int padH = (int) ((isLarge && isLandscape ? 8 : 11) * density);
                 btn.setPadding(padH, padV, padH, padV);
-                btn.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                        bg, 0x225AE3CF, stroke, (int) Math.max(1, density), 12 * density));
+                btn.setBackground(ToolkitUiBuilder.outlinedRipplePillDrawable(bg, stroke, density, 12f));
 
                 MaterialVectorDrawable icon = new MaterialVectorDrawable(iconType, iconTint);
                 int icPx = (int) (15 * density);
@@ -3869,12 +3207,12 @@ public class NativeToolkitDialog {
                 if (currentRow != null) currentRow.addView(btn);
             }
 
-            int remainder = itemCount % actionCols;
-            if (remainder != 0 && currentRow != null) {
-                for (int r = remainder; r < actionCols; r++) {
+            int missing = ToolkitUiBuilder.computeGridSpacerCount(itemCount, actionCols);
+            if (missing > 0 && currentRow != null) {
+                for (int r = 0; r < missing; r++) {
                     View emptySpacer = new View(activity);
                     LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(0, 0, 1f);
-                    if (r < actionCols - 1) spLp.rightMargin = (int) (6 * density);
+                    if (r < missing - 1) spLp.rightMargin = ToolkitUiBuilder.dp(6f, density);
                     emptySpacer.setLayoutParams(spLp);
                     currentRow.addView(emptySpacer);
                 }
@@ -3952,14 +3290,8 @@ public class NativeToolkitDialog {
     }
 
     private static void showNewAlbumDialog(Activity activity, List<StorageScanner.MediaItem> items, Runnable[] refreshRunner, float density, Theme theme) {
-        Dialog d = new Dialog(activity);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(createRoundedDrawable(theme.surface, 20 * density));
-        int p = (int) (20 * density);
-        box.setPadding(p, p, p, (int) (14 * density));
+        Dialog d = ToolkitUiBuilder.createDialog(activity, false, true);
+        LinearLayout box = ToolkitUiBuilder.createSurfaceDialogCard(activity, density, theme, 20f, 20, 20, 20, 14);
 
         TextView tv = new TextView(activity);
         tv.setText("Add " + items.size() + " items to New Album");
@@ -3970,8 +3302,8 @@ public class NativeToolkitDialog {
 
         EditText et = createFilterInput(activity, density, theme, "Album title...");
         LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        etLp.topMargin = (int) (12 * density);
-        etLp.bottomMargin = (int) (12 * density);
+        etLp.topMargin = ToolkitUiBuilder.dp(12f, density);
+        etLp.bottomMargin = ToolkitUiBuilder.dp(12f, density);
         et.setLayoutParams(etLp);
         box.addView(et);
 
@@ -3979,24 +3311,16 @@ public class NativeToolkitDialog {
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.END);
 
-        TextView btnCancel = new TextView(activity);
-        btnCancel.setText("Cancel");
-        btnCancel.setTextSize(13f);
-        btnCancel.setTextColor(theme.primary);
-        btnCancel.setPadding((int) (14 * density), (int) (8 * density), (int) (14 * density), (int) (8 * density));
-        btnCancel.setBackground(createActionPillDrawable(theme.surfaceContainer, 14 * density));
+        TextView btnCancel = ToolkitUiBuilder.createActionPillButton(
+                activity, "Cancel", 13f, theme.primary, theme.surfaceContainer, 14f, 14f, 8f, 0, density);
+        btnCancel.setTypeface(null, Typeface.NORMAL);
         btnCancel.setOnClickListener(v -> d.dismiss());
         btnRow.addView(btnCancel);
 
-        TextView btnCreate = new TextView(activity);
-        btnCreate.setText("Create & Add");
-        btnCreate.setTextSize(13f);
-        btnCreate.setTypeface(null, Typeface.BOLD);
-        btnCreate.setTextColor(theme.onPrimary);
-        btnCreate.setPadding((int) (16 * density), (int) (8 * density), (int) (16 * density), (int) (8 * density));
-        btnCreate.setBackground(createActionPillDrawable(theme.primary, 14 * density));
+        TextView btnCreate = ToolkitUiBuilder.createActionPillButton(
+                activity, "Create & Add", 13f, theme.onPrimary, theme.primary, 14f, 16f, 8f, 0, density);
         LinearLayout.LayoutParams okLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        okLp.leftMargin = (int) (8 * density);
+        okLp.leftMargin = ToolkitUiBuilder.dp(8f, density);
         btnCreate.setLayoutParams(okLp);
         btnCreate.setOnClickListener(v -> {
             String title = et.getText() != null ? et.getText().toString().trim() : "";
@@ -4013,39 +3337,29 @@ public class NativeToolkitDialog {
         d.setContentView(box);
         d.show();
 
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
-            w.setLayout((int) (screenWidth * 0.90f), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        ToolkitUiBuilder.configureRoundedDialogWindow(
+                d, activity, 0.90f, 10000f, ViewGroup.LayoutParams.WRAP_CONTENT, 0, density);
     }
 
     private static void showAlbumPickerDialog(Activity activity, List<StorageScanner.MediaItem> items, Runnable[] refreshRunner, float density, Theme theme) {
-        Dialog d = new Dialog(activity);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(createRoundedDrawable(theme.surface, 20 * density));
-        int p = (int) (16 * density);
-        box.setPadding(p, p, p, (int) (12 * density));
+        Dialog d = ToolkitUiBuilder.createDialog(activity, false, true);
+        LinearLayout box = ToolkitUiBuilder.createSurfaceDialogCard(activity, density, theme, 20f, 16, 16, 16, 12);
 
         TextView tv = new TextView(activity);
         tv.setText("Select Album (" + items.size() + " items)");
         tv.setTextSize(15f);
         tv.setTextColor(theme.textPrimary);
         tv.setTypeface(null, Typeface.BOLD);
-        tv.setPadding(0, 0, 0, (int) (8 * density));
+        tv.setPadding(0, 0, 0, ToolkitUiBuilder.dp(8f, density));
         box.addView(tv);
 
         EditText etSearch = createFilterInput(activity, density, theme, "Search album...");
         box.addView(etSearch);
 
         ScrollView sv = new ScrollView(activity);
-        LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (260 * density));
-        svLp.topMargin = (int) (6 * density);
-        svLp.bottomMargin = (int) (10 * density);
+        LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ToolkitUiBuilder.dp(260f, density));
+        svLp.topMargin = ToolkitUiBuilder.dp(6f, density);
+        svLp.bottomMargin = ToolkitUiBuilder.dp(10f, density);
         sv.setLayoutParams(svLp);
 
         LinearLayout albumListLayout = new LinearLayout(activity);
@@ -4066,16 +3380,13 @@ public class NativeToolkitDialog {
                             continue;
                         }
                         shown++;
-                        TextView albRow = new TextView(activity);
-                        albRow.setText(alb.title + " (" + alb.itemCount + ")");
-                        albRow.setTextSize(13f);
-                        albRow.setTextColor(theme.textPrimary);
-                        albRow.setPadding((int) (12 * density), (int) (10 * density), (int) (12 * density), (int) (10 * density));
-                        albRow.setBackground(createActionPillDrawable(theme.surfaceContainer, 10 * density));
-                        albRow.setClickable(true);
-                        albRow.setFocusable(true);
+                        TextView albRow = ToolkitUiBuilder.createActionPillButton(
+                                activity, alb.title + " (" + alb.itemCount + ")", 13f,
+                                theme.textPrimary, theme.surfaceContainer, 10f, 12f, 10f, 0, density);
+                        albRow.setTypeface(null, Typeface.NORMAL);
+                        albRow.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                        rLp.bottomMargin = (int) (4 * density);
+                        rLp.bottomMargin = ToolkitUiBuilder.dp(4f, density);
                         albRow.setLayoutParams(rLp);
 
                         albRow.setOnClickListener(v -> {
@@ -4090,7 +3401,7 @@ public class NativeToolkitDialog {
                         tvEmpty.setTextSize(12.5f);
                         tvEmpty.setTextColor(theme.textSecondary);
                         tvEmpty.setGravity(Gravity.CENTER);
-                        tvEmpty.setPadding(0, (int) (16 * density), 0, (int) (16 * density));
+                        tvEmpty.setPadding(0, ToolkitUiBuilder.dp(16f, density), 0, ToolkitUiBuilder.dp(16f, density));
                         albumListLayout.addView(tvEmpty);
                     }
                 };
@@ -4108,12 +3419,9 @@ public class NativeToolkitDialog {
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.END);
 
-        TextView btnCancel = new TextView(activity);
-        btnCancel.setText("Cancel");
-        btnCancel.setTextSize(13f);
-        btnCancel.setTextColor(theme.primary);
-        btnCancel.setPadding((int) (14 * density), (int) (8 * density), (int) (14 * density), (int) (8 * density));
-        btnCancel.setBackground(createActionPillDrawable(theme.surfaceContainer, 14 * density));
+        TextView btnCancel = ToolkitUiBuilder.createActionPillButton(
+                activity, "Cancel", 13f, theme.primary, theme.surfaceContainer, 14f, 14f, 8f, 0, density);
+        btnCancel.setTypeface(null, Typeface.NORMAL);
         btnCancel.setOnClickListener(v -> d.dismiss());
         btnRow.addView(btnCancel);
 
@@ -4121,12 +3429,8 @@ public class NativeToolkitDialog {
         d.setContentView(box);
         d.show();
 
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
-            w.setLayout((int) (screenWidth * 0.90f), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        ToolkitUiBuilder.configureRoundedDialogWindow(
+                d, activity, 0.90f, 10000f, ViewGroup.LayoutParams.WRAP_CONTENT, 0, density);
     }
 
     private static void executeDbActionAsync(Activity activity, String actionId, List<StorageScanner.MediaItem> items, String param, Runnable[] refreshRunner) {
@@ -4251,14 +3555,8 @@ public class NativeToolkitDialog {
     }
 
     private static void showSortPickerDialog(Activity activity, Runnable onSortChanged, float density, Theme theme) {
-        Dialog d = new Dialog(activity);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(createRoundedDrawable(theme.surface, 20 * density));
-        int p = (int) (18 * density);
-        box.setPadding(p, p, p, (int) (14 * density));
+        Dialog d = ToolkitUiBuilder.createDialog(activity, false, true);
+        LinearLayout box = ToolkitUiBuilder.createSurfaceDialogCard(activity, density, theme, 20f, 18, 18, 18, 14);
 
         TextView tv = new TextView(activity);
         tv.setText("Sort Results By");
@@ -4271,7 +3569,7 @@ public class NativeToolkitDialog {
         sub.setText("Choose sorting criteria for matched items:");
         sub.setTextSize(11.5f);
         sub.setTextColor(theme.textSecondary);
-        sub.setPadding(0, (int) (4 * density), 0, (int) (10 * density));
+        sub.setPadding(0, ToolkitUiBuilder.dp(4f, density), 0, ToolkitUiBuilder.dp(10f, density));
         box.addView(sub);
 
         for (SortOrder order : SortOrder.values()) {
@@ -4280,10 +3578,13 @@ public class NativeToolkitDialog {
             LinearLayout optRow = new LinearLayout(activity);
             optRow.setOrientation(LinearLayout.HORIZONTAL);
             optRow.setGravity(Gravity.CENTER_VERTICAL);
-            optRow.setPadding((int) (12 * density), (int) (10 * density), (int) (12 * density), (int) (10 * density));
-            optRow.setBackground(createActionPillDrawable(isCur ? theme.primaryContainer : theme.surfaceContainer, 10 * density));
+            int pH = ToolkitUiBuilder.dp(12f, density);
+            int pV = ToolkitUiBuilder.dp(10f, density);
+            optRow.setPadding(pH, pV, pH, pV);
+            optRow.setBackground(ToolkitUiBuilder.actionPillDrawable(
+                    isCur ? theme.primaryContainer : theme.surfaceContainer, ToolkitUiBuilder.dpF(10f, density)));
             LinearLayout.LayoutParams oLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            oLp.bottomMargin = (int) (6 * density);
+            oLp.bottomMargin = ToolkitUiBuilder.dp(6f, density);
             optRow.setLayoutParams(oLp);
 
             TextView optTv = new TextView(activity);
@@ -4315,12 +3616,8 @@ public class NativeToolkitDialog {
         d.setContentView(box);
         d.show();
 
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int sw = activity.getResources().getDisplayMetrics().widthPixels;
-            w.setLayout(Math.min((int) (sw * 0.88f), (int) (380 * density)), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        ToolkitUiBuilder.configureRoundedDialogWindow(
+                d, activity, 0.88f, 380f, ViewGroup.LayoutParams.WRAP_CONTENT, 0, density);
     }
 
     private static File downloadRemoteFileGlide(Context context, String urlStr, int accountId) {
@@ -4438,14 +3735,10 @@ public class NativeToolkitDialog {
         MediaExportEngine engine = MediaExportEngine.getInstance(activity);
         ExportSessionLedger.SessionSnapshot initialSnap = engine.getSnapshot();
 
-        Dialog progressDialog = new Dialog(activity);
-        progressDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        Dialog progressDialog = ToolkitUiBuilder.createDialog(activity, false, true);
         progressDialog.setCancelable(true);
 
-        LinearLayout pRoot = new LinearLayout(activity);
-        pRoot.setOrientation(LinearLayout.VERTICAL);
-        pRoot.setPadding((int) (20 * density), (int) (18 * density), (int) (20 * density), (int) (18 * density));
-        pRoot.setBackground(createRoundedDrawable(theme.surface, 20 * density));
+        LinearLayout pRoot = ToolkitUiBuilder.createSurfaceDialogCard(activity, density, theme, 20f, 20, 18, 20, 18);
 
         TextView tvTitle = new TextView(activity);
         tvTitle.setText(initialSnap.deleteFromCloudAfter ? "Safe Offload" : "Exporting to DCIM");
@@ -4458,44 +3751,34 @@ public class NativeToolkitDialog {
         tvStatus.setText("Preparing...");
         tvStatus.setTextSize(12f);
         tvStatus.setTextColor(theme.textSecondary);
-        tvStatus.setPadding(0, (int) (6 * density), 0, (int) (6 * density));
+        tvStatus.setPadding(0, ToolkitUiBuilder.dp(6f, density), 0, ToolkitUiBuilder.dp(6f, density));
         pRoot.addView(tvStatus);
 
         final TextView tvActiveDetail = new TextView(activity);
         tvActiveDetail.setTextSize(11f);
         tvActiveDetail.setTextColor(theme.textSecondary);
-        tvActiveDetail.setPadding(0, (int) (1 * density), 0, (int) (4 * density));
+        tvActiveDetail.setPadding(0, ToolkitUiBuilder.dp(1f, density), 0, ToolkitUiBuilder.dp(4f, density));
         tvActiveDetail.setVisibility(View.GONE);
         pRoot.addView(tvActiveDetail);
 
-        ProgressBar pBar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-        pBar.setMax(1000);
-        pBar.setProgress(0);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            pBar.setProgressTintList(ColorStateList.valueOf(theme.primary));
-        }
-        pRoot.addView(pBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (6 * density)));
+        ProgressBar pBar = ToolkitUiBuilder.createHorizontalProgressBar(activity, theme, false, 1000);
+        pRoot.addView(pBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ToolkitUiBuilder.dp(6f, density)));
 
         TextView tvBgHint = new TextView(activity);
         tvBgHint.setText("Runs safely in the background via Android Foreground Service. Large files resume cleanly if interrupted.");
         tvBgHint.setTextSize(11f);
         tvBgHint.setTextColor(theme.textSecondary);
-        tvBgHint.setPadding(0, (int) (8 * density), 0, (int) (12 * density));
+        tvBgHint.setPadding(0, ToolkitUiBuilder.dp(8f, density), 0, ToolkitUiBuilder.dp(12f, density));
         pRoot.addView(tvBgHint);
 
         LinearLayout btnRow = new LinearLayout(activity);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
 
-        TextView btnQueue = new TextView(activity);
-        btnQueue.setText("View Queue");
-        btnQueue.setTextSize(12f);
-        btnQueue.setTypeface(null, Typeface.BOLD);
-        btnQueue.setTextColor(theme.onPrimaryContainer);
-        btnQueue.setPadding((int) (12 * density), (int) (6 * density), (int) (12 * density), (int) (6 * density));
-        btnQueue.setBackground(createRoundedDrawable(theme.primaryContainer, 12 * density));
-        btnQueue.setClickable(true);
-        btnQueue.setFocusable(true);
+        TextView btnQueue = ToolkitUiBuilder.createPillButton(
+                activity, "View Queue", 12f, theme.onPrimaryContainer,
+                ToolkitUiBuilder.roundedDrawable(theme.primaryContainer, ToolkitUiBuilder.dpF(12f, density)),
+                12f, 6f, 0, density);
         btnQueue.setOnClickListener(v -> {
             try { progressDialog.dismiss(); } catch (Throwable ignored) {}
             ExportQueueDialog.show(activity, density, theme);
@@ -4503,17 +3786,12 @@ public class NativeToolkitDialog {
         btnRow.addView(btnQueue);
 
         View s1 = new View(activity);
-        btnRow.addView(s1, new LinearLayout.LayoutParams((int) (8 * density), 0));
+        btnRow.addView(s1, new LinearLayout.LayoutParams(ToolkitUiBuilder.dp(8f, density), 0));
 
-        TextView btnBackground = new TextView(activity);
-        btnBackground.setText("Background");
-        btnBackground.setTextSize(12f);
-        btnBackground.setTypeface(null, Typeface.BOLD);
-        btnBackground.setTextColor(theme.primary);
-        btnBackground.setPadding((int) (10 * density), (int) (6 * density), (int) (10 * density), (int) (6 * density));
-        btnBackground.setBackground(createRoundedDrawable(theme.surfaceContainer, 12 * density));
-        btnBackground.setClickable(true);
-        btnBackground.setFocusable(true);
+        TextView btnBackground = ToolkitUiBuilder.createPillButton(
+                activity, "Background", 12f, theme.primary,
+                ToolkitUiBuilder.roundedDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(12f, density)),
+                10f, 6f, 0, density);
         btnBackground.setOnClickListener(v -> {
             try { progressDialog.dismiss(); } catch (Throwable ignored) {}
             Toast.makeText(activity, "Export continuing in background. Check notifications.", Toast.LENGTH_SHORT).show();
@@ -4521,16 +3799,10 @@ public class NativeToolkitDialog {
         btnRow.addView(btnBackground);
 
         View s2 = new View(activity);
-        btnRow.addView(s2, new LinearLayout.LayoutParams((int) (8 * density), 0));
+        btnRow.addView(s2, new LinearLayout.LayoutParams(ToolkitUiBuilder.dp(8f, density), 0));
 
-        TextView btnCancel = new TextView(activity);
-        btnCancel.setText("Cancel");
-        btnCancel.setTextSize(12f);
-        btnCancel.setTypeface(null, Typeface.BOLD);
-        btnCancel.setTextColor(theme.textSecondary);
-        btnCancel.setPadding((int) (8 * density), (int) (6 * density), (int) (8 * density), (int) (6 * density));
-        btnCancel.setClickable(true);
-        btnCancel.setFocusable(true);
+        TextView btnCancel = ToolkitUiBuilder.createPillButton(
+                activity, "Cancel", 12f, theme.textSecondary, null, 8f, 6f, 0, density);
         btnCancel.setOnClickListener(v -> {
             btnCancel.setText("Cancelling...");
             ExportForegroundService.cancelExport(activity);
@@ -4588,12 +3860,8 @@ public class NativeToolkitDialog {
         progressDialog.setOnDismissListener(d -> engine.removeListener(listener));
         progressDialog.show();
 
-        Window pw = progressDialog.getWindow();
-        if (pw != null) {
-            pw.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int sw = activity.getResources().getDisplayMetrics().widthPixels;
-            pw.setLayout(Math.min((int) (sw * 0.90f), (int) (420 * density)), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        ToolkitUiBuilder.configureRoundedDialogWindow(
+                progressDialog, activity, 0.90f, 420f, ViewGroup.LayoutParams.WRAP_CONTENT, 0, density);
 
         listener.onProgressUpdated(initialSnap);
 
@@ -4623,14 +3891,8 @@ public class NativeToolkitDialog {
         if (activity == null || activity.isFinishing() || activity.isDestroyed() || failures == null
                 || (failures.isEmpty() && unchangedCount <= 0)) return;
 
-        Dialog dialog = new Dialog(activity);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        LinearLayout root = new LinearLayout(activity);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackground(createRoundedDrawable(theme.surface, 20 * density));
-        int p = (int) (18 * density);
-        root.setPadding(p, p, p, (int) (16 * density));
+        Dialog dialog = ToolkitUiBuilder.createDialog(activity, false, true);
+        LinearLayout root = ToolkitUiBuilder.createSurfaceDialogCard(activity, density, theme, 20f, 18, 18, 18, 16);
 
         // 1. Header (Title + Subtitle)
         TextView tvTitle = new TextView(activity);
@@ -4658,10 +3920,11 @@ public class NativeToolkitDialog {
             ExportFailure f = failures.get(i);
             LinearLayout itemRow = new LinearLayout(activity);
             itemRow.setOrientation(LinearLayout.VERTICAL);
-            itemRow.setBackground(createRoundedDrawable(theme.surfaceContainer, 10 * density));
-            itemRow.setPadding((int) (12 * density), (int) (9 * density), (int) (12 * density), (int) (9 * density));
+            itemRow.setBackground(ToolkitUiBuilder.roundedDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(10f, density)));
+            itemRow.setPadding(ToolkitUiBuilder.dp(12f, density), ToolkitUiBuilder.dp(9f, density),
+                    ToolkitUiBuilder.dp(12f, density), ToolkitUiBuilder.dp(9f, density));
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rowLp.bottomMargin = (int) (8 * density);
+            rowLp.bottomMargin = ToolkitUiBuilder.dp(8f, density);
             itemRow.setLayoutParams(rowLp);
 
             TextView tvName = new TextView(activity);
@@ -4694,15 +3957,10 @@ public class NativeToolkitDialog {
         footer.setGravity(Gravity.CENTER_VERTICAL);
 
         // Copy log button
-        TextView btnCopy = new TextView(activity);
-        btnCopy.setText("Copy Log");
-        btnCopy.setTextSize(12f);
-        btnCopy.setTypeface(null, Typeface.BOLD);
-        btnCopy.setTextColor(theme.primary);
-        btnCopy.setBackground(createRoundedDrawable(theme.surfaceContainer, 16 * density));
-        btnCopy.setPadding((int) (12 * density), (int) (8 * density), (int) (12 * density), (int) (8 * density));
-        btnCopy.setClickable(true);
-        btnCopy.setFocusable(true);
+        TextView btnCopy = ToolkitUiBuilder.createPillButton(
+                activity, "Copy Log", 12f, theme.primary,
+                ToolkitUiBuilder.roundedDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(16f, density)),
+                12f, 8f, 0, density);
         btnCopy.setOnClickListener(v -> {
             StringBuilder sb = new StringBuilder();
             sb.append("=== Morphe Toolkit DCIM Export Failure Report ===\n");
@@ -4728,30 +3986,21 @@ public class NativeToolkitDialog {
         footer.addView(spacer, new LinearLayout.LayoutParams(0, 0, 1f));
 
         // Close button
-        TextView btnClose = new TextView(activity);
-        btnClose.setText("Close");
-        btnClose.setTextSize(12f);
-        btnClose.setTextColor(theme.textSecondary);
-        btnClose.setPadding((int) (10 * density), (int) (8 * density), (int) (10 * density), (int) (8 * density));
-        btnClose.setClickable(true);
-        btnClose.setFocusable(true);
+        TextView btnClose = ToolkitUiBuilder.createPillButton(
+                activity, "Close", 12f, theme.textSecondary, null, 10f, 8f, 0, density);
+        btnClose.setTypeface(null, Typeface.NORMAL);
         btnClose.setOnClickListener(v -> dialog.dismiss());
         footer.addView(btnClose);
 
         // Retry button
-        TextView btnRetry = new TextView(activity);
-        btnRetry.setText("Retry Failed (" + failures.size() + ")");
+        TextView btnRetry = ToolkitUiBuilder.createPillButton(
+                activity, "Retry Failed (" + failures.size() + ")", 12f, theme.onPrimary,
+                ToolkitUiBuilder.roundedDrawable(theme.primary, ToolkitUiBuilder.dpF(16f, density)),
+                14f, 8f, 0, density);
         btnRetry.setVisibility(failures.isEmpty() ? View.GONE : View.VISIBLE);
-        btnRetry.setTextSize(12f);
-        btnRetry.setTypeface(null, Typeface.BOLD);
-        btnRetry.setTextColor(theme.onPrimary);
-        btnRetry.setBackground(createRoundedDrawable(theme.primary, 16 * density));
-        btnRetry.setPadding((int) (14 * density), (int) (8 * density), (int) (14 * density), (int) (8 * density));
         LinearLayout.LayoutParams retryLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        retryLp.leftMargin = (int) (8 * density);
+        retryLp.leftMargin = ToolkitUiBuilder.dp(8f, density);
         btnRetry.setLayoutParams(retryLp);
-        btnRetry.setClickable(true);
-        btnRetry.setFocusable(true);
         btnRetry.setOnClickListener(v -> {
             dialog.dismiss();
             List<StorageScanner.MediaItem> retryItems = new ArrayList<>();
@@ -4769,13 +4018,13 @@ public class NativeToolkitDialog {
         dialog.setContentView(root);
         dialog.show();
 
-        Window w = dialog.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int sw = activity.getResources().getDisplayMetrics().widthPixels;
-            int sh = activity.getResources().getDisplayMetrics().heightPixels;
-            w.setLayout(Math.min((int) (sw * 0.92f), (int) (480 * density)), Math.min((int) (sh * 0.75f), (int) (520 * density)));
-        }
+        int sh = activity.getResources().getDisplayMetrics().heightPixels;
+        int sw = activity.getResources().getDisplayMetrics().widthPixels;
+        ToolkitUiBuilder.configureDialogWindow(
+                dialog,
+                ToolkitUiBuilder.clampDialogWidth(sw, 0.92f, 480f, density),
+                Math.min((int) (sh * 0.75f), ToolkitUiBuilder.dp(520f, density)),
+                0);
     }
 
     private static void showSafeOffloadConfirmDialog(Activity activity, List<StorageScanner.MediaItem> items, float density, Theme theme) {
@@ -4806,19 +4055,6 @@ public class NativeToolkitDialog {
         ).show();
     }
 
-    private static TextView createFolderDialogBtn(Activity activity, String text, int fg, int bg, float density) {
-        TextView btn = new TextView(activity);
-        btn.setText(text);
-        btn.setTextSize(13f);
-        btn.setTypeface(null, Typeface.BOLD);
-        btn.setTextColor(fg);
-        btn.setPadding((int) (14 * density), (int) (8 * density), (int) (14 * density), (int) (8 * density));
-        btn.setBackground(createActionPillDrawable(bg, 14 * density));
-        btn.setClickable(true);
-        btn.setFocusable(true);
-        return btn;
-    }
-
     private static String randomStampValue() {
         long rnd = new java.security.SecureRandom().nextLong() & 0xFFFFFFFFL;
         return "morphe-" + Long.toHexString(rnd);
@@ -4832,14 +4068,8 @@ public class NativeToolkitDialog {
 
     private static void showStampFolderDialog(Activity activity, float density, Theme theme) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Dialog d = new Dialog(activity);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(createRoundedDrawable(theme.surface, 20 * density));
-        int p = (int) (20 * density);
-        box.setPadding(p, p, p, (int) (14 * density));
+        Dialog d = ToolkitUiBuilder.createDialog(activity, false, true);
+        LinearLayout box = ToolkitUiBuilder.createSurfaceDialogCard(activity, density, theme, 20f, 20, 20, 20, 14);
 
         TextView tvTitle = new TextView(activity);
         tvTitle.setText("Stamp Folder");
@@ -4852,42 +4082,33 @@ public class NativeToolkitDialog {
         tvDesc.setText("Inserts a lossless metadata marker into supported JPEG, PNG, GIF, WebP, and ISO-BMFF (MP4/MOV/HEIC) files in place so Photos assigns new dedup keys without re-encoding.");
         tvDesc.setTextSize(12.5f);
         tvDesc.setTextColor(theme.textSecondary);
-        tvDesc.setPadding(0, (int) (6 * density), 0, (int) (12 * density));
+        tvDesc.setPadding(0, ToolkitUiBuilder.dp(6f, density), 0, ToolkitUiBuilder.dp(12f, density));
         box.addView(tvDesc);
 
-        EditText etFolder = new EditText(activity);
-        etFolder.setText(defaultExportDirectory().getAbsolutePath());
-        etFolder.setHint("Folder path");
-        etFolder.setTextColor(theme.textPrimary);
-        etFolder.setHintTextColor(theme.textTertiary);
-        etFolder.setTextSize(13f);
+        EditText etFolder = ToolkitUiBuilder.createRoundedEditText(
+                activity, "Folder path", defaultExportDirectory().getAbsolutePath(),
+                13f, theme.searchInputBg, theme.cardBorder, theme.textTertiary, 10f, 10, 8, density, theme);
         etFolder.setSingleLine(true);
-        etFolder.setPadding((int) (10 * density), (int) (8 * density), (int) (10 * density), (int) (8 * density));
-        etFolder.setBackground(MorpheUiPrimitives.outlinedDrawable(theme.searchInputBg, theme.cardBorder, (int) Math.max(1, density), 10 * density));
         box.addView(etFolder);
 
         LinearLayout tagRow = new LinearLayout(activity);
         tagRow.setOrientation(LinearLayout.HORIZONTAL);
         tagRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        trLp.topMargin = (int) (10 * density);
+        trLp.topMargin = ToolkitUiBuilder.dp(10f, density);
         tagRow.setLayoutParams(trLp);
 
-        EditText etTag = new EditText(activity);
-        etTag.setText(randomStampValue());
-        etTag.setHint("Comment / stamp value");
-        etTag.setTextColor(theme.textPrimary);
-        etTag.setHintTextColor(theme.textTertiary);
-        etTag.setTextSize(13f);
+        EditText etTag = ToolkitUiBuilder.createRoundedEditText(
+                activity, "Comment / stamp value", randomStampValue(),
+                13f, theme.searchInputBg, theme.cardBorder, theme.textTertiary, 10f, 10, 8, density, theme);
         etTag.setSingleLine(true);
-        etTag.setPadding((int) (10 * density), (int) (8 * density), (int) (10 * density), (int) (8 * density));
-        etTag.setBackground(MorpheUiPrimitives.outlinedDrawable(theme.searchInputBg, theme.cardBorder, (int) Math.max(1, density), 10 * density));
         etTag.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         tagRow.addView(etTag);
 
-        TextView btnRand = createFolderDialogBtn(activity, "Randomize", theme.textPrimary, theme.card, density);
+        TextView btnRand = ToolkitUiBuilder.createActionPillButton(
+                activity, "Randomize", 13f, theme.textPrimary, theme.card, 14f, 14f, 8f, 0, density);
         LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        brLp.leftMargin = (int) (8 * density);
+        brLp.leftMargin = ToolkitUiBuilder.dp(8f, density);
         btnRand.setLayoutParams(brLp);
         btnRand.setOnClickListener(v -> etTag.setText(randomStampValue()));
         tagRow.addView(btnRand);
@@ -4897,15 +4118,17 @@ public class NativeToolkitDialog {
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.END);
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rowLp.topMargin = (int) (14 * density);
+        rowLp.topMargin = ToolkitUiBuilder.dp(14f, density);
         btnRow.setLayoutParams(rowLp);
 
-        TextView btnCancel = createFolderDialogBtn(activity, "Cancel", theme.primary, theme.surfaceContainer, density);
+        TextView btnCancel = ToolkitUiBuilder.createActionPillButton(
+                activity, "Cancel", 13f, theme.primary, theme.surfaceContainer, 14f, 14f, 8f, 0, density);
         btnCancel.setOnClickListener(v -> d.dismiss());
 
-        TextView btnApply = createFolderDialogBtn(activity, "Stamp Files", theme.onPrimary, theme.primary, density);
+        TextView btnApply = ToolkitUiBuilder.createActionPillButton(
+                activity, "Stamp Files", 13f, theme.onPrimary, theme.primary, 14f, 14f, 8f, 0, density);
         LinearLayout.LayoutParams applyLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        applyLp.leftMargin = (int) (8 * density);
+        applyLp.leftMargin = ToolkitUiBuilder.dp(8f, density);
         btnApply.setLayoutParams(applyLp);
         btnApply.setOnClickListener(v -> {
             String path = etFolder.getText().toString().trim();
@@ -4963,12 +4186,8 @@ public class NativeToolkitDialog {
 
         d.setContentView(box);
         d.show();
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int sw = activity.getResources().getDisplayMetrics().widthPixels;
-            w.setLayout(Math.min((int) (sw * 0.90f), (int) (460 * density)), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        ToolkitUiBuilder.configureRoundedDialogWindow(
+                d, activity, 0.90f, 460f, ViewGroup.LayoutParams.WRAP_CONTENT, 0, density);
     }
 
     private static void showOffloadFolderDialog(Activity activity, float density, Theme theme) {
@@ -4977,14 +4196,8 @@ public class NativeToolkitDialog {
             Toast.makeText(activity, "No active Google Photos account", Toast.LENGTH_SHORT).show();
             return;
         }
-        Dialog d = new Dialog(activity);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(createRoundedDrawable(theme.surface, 20 * density));
-        int p = (int) (20 * density);
-        box.setPadding(p, p, p, (int) (14 * density));
+        Dialog d = ToolkitUiBuilder.createDialog(activity, false, true);
+        LinearLayout box = ToolkitUiBuilder.createSurfaceDialogCard(activity, density, theme, 20f, 20, 20, 20, 14);
 
         TextView tvTitle = new TextView(activity);
         tvTitle.setText("Offload Existing Folder");
@@ -4997,33 +4210,30 @@ public class NativeToolkitDialog {
         tvDesc.setText("Matches already-exported files in a folder against quota-consuming cloud originals, stamps them in place, schedules manual re-upload, and trashes originals once verified.");
         tvDesc.setTextSize(12.5f);
         tvDesc.setTextColor(theme.textSecondary);
-        tvDesc.setPadding(0, (int) (6 * density), 0, (int) (12 * density));
+        tvDesc.setPadding(0, ToolkitUiBuilder.dp(6f, density), 0, ToolkitUiBuilder.dp(12f, density));
         box.addView(tvDesc);
 
-        EditText etFolder = new EditText(activity);
-        etFolder.setText(defaultExportDirectory().getAbsolutePath());
-        etFolder.setHint("Folder path");
-        etFolder.setTextColor(theme.textPrimary);
-        etFolder.setHintTextColor(theme.textTertiary);
-        etFolder.setTextSize(13f);
+        EditText etFolder = ToolkitUiBuilder.createRoundedEditText(
+                activity, "Folder path", defaultExportDirectory().getAbsolutePath(),
+                13f, theme.searchInputBg, theme.cardBorder, theme.textTertiary, 10f, 10, 8, density, theme);
         etFolder.setSingleLine(true);
-        etFolder.setPadding((int) (10 * density), (int) (8 * density), (int) (10 * density), (int) (8 * density));
-        etFolder.setBackground(MorpheUiPrimitives.outlinedDrawable(theme.searchInputBg, theme.cardBorder, (int) Math.max(1, density), 10 * density));
         box.addView(etFolder);
 
         LinearLayout btnRow = new LinearLayout(activity);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.END);
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rowLp.topMargin = (int) (14 * density);
+        rowLp.topMargin = ToolkitUiBuilder.dp(14f, density);
         btnRow.setLayoutParams(rowLp);
 
-        TextView btnCancel = createFolderDialogBtn(activity, "Cancel", theme.primary, theme.surfaceContainer, density);
+        TextView btnCancel = ToolkitUiBuilder.createActionPillButton(
+                activity, "Cancel", 13f, theme.primary, theme.surfaceContainer, 14f, 14f, 8f, 0, density);
         btnCancel.setOnClickListener(v -> d.dismiss());
 
-        TextView btnScan = createFolderDialogBtn(activity, "Match & Offload", theme.onPrimary, theme.primary, density);
+        TextView btnScan = ToolkitUiBuilder.createActionPillButton(
+                activity, "Match & Offload", 13f, theme.onPrimary, theme.primary, 14f, 14f, 8f, 0, density);
         LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        scanLp.leftMargin = (int) (8 * density);
+        scanLp.leftMargin = ToolkitUiBuilder.dp(8f, density);
         btnScan.setLayoutParams(scanLp);
         btnScan.setOnClickListener(v -> {
             String path = etFolder.getText().toString().trim();
@@ -5073,12 +4283,8 @@ public class NativeToolkitDialog {
 
         d.setContentView(box);
         d.show();
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int sw = activity.getResources().getDisplayMetrics().widthPixels;
-            w.setLayout(Math.min((int) (sw * 0.90f), (int) (460 * density)), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        ToolkitUiBuilder.configureRoundedDialogWindow(
+                d, activity, 0.90f, 460f, ViewGroup.LayoutParams.WRAP_CONTENT, 0, density);
     }
 
     private static long getFreeDeviceBytes() {
@@ -5237,54 +4443,27 @@ public class NativeToolkitDialog {
                 final Dialog readyDialog = PhenotypeFlagManager.createM3Dialog(
                         activity, "Batch Ready (" + StorageScanner.formatBytes(sel.totalBytes) + ")", readyLayout);
 
-                TextView btnOffload = new TextView(activity);
-                btnOffload.setText("Start Safe Offload (Recommended)");
-                btnOffload.setTextSize(14f);
-                btnOffload.setTypeface(null, Typeface.BOLD);
-                btnOffload.setTextColor(theme.onPrimary);
-                btnOffload.setGravity(Gravity.CENTER);
-                btnOffload.setMinimumHeight((int) (46 * density));
-                btnOffload.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                        theme.primary, 0x22FFFFFF, theme.primary, 0, 14 * density));
-                LinearLayout.LayoutParams boLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                boLp.bottomMargin = (int) (8 * density);
-                btnOffload.setLayoutParams(boLp);
-                btnOffload.setClickable(true);
+                TextView btnOffload = ToolkitUiBuilder.createFullWidthActionButton(
+                        activity, "Start Safe Offload (Recommended)",
+                        theme.onPrimary, theme.primary, theme.primary, 14f, 8, density);
                 btnOffload.setOnClickListener(v2 -> {
                     readyDialog.dismiss();
                     showSafeOffloadConfirmDialog(activity, batchItems, density, theme);
                 });
                 readyLayout.addView(btnOffload);
 
-                TextView btnDcim = new TextView(activity);
-                btnDcim.setText("Export to DCIM Only");
-                btnDcim.setTextSize(14f);
-                btnDcim.setTypeface(null, Typeface.BOLD);
-                btnDcim.setTextColor(theme.textPrimary);
-                btnDcim.setGravity(Gravity.CENTER);
-                btnDcim.setMinimumHeight((int) (46 * density));
-                btnDcim.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                        theme.surfaceContainer, 0x225AE3CF, theme.cardBorder, (int) Math.max(1, density), 14 * density));
-                LinearLayout.LayoutParams bdLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                bdLp.bottomMargin = (int) (8 * density);
-                btnDcim.setLayoutParams(bdLp);
-                btnDcim.setClickable(true);
+                TextView btnDcim = ToolkitUiBuilder.createFullWidthActionButton(
+                        activity, "Export to DCIM Only",
+                        theme.textPrimary, theme.surfaceContainer, theme.cardBorder, 14f, 8, density);
                 btnDcim.setOnClickListener(v2 -> {
                     readyDialog.dismiss();
                     exportItemsToDcim(activity, batchItems, density, theme);
                 });
                 readyLayout.addView(btnDcim);
 
-                TextView btnSelOnly = new TextView(activity);
-                btnSelOnly.setText("Keep Selection Highlighted");
-                btnSelOnly.setTextSize(13.5f);
-                btnSelOnly.setTypeface(null, Typeface.BOLD);
-                btnSelOnly.setTextColor(theme.textSecondary);
-                btnSelOnly.setGravity(Gravity.CENTER);
-                btnSelOnly.setMinimumHeight((int) (42 * density));
-                btnSelOnly.setClickable(true);
+                TextView btnSelOnly = ToolkitUiBuilder.createPillButton(
+                        activity, "Keep Selection Highlighted", 13.5f, theme.textSecondary,
+                        null, 0f, 0f, 42, density);
                 btnSelOnly.setOnClickListener(v2 -> readyDialog.dismiss());
                 readyLayout.addView(btnSelOnly);
 
@@ -5583,54 +4762,24 @@ public class NativeToolkitDialog {
 
         final Dialog d = PhenotypeFlagManager.createM3Dialog(activity, title, content);
 
-        TextView btnPrimary = new TextView(activity);
-        btnPrimary.setText(primaryLabel);
-        btnPrimary.setTextSize(14f);
-        btnPrimary.setTypeface(null, Typeface.BOLD);
-        btnPrimary.setTextColor(theme.onPrimary);
-        btnPrimary.setGravity(Gravity.CENTER);
-        btnPrimary.setMinimumHeight((int) (46 * density));
-        btnPrimary.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                theme.primary, 0x22FFFFFF, theme.primary, 0, 14 * density));
-        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pLp.bottomMargin = (int) (8 * density);
-        btnPrimary.setLayoutParams(pLp);
-        btnPrimary.setClickable(true);
+        TextView btnPrimary = ToolkitUiBuilder.createFullWidthActionButton(
+                activity, primaryLabel, theme.onPrimary, theme.primary, theme.primary, 14f, 8, density);
         btnPrimary.setOnClickListener(v -> {
             d.dismiss();
             if (onPrimary != null) onPrimary.run();
         });
         content.addView(btnPrimary);
 
-        TextView btnSecondary = new TextView(activity);
-        btnSecondary.setText(secondaryLabel);
-        btnSecondary.setTextSize(14f);
-        btnSecondary.setTypeface(null, Typeface.BOLD);
-        btnSecondary.setTextColor(theme.textPrimary);
-        btnSecondary.setGravity(Gravity.CENTER);
-        btnSecondary.setMinimumHeight((int) (46 * density));
-        btnSecondary.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                theme.surfaceContainer, 0x225AE3CF, theme.cardBorder, (int) Math.max(1, density), 14 * density));
-        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sLp.bottomMargin = (int) (6 * density);
-        btnSecondary.setLayoutParams(sLp);
-        btnSecondary.setClickable(true);
+        TextView btnSecondary = ToolkitUiBuilder.createFullWidthActionButton(
+                activity, secondaryLabel, theme.textPrimary, theme.surfaceContainer, theme.cardBorder, 14f, 6, density);
         btnSecondary.setOnClickListener(v -> {
             d.dismiss();
             if (onSecondary != null) onSecondary.run();
         });
         content.addView(btnSecondary);
 
-        TextView btnCancel = new TextView(activity);
-        btnCancel.setText("Cancel");
-        btnCancel.setTextSize(13.5f);
-        btnCancel.setTypeface(null, Typeface.BOLD);
-        btnCancel.setTextColor(theme.textSecondary);
-        btnCancel.setGravity(Gravity.CENTER);
-        btnCancel.setMinimumHeight((int) (42 * density));
-        btnCancel.setClickable(true);
+        TextView btnCancel = ToolkitUiBuilder.createPillButton(
+                activity, "Cancel", 13.5f, theme.textSecondary, null, 0f, 0f, 42, density);
         btnCancel.setOnClickListener(v -> d.dismiss());
         content.addView(btnCancel);
 
@@ -5650,17 +4799,12 @@ public class NativeToolkitDialog {
                                                  float density, Theme theme) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed() || currentItem == null) return;
 
-        Dialog dialog = new Dialog(activity);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        Dialog dialog = ToolkitUiBuilder.createDialog(activity, false, true);
 
         ScrollView scroll = new ScrollView(activity);
         scroll.setVerticalScrollBarEnabled(false);
 
-        LinearLayout root = new LinearLayout(activity);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackground(createRoundedDrawable(theme.surface, 24 * density));
-        int p = (int) (18 * density);
-        root.setPadding(p, p, p, (int) (16 * density));
+        LinearLayout root = ToolkitUiBuilder.createSurfaceDialogCard(activity, density, theme, 24f, 18, 18, 18, 16);
 
         // 1. Header (Title + Close)
         LinearLayout header = new LinearLayout(activity);
@@ -5674,18 +4818,20 @@ public class NativeToolkitDialog {
         tvTitle.setTextColor(theme.textPrimary);
         header.addView(tvTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        View btnClose = createHeaderIconButton(activity, new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CLOSE, theme.textSecondary), (int) (32 * density), (int) (18 * density));
+        View btnClose = ToolkitUiBuilder.createHeaderIconButton(
+                activity, new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CLOSE, theme.textSecondary),
+                ToolkitUiBuilder.dp(32f, density), ToolkitUiBuilder.dp(18f, density), "toolkit_no_avatar");
         btnClose.setOnClickListener(v -> dialog.dismiss());
         header.addView(btnClose);
         root.addView(header);
 
         // 2. High-Res Preview Image
         FrameLayout previewFrame = new FrameLayout(activity);
-        LinearLayout.LayoutParams pfLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (240 * density));
-        pfLp.topMargin = (int) (12 * density);
-        pfLp.bottomMargin = (int) (12 * density);
+        LinearLayout.LayoutParams pfLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ToolkitUiBuilder.dp(240f, density));
+        pfLp.topMargin = ToolkitUiBuilder.dp(12f, density);
+        pfLp.bottomMargin = ToolkitUiBuilder.dp(12f, density);
         previewFrame.setLayoutParams(pfLp);
-        previewFrame.setBackground(createRoundedDrawable(theme.surfaceContainer, 14 * density));
+        previewFrame.setBackground(ToolkitUiBuilder.roundedDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(14f, density)));
         previewFrame.setClipToOutline(true);
 
         ImageView previewIv = new ImageView(activity);
@@ -5697,15 +4843,11 @@ public class NativeToolkitDialog {
         loadThumbAsync(activity, previewIv, currentItem.remoteUrl, currentItem.dedupKey, accId);
 
         if (currentItem.duration > 0 || (currentItem.mimeType != null && currentItem.mimeType.contains("video"))) {
-            TextView tvVid = new TextView(activity);
-            tvVid.setText("▶ " + (currentItem.duration > 0 ? (int) currentItem.duration + "s" : "Video"));
-            tvVid.setTextSize(11f);
-            tvVid.setTypeface(null, Typeface.BOLD);
-            tvVid.setTextColor(Color.WHITE);
-            tvVid.setBackground(createRoundedDrawable(0xAA000000, 6 * density));
-            tvVid.setPadding((int) (8 * density), (int) (4 * density), (int) (8 * density), (int) (4 * density));
+            TextView tvVid = ToolkitUiBuilder.createBadge(
+                    activity, "▶ " + (currentItem.duration > 0 ? (int) currentItem.duration + "s" : "Video"),
+                    11f, Color.WHITE, 0xAA000000, 6f, 8f, 4f, density);
             FrameLayout.LayoutParams vLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
-            vLp.setMargins((int) (8 * density), 0, 0, (int) (8 * density));
+            vLp.setMargins(ToolkitUiBuilder.dp(8f, density), 0, 0, ToolkitUiBuilder.dp(8f, density));
             previewFrame.addView(tvVid, vLp);
         }
         root.addView(previewFrame);
@@ -5713,8 +4855,9 @@ public class NativeToolkitDialog {
         // 3. Technical Metadata Breakdown Card
         LinearLayout metaCard = new LinearLayout(activity);
         metaCard.setOrientation(LinearLayout.VERTICAL);
-        metaCard.setBackground(createRoundedDrawable(theme.surfaceContainer, 12 * density));
-        metaCard.setPadding((int) (14 * density), (int) (12 * density), (int) (14 * density), (int) (12 * density));
+        metaCard.setBackground(ToolkitUiBuilder.roundedDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(12f, density)));
+        metaCard.setPadding(ToolkitUiBuilder.dp(14f, density), ToolkitUiBuilder.dp(12f, density),
+                ToolkitUiBuilder.dp(14f, density), ToolkitUiBuilder.dp(12f, density));
 
         TextView tvFilename = new TextView(activity);
         tvFilename.setText(currentItem.filename != null ? currentItem.filename : "Unknown");
@@ -5742,28 +4885,8 @@ public class NativeToolkitDialog {
         };
 
         for (String[] row : metaRows) {
-            LinearLayout r = new LinearLayout(activity);
-            r.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rLp.topMargin = (int) (5 * density);
-            r.setLayoutParams(rLp);
-
-            TextView k = new TextView(activity);
-            k.setText(row[0]);
-            k.setTextSize(11.5f);
-            k.setTextColor(theme.textSecondary);
-            k.setLayoutParams(new LinearLayout.LayoutParams((int) (110 * density), ViewGroup.LayoutParams.WRAP_CONTENT));
-            r.addView(k);
-
-            TextView v = new TextView(activity);
-            v.setText(row[1]);
-            v.setTextSize(11.5f);
-            v.setTypeface(null, Typeface.BOLD);
-            v.setTextColor(theme.textPrimary);
-            v.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            r.addView(v);
-
-            metaCard.addView(r);
+            metaCard.addView(ToolkitUiBuilder.createKeyValueRow(
+                    activity, row[0], row[1], 110, 5, 11.5f, density, theme));
         }
 
         if (currentItem.caption != null && !currentItem.caption.trim().isEmpty()) {
@@ -5771,7 +4894,7 @@ public class NativeToolkitDialog {
             tvCap.setText("💬 " + currentItem.caption.trim());
             tvCap.setTextSize(11.5f);
             tvCap.setTextColor(theme.primary);
-            tvCap.setPadding(0, (int) (6 * density), 0, 0);
+            tvCap.setPadding(0, ToolkitUiBuilder.dp(6f, density), 0, 0);
             metaCard.addView(tvCap);
         }
 
@@ -5787,10 +4910,11 @@ public class NativeToolkitDialog {
             if (clusterMembers.size() > 1) {
                 LinearLayout clusterBox = new LinearLayout(activity);
                 clusterBox.setOrientation(LinearLayout.VERTICAL);
-                clusterBox.setBackground(createRoundedDrawable(theme.surfaceContainer, 12 * density));
-                clusterBox.setPadding((int) (12 * density), (int) (10 * density), (int) (12 * density), (int) (10 * density));
+                clusterBox.setBackground(ToolkitUiBuilder.roundedDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(12f, density)));
+                clusterBox.setPadding(ToolkitUiBuilder.dp(12f, density), ToolkitUiBuilder.dp(10f, density),
+                        ToolkitUiBuilder.dp(12f, density), ToolkitUiBuilder.dp(10f, density));
                 LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                cbLp.topMargin = (int) (10 * density);
+                cbLp.topMargin = ToolkitUiBuilder.dp(10f, density);
                 clusterBox.setLayoutParams(cbLp);
 
                 TextView tvClustTitle = new TextView(activity);
@@ -5804,7 +4928,7 @@ public class NativeToolkitDialog {
                 tvClustDesc.setText("Tap any candidate to inspect details. Keep the best quality photo and delete the rest.");
                 tvClustDesc.setTextSize(11f);
                 tvClustDesc.setTextColor(theme.textSecondary);
-                tvClustDesc.setPadding(0, (int) (2 * density), 0, (int) (8 * density));
+                tvClustDesc.setPadding(0, ToolkitUiBuilder.dp(2f, density), 0, ToolkitUiBuilder.dp(8f, density));
                 clusterBox.addView(tvClustDesc);
 
                 HorizontalScrollView hsv = new HorizontalScrollView(activity);
@@ -5818,17 +4942,17 @@ public class NativeToolkitDialog {
                     LinearLayout cCol = new LinearLayout(activity);
                     cCol.setOrientation(LinearLayout.VERTICAL);
                     cCol.setGravity(Gravity.CENTER_HORIZONTAL);
-                    int m = (int) (4 * density);
-                    LinearLayout.LayoutParams ccLp = new LinearLayout.LayoutParams((int) (90 * density), ViewGroup.LayoutParams.WRAP_CONTENT);
+                    int m = ToolkitUiBuilder.dp(4f, density);
+                    LinearLayout.LayoutParams ccLp = new LinearLayout.LayoutParams(ToolkitUiBuilder.dp(90f, density), ViewGroup.LayoutParams.WRAP_CONTENT);
                     ccLp.setMargins(m, m, m, m);
                     cCol.setLayoutParams(ccLp);
-                    cCol.setBackground(createRoundedDrawable(isCur ? theme.primaryContainer : theme.surfaceContainer, 8 * density));
-                    cCol.setPadding((int) (4 * density), (int) (4 * density), (int) (4 * density), (int) (6 * density));
+                    cCol.setBackground(ToolkitUiBuilder.roundedDrawable(isCur ? theme.primaryContainer : theme.surfaceContainer, ToolkitUiBuilder.dpF(8f, density)));
+                    cCol.setPadding(m, m, m, ToolkitUiBuilder.dp(6f, density));
 
                     ImageView cThumb = new ImageView(activity);
-                    cThumb.setLayoutParams(new LinearLayout.LayoutParams((int) (82 * density), (int) (82 * density)));
+                    cThumb.setLayoutParams(new LinearLayout.LayoutParams(ToolkitUiBuilder.dp(82f, density), ToolkitUiBuilder.dp(82f, density)));
                     cThumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                    cThumb.setBackground(createRoundedDrawable(theme.surfaceContainer, 6 * density));
+                    cThumb.setBackground(ToolkitUiBuilder.roundedDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(6f, density)));
                     cThumb.setClipToOutline(true);
                     loadThumbAsync(activity, cThumb, cand.remoteUrl, cand.dedupKey, accId);
                     cCol.addView(cThumb);
@@ -5838,7 +4962,7 @@ public class NativeToolkitDialog {
                     tvCandSize.setTextSize(10f);
                     tvCandSize.setTypeface(null, Typeface.BOLD);
                     tvCandSize.setTextColor(theme.textPrimary);
-                    tvCandSize.setPadding(0, (int) (3 * density), 0, 0);
+                    tvCandSize.setPadding(0, ToolkitUiBuilder.dp(3f, density), 0, 0);
                     cCol.addView(tvCandSize);
 
                     TextView tvCandTag = new TextView(activity);
@@ -5859,19 +4983,12 @@ public class NativeToolkitDialog {
                 clusterBox.addView(hsv);
 
                 // Smart action: Keep this photo
-                TextView btnKeepThis = new TextView(activity);
-                btnKeepThis.setText("🌟 Keep This Photo (Select " + (clusterMembers.size() - 1) + " Others for Deletion)");
-                btnKeepThis.setTextSize(11.5f);
-                btnKeepThis.setTypeface(null, Typeface.BOLD);
-                btnKeepThis.setTextColor(theme.onPrimary);
-                btnKeepThis.setGravity(Gravity.CENTER);
-                btnKeepThis.setBackground(createActionPillDrawable(theme.primary, 10 * density));
-                btnKeepThis.setPadding((int) (12 * density), (int) (8 * density), (int) (12 * density), (int) (8 * density));
+                TextView btnKeepThis = ToolkitUiBuilder.createActionPillButton(
+                        activity, "🌟 Keep This Photo (Select " + (clusterMembers.size() - 1) + " Others for Deletion)",
+                        11.5f, theme.onPrimary, theme.primary, 10f, 12f, 8f, 0, density);
                 LinearLayout.LayoutParams ktLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                ktLp.topMargin = (int) (10 * density);
+                ktLp.topMargin = ToolkitUiBuilder.dp(10f, density);
                 btnKeepThis.setLayoutParams(ktLp);
-                btnKeepThis.setClickable(true);
-                btnKeepThis.setFocusable(true);
                 btnKeepThis.setOnClickListener(v -> {
                     String curKey = getItemKey(currentItem);
                     selectedKeys.remove(curKey);
@@ -5898,31 +5015,27 @@ public class NativeToolkitDialog {
         footer.setOrientation(LinearLayout.HORIZONTAL);
         footer.setGravity(Gravity.END);
         LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        fLp.topMargin = (int) (16 * density);
+        fLp.topMargin = ToolkitUiBuilder.dp(16f, density);
         footer.setLayoutParams(fLp);
 
         String itemKey = getItemKey(currentItem);
-        TextView btnToggleSelect = new TextView(activity);
-        btnToggleSelect.setTextSize(12f);
-        btnToggleSelect.setTypeface(null, Typeface.BOLD);
-        btnToggleSelect.setPadding((int) (14 * density), (int) (8 * density), (int) (14 * density), (int) (8 * density));
+        TextView btnToggleSelect = ToolkitUiBuilder.createPillButton(
+                activity, null, 12f, theme.textPrimary, null, 14f, 8f, 0, density);
 
         Runnable updateBtnSelectVisual = () -> {
             boolean isSel = selectedKeys.contains(itemKey);
             if (isSel) {
                 btnToggleSelect.setText("✓ Selected (Tap to Deselect)");
                 btnToggleSelect.setTextColor(theme.onPrimary);
-                btnToggleSelect.setBackground(createActionPillDrawable(theme.primary, 10 * density));
+                btnToggleSelect.setBackground(ToolkitUiBuilder.actionPillDrawable(theme.primary, ToolkitUiBuilder.dpF(10f, density)));
             } else {
                 btnToggleSelect.setText("＋ Select for Batch Action");
                 btnToggleSelect.setTextColor(theme.textPrimary);
-                btnToggleSelect.setBackground(createActionPillDrawable(theme.surfaceContainer, 10 * density));
+                btnToggleSelect.setBackground(ToolkitUiBuilder.actionPillDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(10f, density)));
             }
         };
         updateBtnSelectVisual.run();
 
-        btnToggleSelect.setClickable(true);
-        btnToggleSelect.setFocusable(true);
         btnToggleSelect.setOnClickListener(v -> {
             if (selectedKeys.contains(itemKey)) {
                 selectedKeys.remove(itemKey);
@@ -5934,14 +5047,8 @@ public class NativeToolkitDialog {
         });
         footer.addView(btnToggleSelect);
 
-        TextView btnDone = new TextView(activity);
-        btnDone.setText("Close");
-        btnDone.setTextSize(12f);
-        btnDone.setTypeface(null, Typeface.BOLD);
-        btnDone.setTextColor(theme.primary);
-        btnDone.setPadding((int) (14 * density), (int) (8 * density), (int) (14 * density), (int) (8 * density));
-        btnDone.setClickable(true);
-        btnDone.setFocusable(true);
+        TextView btnDone = ToolkitUiBuilder.createPillButton(
+                activity, "Close", 12f, theme.primary, null, 14f, 8f, 0, density);
         btnDone.setOnClickListener(v -> dialog.dismiss());
         footer.addView(btnDone);
 
@@ -5954,12 +5061,8 @@ public class NativeToolkitDialog {
         });
         dialog.show();
 
-        Window w = dialog.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int sw = activity.getResources().getDisplayMetrics().widthPixels;
-            w.setLayout(Math.min((int) (sw * 0.94f), (int) (520 * density)), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        ToolkitUiBuilder.configureRoundedDialogWindow(
+                dialog, activity, 0.94f, 520f, ViewGroup.LayoutParams.WRAP_CONTENT, 0, density);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -5974,25 +5077,94 @@ public class NativeToolkitDialog {
         btn.setText(text);
         btn.setTextSize(12f);
         btn.setTypeface(null, Typeface.BOLD);
-        btn.setMinimumHeight((int) (38 * density));
-        btn.setPadding((int) (12 * density), (int) (7 * density), (int) (12 * density), (int) (7 * density));
+        btn.setMinimumHeight(ToolkitUiBuilder.dp(38f, density));
+        btn.setPadding(ToolkitUiBuilder.dp(12f, density), ToolkitUiBuilder.dp(7f, density),
+                ToolkitUiBuilder.dp(12f, density), ToolkitUiBuilder.dp(7f, density));
         btn.setGravity(Gravity.CENTER);
         if (enabled) {
             btn.setTextColor(theme.textPrimary);
-            btn.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                    theme.surfaceContainer, 0x225AE3CF, theme.cardBorder, (int) Math.max(1, density), 10 * density));
+            btn.setBackground(ToolkitUiBuilder.outlinedRipplePillDrawable(
+                    theme.surfaceContainer, theme.cardBorder, density, 10f));
             btn.setClickable(true);
             btn.setFocusable(true);
         } else {
-            btn.setTextColor(theme.isDark ? 0x44FFFFFF : 0x44000000);
-            btn.setBackground(createActionPillDrawable(theme.isDark ? 0x12FFFFFF : 0x0A000000, 10 * density));
+            btn.setTextColor(ToolkitUiBuilder.disabledTextColor(theme));
+            btn.setBackground(ToolkitUiBuilder.actionPillDrawable(
+                    ToolkitUiBuilder.disabledPillBg(theme), ToolkitUiBuilder.dpF(10f, density)));
             btn.setClickable(false);
             btn.setFocusable(false);
         }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins((int) (3 * density), 0, (int) (3 * density), 0);
+        int m3 = ToolkitUiBuilder.dp(3f, density);
+        lp.setMargins(m3, 0, m3, 0);
         btn.setLayoutParams(lp);
         return btn;
+    }
+
+    private static void addPaginationNavControls(Activity activity, LinearLayout row, int[] currentPageRef,
+                                                 int totalPages, Runnable reRender, float pageTextSizeSp,
+                                                 float density, Theme theme) {
+        TextView btnFirst = createNavButton(activity, "First", currentPageRef[0] > 0, density, theme);
+        btnFirst.setOnClickListener(v -> {
+            if (currentPageRef[0] > 0) {
+                currentPageRef[0] = 0;
+                if (reRender != null) reRender.run();
+            }
+        });
+        row.addView(btnFirst);
+
+        TextView btnPrev = createNavButton(activity, "Prev", currentPageRef[0] > 0, density, theme);
+        btnPrev.setOnClickListener(v -> {
+            if (currentPageRef[0] > 0) {
+                currentPageRef[0]--;
+                if (reRender != null) reRender.run();
+            }
+        });
+        row.addView(btnPrev);
+
+        TextView tvPageLabel = new TextView(activity);
+        tvPageLabel.setText(" " + (currentPageRef[0] + 1) + " / " + totalPages + " ");
+        tvPageLabel.setTextSize(pageTextSizeSp);
+        tvPageLabel.setTextColor(theme.textPrimary);
+        tvPageLabel.setTypeface(null, Typeface.BOLD);
+        tvPageLabel.setGravity(Gravity.CENTER);
+        tvPageLabel.setPadding(ToolkitUiBuilder.dp(6f, density), 0, ToolkitUiBuilder.dp(6f, density), 0);
+        row.addView(tvPageLabel);
+
+        TextView btnNext = createNavButton(activity, "Next", currentPageRef[0] < totalPages - 1, density, theme);
+        btnNext.setOnClickListener(v -> {
+            if (currentPageRef[0] < totalPages - 1) {
+                currentPageRef[0]++;
+                if (reRender != null) reRender.run();
+            }
+        });
+        row.addView(btnNext);
+
+        TextView btnLast = createNavButton(activity, "Last", currentPageRef[0] < totalPages - 1, density, theme);
+        btnLast.setOnClickListener(v -> {
+            if (currentPageRef[0] < totalPages - 1) {
+                currentPageRef[0] = totalPages - 1;
+                if (reRender != null) reRender.run();
+            }
+        });
+        row.addView(btnLast);
+    }
+
+    private static View.OnClickListener createPageSelectClickListener(
+            int start, int end, boolean allPageSelected, List<StorageScanner.MediaItem> items,
+            Set<String> selectedKeys, Runnable onSelectionChanged, Runnable reRender) {
+        return v -> {
+            for (int i = start; i < end; i++) {
+                String key = getItemKey(items.get(i));
+                if (allPageSelected) {
+                    selectedKeys.remove(key);
+                } else {
+                    selectedKeys.add(key);
+                }
+            }
+            if (onSelectionChanged != null) onSelectionChanged.run();
+            if (reRender != null) reRender.run();
+        };
     }
 
     private static View createPaginationBar(Activity activity, int[] currentPageRef, int totalPages, int start, int end, int totalItems,
@@ -6000,7 +5172,7 @@ public class NativeToolkitDialog {
                                             Runnable onSelectionChanged, Runnable reRender, float density, Theme theme) {
         LinearLayout bar = new LinearLayout(activity);
         bar.setOrientation(LinearLayout.VERTICAL);
-        bar.setPadding(0, (int) (4 * density), 0, (int) (6 * density));
+        bar.setPadding(0, ToolkitUiBuilder.dp(4f, density), 0, ToolkitUiBuilder.dp(6f, density));
 
         boolean isLarge = PhenotypeFlagManager.isLargeScreen(activity);
 
@@ -6012,12 +5184,16 @@ public class NativeToolkitDialog {
             }
         }
         final boolean allPageSelected = (pageSelectedCount == (end - start)) && (end > start);
+        String pageSelectLabel = allPageSelected ? "Clear Page (" + (end - start) + ")" : "Select Page (" + (end - start) + ")";
+        View.OnClickListener pageSelectClick = createPageSelectClickListener(
+                start, end, allPageSelected, items, selectedKeys, onSelectionChanged, reRender);
 
         if (isLarge) {
             LinearLayout singleRow = new LinearLayout(activity);
             singleRow.setOrientation(LinearLayout.HORIZONTAL);
             singleRow.setGravity(Gravity.CENTER_VERTICAL);
-            singleRow.setPadding((int) (4 * density), (int) (2 * density), (int) (4 * density), (int) (4 * density));
+            singleRow.setPadding(ToolkitUiBuilder.dp(4f, density), ToolkitUiBuilder.dp(2f, density),
+                    ToolkitUiBuilder.dp(4f, density), ToolkitUiBuilder.dp(4f, density));
 
             TextView tvInfo = new TextView(activity);
             tvInfo.setText("Page " + (currentPageRef[0] + 1) + " of " + totalPages + " • " + (start + 1) + "–" + end + " of " + totalItems);
@@ -6030,79 +5206,19 @@ public class NativeToolkitDialog {
             singleRow.addView(spacerLeft, new LinearLayout.LayoutParams(0, 0, 1f));
 
             if (totalPages > 1) {
-                TextView btnFirst = createNavButton(activity, "First", currentPageRef[0] > 0, density, theme);
-                btnFirst.setOnClickListener(v -> {
-                    if (currentPageRef[0] > 0) {
-                        currentPageRef[0] = 0;
-                        if (reRender != null) reRender.run();
-                    }
-                });
-                singleRow.addView(btnFirst);
-
-                TextView btnPrev = createNavButton(activity, "Prev", currentPageRef[0] > 0, density, theme);
-                btnPrev.setOnClickListener(v -> {
-                    if (currentPageRef[0] > 0) {
-                        currentPageRef[0]--;
-                        if (reRender != null) reRender.run();
-                    }
-                });
-                singleRow.addView(btnPrev);
-
-                TextView tvPageLabel = new TextView(activity);
-                tvPageLabel.setText(" " + (currentPageRef[0] + 1) + " / " + totalPages + " ");
-                tvPageLabel.setTextSize(11.5f);
-                tvPageLabel.setTextColor(theme.textPrimary);
-                tvPageLabel.setTypeface(null, Typeface.BOLD);
-                tvPageLabel.setGravity(Gravity.CENTER);
-                tvPageLabel.setPadding((int) (6 * density), 0, (int) (6 * density), 0);
-                singleRow.addView(tvPageLabel);
-
-                TextView btnNext = createNavButton(activity, "Next", currentPageRef[0] < totalPages - 1, density, theme);
-                btnNext.setOnClickListener(v -> {
-                    if (currentPageRef[0] < totalPages - 1) {
-                        currentPageRef[0]++;
-                        if (reRender != null) reRender.run();
-                    }
-                });
-                singleRow.addView(btnNext);
-
-                TextView btnLast = createNavButton(activity, "Last", currentPageRef[0] < totalPages - 1, density, theme);
-                btnLast.setOnClickListener(v -> {
-                    if (currentPageRef[0] < totalPages - 1) {
-                        currentPageRef[0] = totalPages - 1;
-                        if (reRender != null) reRender.run();
-                    }
-                });
-                singleRow.addView(btnLast);
+                addPaginationNavControls(activity, singleRow, currentPageRef, totalPages, reRender, 11.5f, density, theme);
             }
 
             View spacerRight = new View(activity);
             singleRow.addView(spacerRight, new LinearLayout.LayoutParams(0, 0, 1f));
 
-            TextView btnPageSelect = new TextView(activity);
-            btnPageSelect.setText(allPageSelected ? "Clear Page (" + (end - start) + ")" : "Select Page (" + (end - start) + ")");
-            btnPageSelect.setTextSize(11f);
-            btnPageSelect.setTextColor(allPageSelected ? theme.primary : theme.textPrimary);
-            btnPageSelect.setTypeface(null, Typeface.BOLD);
-            btnPageSelect.setPadding((int) (8 * density), (int) (4 * density), (int) (8 * density), (int) (4 * density));
-            btnPageSelect.setBackground(createActionPillDrawable(theme.surfaceContainer, 8 * density));
-            btnPageSelect.setClickable(true);
-            btnPageSelect.setFocusable(true);
+            TextView btnPageSelect = ToolkitUiBuilder.createActionPillButton(
+                    activity, pageSelectLabel, 11f, allPageSelected ? theme.primary : theme.textPrimary,
+                    theme.surfaceContainer, 8f, 8f, 4f, 0, density);
             LinearLayout.LayoutParams psLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            psLp.leftMargin = (int) (4 * density);
+            psLp.leftMargin = ToolkitUiBuilder.dp(4f, density);
             btnPageSelect.setLayoutParams(psLp);
-            btnPageSelect.setOnClickListener(v -> {
-                for (int i = start; i < end; i++) {
-                    String key = getItemKey(items.get(i));
-                    if (allPageSelected) {
-                        selectedKeys.remove(key);
-                    } else {
-                        selectedKeys.add(key);
-                    }
-                }
-                if (onSelectionChanged != null) onSelectionChanged.run();
-                if (reRender != null) reRender.run();
-            });
+            btnPageSelect.setOnClickListener(pageSelectClick);
             singleRow.addView(btnPageSelect);
 
             bar.addView(singleRow);
@@ -6110,47 +5226,25 @@ public class NativeToolkitDialog {
         }
 
         // Phone: 2-row layout unchanged
-        // Row 1: Item counts and "Select Page" / "Clear Page"
         LinearLayout row1 = new LinearLayout(activity);
         row1.setOrientation(LinearLayout.HORIZONTAL);
         row1.setGravity(Gravity.CENTER_VERTICAL);
-        row1.setPadding((int) (2 * density), 0, (int) (2 * density), (int) (4 * density));
+        row1.setPadding(ToolkitUiBuilder.dp(2f, density), 0, ToolkitUiBuilder.dp(2f, density), ToolkitUiBuilder.dp(4f, density));
 
         TextView tvInfo = new TextView(activity);
         tvInfo.setText("Page " + (currentPageRef[0] + 1) + " of " + totalPages + " • " + (start + 1) + "–" + end + " of " + totalItems);
         tvInfo.setTextSize(12f);
         tvInfo.setTextColor(theme.textSecondary);
         tvInfo.setTypeface(null, Typeface.BOLD);
-        LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        row1.addView(tvInfo, infoLp);
+        row1.addView(tvInfo, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView btnPageSelect = new TextView(activity);
-        btnPageSelect.setText(allPageSelected ? "Clear Page (" + (end - start) + ")" : "Select Page (" + (end - start) + ")");
-        btnPageSelect.setTextSize(11.5f);
-        btnPageSelect.setTextColor(allPageSelected ? theme.onPrimaryContainer : theme.textPrimary);
-        btnPageSelect.setTypeface(null, Typeface.BOLD);
-        btnPageSelect.setGravity(Gravity.CENTER);
-        btnPageSelect.setMinimumHeight((int) (36 * density));
-        btnPageSelect.setPadding((int) (10 * density), (int) (6 * density), (int) (10 * density), (int) (6 * density));
-        btnPageSelect.setBackground(MorpheUiPrimitives.ripplePillDrawable(
+        TextView btnPageSelect = ToolkitUiBuilder.createOutlinedPillButton(
+                activity, pageSelectLabel, 11.5f,
+                allPageSelected ? theme.onPrimaryContainer : theme.textPrimary,
                 allPageSelected ? theme.primaryContainer : theme.surfaceContainer,
-                0x225AE3CF,
                 allPageSelected ? theme.cardBorderActive : theme.cardBorder,
-                (int) Math.max(1, density), 10 * density));
-        btnPageSelect.setClickable(true);
-        btnPageSelect.setFocusable(true);
-        btnPageSelect.setOnClickListener(v -> {
-            for (int i = start; i < end; i++) {
-                String key = getItemKey(items.get(i));
-                if (allPageSelected) {
-                    selectedKeys.remove(key);
-                } else {
-                    selectedKeys.add(key);
-                }
-            }
-            if (onSelectionChanged != null) onSelectionChanged.run();
-            if (reRender != null) reRender.run();
-        });
+                10f, 10f, 6f, 36, density);
+        btnPageSelect.setOnClickListener(pageSelectClick);
         row1.addView(btnPageSelect);
         bar.addView(row1);
 
@@ -6159,68 +5253,12 @@ public class NativeToolkitDialog {
             LinearLayout row2 = new LinearLayout(activity);
             row2.setOrientation(LinearLayout.HORIZONTAL);
             row2.setGravity(Gravity.CENTER);
-            row2.setPadding(0, (int) (4 * density), 0, (int) (2 * density));
-
-            // First button
-            TextView btnFirst = createNavButton(activity, "First", currentPageRef[0] > 0, density, theme);
-            btnFirst.setOnClickListener(v -> {
-                if (currentPageRef[0] > 0) {
-                    currentPageRef[0] = 0;
-                    if (reRender != null) reRender.run();
-                }
-            });
-            row2.addView(btnFirst);
-
-            // Prev button
-            TextView btnPrev = createNavButton(activity, "Prev", currentPageRef[0] > 0, density, theme);
-            btnPrev.setOnClickListener(v -> {
-                if (currentPageRef[0] > 0) {
-                    currentPageRef[0]--;
-                    if (reRender != null) reRender.run();
-                }
-            });
-            row2.addView(btnPrev);
-
-            // Page label
-            TextView tvPageLabel = new TextView(activity);
-            tvPageLabel.setText(" " + (currentPageRef[0] + 1) + " / " + totalPages + " ");
-            tvPageLabel.setTextSize(12.5f);
-            tvPageLabel.setTextColor(theme.textPrimary);
-            tvPageLabel.setTypeface(null, Typeface.BOLD);
-            tvPageLabel.setGravity(Gravity.CENTER);
-            tvPageLabel.setPadding((int) (6 * density), 0, (int) (6 * density), 0);
-            row2.addView(tvPageLabel);
-
-            // Next button
-            TextView btnNext = createNavButton(activity, "Next", currentPageRef[0] < totalPages - 1, density, theme);
-            btnNext.setOnClickListener(v -> {
-                if (currentPageRef[0] < totalPages - 1) {
-                    currentPageRef[0]++;
-                    if (reRender != null) reRender.run();
-                }
-            });
-            row2.addView(btnNext);
-
-            // Last button
-            TextView btnLast = createNavButton(activity, "Last", currentPageRef[0] < totalPages - 1, density, theme);
-            btnLast.setOnClickListener(v -> {
-                if (currentPageRef[0] < totalPages - 1) {
-                    currentPageRef[0] = totalPages - 1;
-                    if (reRender != null) reRender.run();
-                }
-            });
-            row2.addView(btnLast);
-
+            row2.setPadding(0, ToolkitUiBuilder.dp(4f, density), 0, ToolkitUiBuilder.dp(2f, density));
+            addPaginationNavControls(activity, row2, currentPageRef, totalPages, reRender, 12.5f, density, theme);
             bar.addView(row2);
         }
 
         return bar;
-    }
-
-    private static void renderResults(Activity activity, LinearLayout container, List<StorageScanner.MediaItem> items,
-                                      Set<String> selectedKeys, boolean isGrid, Runnable onSelectionChanged,
-                                      float density, Theme theme) {
-        renderResults(activity, container, items, selectedKeys, isGrid, onSelectionChanged, density, theme, new int[]{0});
     }
 
     private static void renderResults(Activity activity, LinearLayout container, List<StorageScanner.MediaItem> rawItems,
@@ -6234,16 +5272,15 @@ public class NativeToolkitDialog {
             tvEmpty.setTextSize(13f);
             tvEmpty.setTextColor(theme.textSecondary);
             tvEmpty.setGravity(Gravity.CENTER);
-            tvEmpty.setPadding(0, (int) (20 * density), 0, (int) (20 * density));
+            tvEmpty.setPadding(0, ToolkitUiBuilder.dp(20f, density), 0, ToolkitUiBuilder.dp(20f, density));
             container.addView(tvEmpty);
             return;
         }
 
         if (currentPageRef == null) currentPageRef = new int[]{0};
         int pageSize = isGrid ? PAGE_SIZE_GRID : PAGE_SIZE_LIST;
-        int totalPages = Math.max(1, (int) Math.ceil((double) items.size() / pageSize));
-        if (currentPageRef[0] >= totalPages) currentPageRef[0] = totalPages - 1;
-        if (currentPageRef[0] < 0) currentPageRef[0] = 0;
+        int totalPages = ToolkitUiBuilder.computeTotalPages(items.size(), pageSize);
+        currentPageRef[0] = ToolkitUiBuilder.clampPageIndex(currentPageRef[0], totalPages);
 
         int start = currentPageRef[0] * pageSize;
         int end = Math.min(start + pageSize, items.size());
@@ -6289,7 +5326,7 @@ public class NativeToolkitDialog {
                 int m = (int) (2 * density);
                 tLp.setMargins(m, m, m, m);
                 tile.setLayoutParams(tLp);
-                tile.setBackground(createRoundedDrawable(theme.surfaceContainer, 8 * density));
+                tile.setBackground(ToolkitUiBuilder.roundedDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(8f, density)));
                 tile.setClipToOutline(true);
 
                 ImageView thumb = new ImageView(activity);
@@ -6301,38 +5338,29 @@ public class NativeToolkitDialog {
                 View selOverlay = new View(activity);
                 selOverlay.setLayoutParams(new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                GradientDrawable selOverlayBg = new GradientDrawable();
-                selOverlayBg.setCornerRadius(8 * density);
-                selOverlayBg.setColor(theme.isDark ? 0x385AE3CF : 0x2E006A60);
-                selOverlayBg.setStroke((int) (3 * density), theme.primary);
-                selOverlay.setBackground(selOverlayBg);
+                selOverlay.setBackground(MorpheUiPrimitives.outlinedDrawable(
+                        ToolkitUiBuilder.selectionScrimColor(theme), theme.primary,
+                        ToolkitUiBuilder.dp(3f, density), ToolkitUiBuilder.dpF(8f, density)));
                 selOverlay.setVisibility(selectedKeys.contains(itemKey) ? View.VISIBLE : View.GONE);
                 tile.addView(selOverlay);
 
                 // Video indicator (vector play icon instead of unicode glyph)
                 if (item.duration > 0 || (item.mimeType != null && item.mimeType.startsWith("video"))) {
-                    TextView tvVid = new TextView(activity);
-                    tvVid.setText(item.duration > 0 ? (int) item.duration + "s" : "Video");
-                    tvVid.setTextSize(9f);
-                    tvVid.setTypeface(null, Typeface.BOLD);
-                    tvVid.setTextColor(Color.WHITE);
+                    TextView tvVid = ToolkitUiBuilder.createBadge(
+                            activity, item.duration > 0 ? (int) item.duration + "s" : "Video",
+                            9f, Color.WHITE, 0xBB000000, 4f, 5f, 2f, density);
                     Drawable playVec = new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_PLAY, Color.WHITE);
-                    playVec.setBounds(0, 0, (int) (10 * density), (int) (10 * density));
+                    playVec.setBounds(0, 0, ToolkitUiBuilder.dp(10f, density), ToolkitUiBuilder.dp(10f, density));
                     tvVid.setCompoundDrawables(playVec, null, null, null);
-                    tvVid.setCompoundDrawablePadding((int) (3 * density));
-                    tvVid.setBackground(createRoundedDrawable(0xBB000000, 4 * density));
-                    tvVid.setPadding((int) (5 * density), (int) (2 * density), (int) (5 * density), (int) (2 * density));
+                    tvVid.setCompoundDrawablePadding(ToolkitUiBuilder.dp(3f, density));
                     FrameLayout.LayoutParams vLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
-                    vLp.setMargins((int) (4 * density), 0, 0, (int) (4 * density));
+                    vLp.setMargins(ToolkitUiBuilder.dp(4f, density), 0, 0, ToolkitUiBuilder.dp(4f, density));
                     tile.addView(tvVid, vLp);
                 }
 
                 // Quota badge pill
-                TextView badge = new TextView(activity);
-                badge.setTextSize(8.5f);
-                badge.setTypeface(null, Typeface.BOLD);
-                badge.setPadding((int) (4 * density), (int) (1.5f * density), (int) (4 * density), (int) (1.5f * density));
-                badge.setBackground(createRoundedDrawable(0xBB000000, 4 * density));
+                TextView badge = ToolkitUiBuilder.createBadge(
+                        activity, null, 8.5f, 0xFF70F7E3, 0xBB000000, 4f, 4f, 1.5f, density);
                 if (item.quotaBytes > 0) {
                     badge.setText("-" + item.getFormattedQuota());
                     badge.setTextColor(0xFFFFB4AB);
@@ -6341,45 +5369,37 @@ public class NativeToolkitDialog {
                     badge.setTextColor(0xFF70F7E3);
                 }
                 FrameLayout.LayoutParams bLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-                bLp.setMargins(0, 0, (int) (4 * density), (int) (4 * density));
+                bLp.setMargins(0, 0, ToolkitUiBuilder.dp(4f, density), ToolkitUiBuilder.dp(4f, density));
                 tile.addView(badge, bLp);
 
                 // Keep vs Duplicate badge overlay for similarity clusters
                 if (item.clusterId > 0) {
-                    TextView simBadge = new TextView(activity);
-                    simBadge.setTextSize(8.5f);
-                    simBadge.setTypeface(null, Typeface.BOLD);
-                    simBadge.setPadding((int) (5 * density), (int) (2 * density), (int) (5 * density), (int) (2 * density));
-                    if (item.isDuplicate) {
-                        simBadge.setText("Dup #" + item.clusterId);
-                        simBadge.setTextColor(0xFFFFD8E4);
-                        simBadge.setBackground(createRoundedDrawable(0xDD7D2938, 4 * density));
-                    } else {
-                        simBadge.setText("Keep #" + item.clusterId);
-                        simBadge.setTextColor(0xFFD0E8FF);
-                        simBadge.setBackground(createRoundedDrawable(0xDD004A77, 4 * density));
-                    }
+                    TextView simBadge = ToolkitUiBuilder.createBadge(
+                            activity,
+                            item.isDuplicate ? ("Dup #" + item.clusterId) : ("Keep #" + item.clusterId),
+                            8.5f,
+                            item.isDuplicate ? 0xFFFFD8E4 : 0xFFD0E8FF,
+                            item.isDuplicate ? 0xDD7D2938 : 0xDD004A77,
+                            4f, 5f, 2f, density);
                     FrameLayout.LayoutParams sLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-                    sLp.setMargins(0, (int) (4 * density), (int) (4 * density), 0);
+                    sLp.setMargins(0, ToolkitUiBuilder.dp(4f, density), ToolkitUiBuilder.dp(4f, density), 0);
                     tile.addView(simBadge, sLp);
                 }
 
                 // 44dp Checkbox touch target container with crisp vector checkmark
                 FrameLayout checkContainer = new FrameLayout(activity);
-                int ccSize = (int) (44 * density);
-                FrameLayout.LayoutParams ccLp = new FrameLayout.LayoutParams(ccSize, ccSize, Gravity.TOP | Gravity.START);
-                checkContainer.setLayoutParams(ccLp);
+                int ccSize = ToolkitUiBuilder.dp(44f, density);
+                checkContainer.setLayoutParams(new FrameLayout.LayoutParams(ccSize, ccSize, Gravity.TOP | Gravity.START));
 
                 FrameLayout checkBox = new FrameLayout(activity);
-                int chSize = (int) (24 * density);
+                int chSize = ToolkitUiBuilder.dp(24f, density);
                 FrameLayout.LayoutParams chLp = new FrameLayout.LayoutParams(chSize, chSize, Gravity.TOP | Gravity.START);
-                chLp.setMargins((int) (6 * density), (int) (6 * density), 0, 0);
+                chLp.setMargins(ToolkitUiBuilder.dp(6f, density), ToolkitUiBuilder.dp(6f, density), 0, 0);
                 checkBox.setLayoutParams(chLp);
 
                 ImageView ivCheck = new ImageView(activity);
                 ivCheck.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CHECK, theme.onPrimary));
-                FrameLayout.LayoutParams ivcLp = new FrameLayout.LayoutParams((int) (14 * density), (int) (14 * density), Gravity.CENTER);
-                checkBox.addView(ivCheck, ivcLp);
+                checkBox.addView(ivCheck, new FrameLayout.LayoutParams(ToolkitUiBuilder.dp(14f, density), ToolkitUiBuilder.dp(14f, density), Gravity.CENTER));
                 checkContainer.addView(checkBox);
 
                 Runnable updateCheckVisual = () -> {
@@ -6387,12 +5407,11 @@ public class NativeToolkitDialog {
                     selOverlay.setVisibility(sel ? View.VISIBLE : View.GONE);
                     if (sel) {
                         ivCheck.setVisibility(View.VISIBLE);
-                        checkBox.setBackground(createRoundedDrawable(theme.primary, 12 * density));
+                        checkBox.setBackground(ToolkitUiBuilder.roundedDrawable(theme.primary, ToolkitUiBuilder.dpF(12f, density)));
                     } else {
                         ivCheck.setVisibility(View.GONE);
-                        GradientDrawable uncheckGd = createRoundedDrawable(0x66000000, 12 * density);
-                        uncheckGd.setStroke((int) (1.5f * density), 0xDDFFFFFF);
-                        checkBox.setBackground(uncheckGd);
+                        checkBox.setBackground(MorpheUiPrimitives.outlinedDrawable(
+                                0x66000000, 0xDDFFFFFF, ToolkitUiBuilder.dp(1.5f, density), ToolkitUiBuilder.dpF(12f, density)));
                     }
                 };
                 updateCheckVisual.run();
@@ -6424,9 +5443,9 @@ public class NativeToolkitDialog {
                 currentRow.addView(tile);
             }
 
-            int remainder = (end - start) % colCount;
-            if (remainder != 0 && currentRow != null) {
-                for (int r = remainder; r < colCount; r++) {
+            int missing = ToolkitUiBuilder.computeGridSpacerCount(end - start, colCount);
+            if (missing > 0 && currentRow != null) {
+                for (int r = 0; r < missing; r++) {
                     View emptySpacer = new View(activity);
                     currentRow.addView(emptySpacer, new LinearLayout.LayoutParams(0, 0, 1f));
                 }
@@ -6441,41 +5460,39 @@ public class NativeToolkitDialog {
                 LinearLayout card = new LinearLayout(activity);
                 card.setOrientation(LinearLayout.HORIZONTAL);
                 card.setGravity(Gravity.CENTER_VERTICAL);
-                int padH = (int) (10 * density);
-                int padV = (int) (10 * density);
-                card.setPadding(padH, padV, padH, padV);
-                card.setBackground(createCardDrawable(selectedKeys.contains(itemKey), density, theme));
+                int pad = ToolkitUiBuilder.dp(10f, density);
+                card.setPadding(pad, pad, pad, pad);
+                card.setBackground(ToolkitUiBuilder.cardDrawable(selectedKeys.contains(itemKey), density, theme, 14f, 2f));
                 LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                cLp.bottomMargin = (int) (6 * density);
+                cLp.bottomMargin = ToolkitUiBuilder.dp(6f, density);
                 card.setLayoutParams(cLp);
 
                 // Checkbox 40dp touch target with crisp vector check
                 FrameLayout checkHit = new FrameLayout(activity);
-                int hitSize = (int) (40 * density);
+                int hitSize = ToolkitUiBuilder.dp(40f, density);
                 LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(hitSize, hitSize);
-                chLp.rightMargin = (int) (6 * density);
+                chLp.rightMargin = ToolkitUiBuilder.dp(6f, density);
                 checkHit.setLayoutParams(chLp);
                 checkHit.setClickable(true);
                 checkHit.setFocusable(true);
 
                 FrameLayout checkBox = new FrameLayout(activity);
-                int chSize = (int) (24 * density);
+                int chSize = ToolkitUiBuilder.dp(24f, density);
                 checkHit.addView(checkBox, new FrameLayout.LayoutParams(chSize, chSize, Gravity.CENTER));
                 ImageView ivCheck = new ImageView(activity);
                 ivCheck.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CHECK, theme.onPrimary));
-                checkBox.addView(ivCheck, new FrameLayout.LayoutParams((int) (14 * density), (int) (14 * density), Gravity.CENTER));
+                checkBox.addView(ivCheck, new FrameLayout.LayoutParams(ToolkitUiBuilder.dp(14f, density), ToolkitUiBuilder.dp(14f, density), Gravity.CENTER));
 
                 Runnable updateCheckVisual = () -> {
                     boolean sel = selectedKeys.contains(itemKey);
-                    card.setBackground(createCardDrawable(sel, density, theme));
+                    card.setBackground(ToolkitUiBuilder.cardDrawable(sel, density, theme, 14f, 2f));
                     if (sel) {
                         ivCheck.setVisibility(View.VISIBLE);
-                        checkBox.setBackground(createRoundedDrawable(theme.primary, 12 * density));
+                        checkBox.setBackground(ToolkitUiBuilder.roundedDrawable(theme.primary, ToolkitUiBuilder.dpF(12f, density)));
                     } else {
                         ivCheck.setVisibility(View.GONE);
-                        GradientDrawable uncheckGd = createRoundedDrawable(theme.card, 12 * density);
-                        uncheckGd.setStroke((int) (1.5f * density), theme.outline);
-                        checkBox.setBackground(uncheckGd);
+                        checkBox.setBackground(MorpheUiPrimitives.outlinedDrawable(
+                                theme.card, theme.outline, ToolkitUiBuilder.dp(1.5f, density), ToolkitUiBuilder.dpF(12f, density)));
                     }
                 };
                 updateCheckVisual.run();
@@ -6492,17 +5509,17 @@ public class NativeToolkitDialog {
                 card.addView(checkHit);
 
                 ImageView thumb = new ImageView(activity);
-                int thSize = (int) (48 * density);
+                int thSize = ToolkitUiBuilder.dp(48f, density);
                 thumb.setLayoutParams(new LinearLayout.LayoutParams(thSize, thSize));
                 thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                thumb.setBackground(createRoundedDrawable(theme.card, 10 * density));
+                thumb.setBackground(ToolkitUiBuilder.roundedDrawable(theme.card, ToolkitUiBuilder.dpF(10f, density)));
                 thumb.setClipToOutline(true);
                 card.addView(thumb);
 
                 LinearLayout textCol = new LinearLayout(activity);
                 textCol.setOrientation(LinearLayout.VERTICAL);
                 LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                tLp.setMargins((int) (10 * density), 0, (int) (8 * density), 0);
+                tLp.setMargins(ToolkitUiBuilder.dp(10f, density), 0, ToolkitUiBuilder.dp(8f, density), 0);
                 textCol.setLayoutParams(tLp);
 
                 TextView tvName = new TextView(activity);
@@ -6530,19 +5547,14 @@ public class NativeToolkitDialog {
                 textCol.addView(tvSub);
                 card.addView(textCol);
 
-                TextView badge = new TextView(activity);
-                badge.setTextSize(11f);
-                badge.setTypeface(null, Typeface.BOLD);
-                badge.setPadding((int) (8 * density), (int) (3 * density), (int) (8 * density), (int) (3 * density));
-                if (item.quotaBytes > 0) {
-                    badge.setText("-" + item.getFormattedQuota());
-                    badge.setTextColor(theme.isDark ? 0xFFFFB4AB : 0xFFBA1A1A);
-                    badge.setBackground(createRoundedDrawable(theme.isDark ? 0xFF3E1E1E : 0xFFFFDAD6, 8 * density));
-                } else {
-                    badge.setText("Free 0B");
-                    badge.setTextColor(theme.isDark ? 0xFF70F7E3 : 0xFF006A60);
-                    badge.setBackground(createRoundedDrawable(theme.isDark ? 0xFF1D3E38 : 0xFFCCE8E3, 8 * density));
-                }
+                boolean consumesQuota = item.quotaBytes > 0;
+                TextView badge = ToolkitUiBuilder.createBadge(
+                        activity,
+                        consumesQuota ? ("-" + item.getFormattedQuota()) : "Free 0B",
+                        11f,
+                        consumesQuota ? ToolkitUiBuilder.destructiveTextColor(theme) : ToolkitUiBuilder.freeBadgeTextColor(theme),
+                        consumesQuota ? ToolkitUiBuilder.destructiveContainerBg(theme) : ToolkitUiBuilder.freeBadgeBg(theme),
+                        8f, 8f, 3f, density);
                 card.addView(badge);
 
                 card.setClickable(true);
@@ -6998,10 +6010,6 @@ public class NativeToolkitDialog {
         }
     }
 
-    private static void loadThumbAsync(Activity activity, ImageView iv, String urlStr, int accountId) {
-        loadThumbAsync(activity, iv, urlStr, null, accountId);
-    }
-
     private static void loadThumbAsync(Activity activity, ImageView iv, String urlStr, String dedupKey, int accountId) {
         iv.setImageDrawable(null);
         String tag = (urlStr != null && !urlStr.trim().isEmpty()) ? urlStr : (dedupKey != null ? dedupKey : "");
@@ -7123,7 +6131,7 @@ public class NativeToolkitDialog {
         int padH = (int) ((isCompact ? 9 : 14) * density);
         int padV = (int) ((isCompact ? 5.5f : 10) * density);
         card.setPadding(padH, padV, padH, padV);
-        card.setBackground(createCardDrawable(false, density, theme));
+        card.setBackground(ToolkitUiBuilder.cardDrawable(false, density, theme, 14f, 2f));
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cardLp.bottomMargin = (int) ((isCompact ? 3.5f : 6) * density);
         card.setLayoutParams(cardLp);
@@ -7139,14 +6147,12 @@ public class NativeToolkitDialog {
         tvT.setTextColor(theme.textPrimary);
         topRow.addView(tvT, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView tvBadge = new TextView(activity);
-        tvBadge.setTextSize(isCompact ? 9.5f : 10.5f);
-        tvBadge.setTypeface(null, Typeface.BOLD);
-        tvBadge.setTextColor(theme.onPrimary);
-        tvBadge.setBackground(createActionPillDrawable(theme.primary, 10 * density));
-        int bPadH = (int) ((isCompact ? 6 : 8) * density);
-        int bPadV = (int) ((isCompact ? 2 : 2.5f) * density);
-        tvBadge.setPadding(bPadH, bPadV, bPadH, bPadV);
+        TextView tvBadge = ToolkitUiBuilder.createPillButton(
+                activity, null, isCompact ? 9.5f : 10.5f, theme.onPrimary,
+                ToolkitUiBuilder.actionPillDrawable(theme.primary, ToolkitUiBuilder.dpF(10f, density)),
+                isCompact ? 6f : 8f, isCompact ? 2f : 2.5f, 0, density);
+        tvBadge.setClickable(false);
+        tvBadge.setFocusable(false);
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bLp.rightMargin = (int) ((isCompact ? 5 : 8) * density);
         tvBadge.setLayoutParams(bLp);
@@ -7188,10 +6194,10 @@ public class NativeToolkitDialog {
             if (label != null && !label.isEmpty()) {
                 tvBadge.setText(label);
                 tvBadge.setVisibility(View.VISIBLE);
-                card.setBackground(createCardDrawable(true, density, theme));
+                card.setBackground(ToolkitUiBuilder.cardDrawable(true, density, theme, 14f, 2f));
             } else {
                 tvBadge.setVisibility(View.GONE);
-                card.setBackground(createCardDrawable(false, density, theme));
+                card.setBackground(ToolkitUiBuilder.cardDrawable(false, density, theme, 14f, 2f));
             }
         };
 
@@ -7416,35 +6422,35 @@ public class NativeToolkitDialog {
         SimpleDateFormat dFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
         SimpleDateFormat tFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
 
-        TextView btnDate = new TextView(activity);
-        btnDate.setText(initialEpochMs > 0 ? dFmt.format(new Date(initialEpochMs)) : "Select Date");
-        btnDate.setTextSize(12.5f);
-        btnDate.setTextColor(initialEpochMs > 0 ? theme.primary : theme.textSecondary);
-        btnDate.setGravity(Gravity.CENTER);
-        btnDate.setPadding((int) (12 * density), (int) (8 * density), (int) (12 * density), (int) (8 * density));
-        btnDate.setBackground(createRoundedDrawable(theme.searchInputBg, 8 * density));
+        TextView btnDate = ToolkitUiBuilder.createPillButton(
+                activity,
+                initialEpochMs > 0 ? dFmt.format(new Date(initialEpochMs)) : "Select Date",
+                12.5f,
+                initialEpochMs > 0 ? theme.primary : theme.textSecondary,
+                ToolkitUiBuilder.roundedDrawable(theme.searchInputBg, ToolkitUiBuilder.dpF(8f, density)),
+                12f, 8f, 0, density);
+        btnDate.setTypeface(null, Typeface.NORMAL);
         LinearLayout.LayoutParams dateLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f);
-        dateLp.rightMargin = (int) (6 * density);
+        dateLp.rightMargin = ToolkitUiBuilder.dp(6f, density);
         btnDate.setLayoutParams(dateLp);
 
-        TextView btnTime = new TextView(activity);
-        btnTime.setText(initialEpochMs > 0 ? tFmt.format(new Date(initialEpochMs)) : "Select Time");
-        btnTime.setTextSize(12.5f);
-        btnTime.setTextColor(initialEpochMs > 0 ? theme.primary : theme.textSecondary);
-        btnTime.setGravity(Gravity.CENTER);
-        btnTime.setPadding((int) (12 * density), (int) (8 * density), (int) (12 * density), (int) (8 * density));
-        btnTime.setBackground(createRoundedDrawable(theme.searchInputBg, 8 * density));
+        TextView btnTime = ToolkitUiBuilder.createPillButton(
+                activity,
+                initialEpochMs > 0 ? tFmt.format(new Date(initialEpochMs)) : "Select Time",
+                12.5f,
+                initialEpochMs > 0 ? theme.primary : theme.textSecondary,
+                ToolkitUiBuilder.roundedDrawable(theme.searchInputBg, ToolkitUiBuilder.dpF(8f, density)),
+                12f, 8f, 0, density);
+        btnTime.setTypeface(null, Typeface.NORMAL);
         LinearLayout.LayoutParams timeLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        timeLp.rightMargin = (int) (6 * density);
+        timeLp.rightMargin = ToolkitUiBuilder.dp(6f, density);
         btnTime.setLayoutParams(timeLp);
 
-        TextView btnClear = new TextView(activity);
-        btnClear.setText("Clear");
-        btnClear.setTextSize(11.5f);
-        btnClear.setTextColor(theme.isDark ? 0xFFFFB4AB : 0xFFBA1A1A);
-        btnClear.setGravity(Gravity.CENTER);
-        btnClear.setPadding((int) (10 * density), (int) (8 * density), (int) (10 * density), (int) (8 * density));
-        btnClear.setBackground(createRoundedDrawable(theme.surfaceContainer, 8 * density));
+        TextView btnClear = ToolkitUiBuilder.createPillButton(
+                activity, "Clear", 11.5f, ToolkitUiBuilder.destructiveTextColor(theme),
+                ToolkitUiBuilder.roundedDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(8f, density)),
+                10f, 8f, 0, density);
+        btnClear.setTypeface(null, Typeface.NORMAL);
 
         btnDate.setOnClickListener(v -> {
             DatePickerDialog dpd = new DatePickerDialog(activity, (view, year, month, dayOfMonth) -> {
@@ -7511,16 +6517,11 @@ public class NativeToolkitDialog {
     }
 
     private static EditText createFilterInput(Activity activity, float density, Theme theme, String hint) {
-        EditText et = new EditText(activity);
-        et.setHint(hint);
-        et.setTextSize(13.5f);
-        et.setTextColor(theme.textPrimary);
-        et.setHintTextColor(theme.textSecondary);
-        et.setBackground(createRoundedDrawable(theme.searchInputBg, 12 * density));
-        int p = (int) (12 * density);
-        et.setPadding(p, (int) (10 * density), p, (int) (10 * density));
+        EditText et = ToolkitUiBuilder.createRoundedEditText(
+                activity, hint, null, 13.5f, theme.searchInputBg,
+                Color.TRANSPARENT, theme.textSecondary, 12f, 12, 10, density, theme);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = (int) (6 * density);
+        lp.bottomMargin = ToolkitUiBuilder.dp(6f, density);
         et.setLayoutParams(lp);
         return et;
     }
@@ -7530,103 +6531,12 @@ public class NativeToolkitDialog {
     }
 
     private static RadioGroup createRadioGroup(Activity activity, String[] labels, int defaultIdx, Theme theme, OnRadioSelected listener) {
-        RadioGroup rg = new RadioGroup(activity);
         boolean isLarge = PhenotypeFlagManager.isLargeScreen(activity);
         boolean isLandscape = activity != null && activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         float density = activity.getResources().getDisplayMetrics().density;
-
-        if (isLarge && isLandscape) {
-            rg.setOrientation(RadioGroup.HORIZONTAL);
-            LinearLayout.LayoutParams rgLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rgLp.topMargin = (int) (4 * density);
-            rgLp.bottomMargin = (int) (4 * density);
-            rg.setLayoutParams(rgLp);
-
-            int selectedId = -1;
-            for (int i = 0; i < labels.length; i++) {
-                RadioButton rb = new RadioButton(activity);
-                int id = View.generateViewId();
-                rb.setId(id);
-                rb.setTag(i);
-                rb.setText(labels[i]);
-                rb.setTextSize(labels.length > 3 ? 10.5f : 11.5f);
-                rb.setTypeface(null, Typeface.BOLD);
-                rb.setGravity(Gravity.CENTER);
-                rb.setButtonDrawable(new ColorDrawable(Color.TRANSPARENT));
-
-                int padV = (int) (6.5f * density);
-                int padH = (int) (4 * density);
-                rb.setPadding(padH, padV, padH, padV);
-
-                boolean isChecked = (i == defaultIdx);
-                rb.setTextColor(isChecked ? theme.onPrimaryContainer : theme.textSecondary);
-                rb.setBackground(createActionPillDrawable(isChecked ? theme.primaryContainer : theme.surfaceContainer, 10 * density));
-
-                RadioGroup.LayoutParams rLp = new RadioGroup.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-                if (i > 0) rLp.leftMargin = (int) (4 * density);
-                rb.setLayoutParams(rLp);
-
-                rg.addView(rb);
-                if (isChecked) {
-                    selectedId = id;
-                }
-            }
-
-            if (selectedId != -1) {
-                rg.check(selectedId);
-            }
-
-            rg.setOnCheckedChangeListener((group, checkedId) -> {
-                for (int c = 0; c < group.getChildCount(); c++) {
-                    View child = group.getChildAt(c);
-                    if (child instanceof RadioButton) {
-                        boolean checked = (child.getId() == checkedId);
-                        child.setBackground(createActionPillDrawable(checked ? theme.primaryContainer : theme.surfaceContainer, 10 * density));
-                        ((RadioButton) child).setTextColor(checked ? theme.onPrimaryContainer : theme.textSecondary);
-                    }
-                }
-                View v = group.findViewById(checkedId);
-                if (v != null && v.getTag() instanceof Integer) {
-                    listener.onSelected((Integer) v.getTag());
-                }
-            });
-        } else {
-            rg.setOrientation(RadioGroup.VERTICAL);
-            int selectedId = -1;
-            int padV = (int) (6 * density);
-            for (int i = 0; i < labels.length; i++) {
-                RadioButton rb = new RadioButton(activity);
-                int id = View.generateViewId();
-                rb.setId(id);
-                rb.setTag(i);
-                rb.setText(labels[i]);
-                rb.setTextSize(13f);
-                rb.setTextColor(theme.textPrimary);
-                rb.setPadding(rb.getPaddingLeft(), padV, rb.getPaddingRight(), padV);
-                rg.addView(rb);
-                if (i == defaultIdx) {
-                    selectedId = id;
-                }
-            }
-            if (selectedId != -1) {
-                rg.check(selectedId);
-            }
-            rg.setOnCheckedChangeListener((group, checkedId) -> {
-                View v = group.findViewById(checkedId);
-                if (v != null && v.getTag() instanceof Integer) {
-                    int idx = (Integer) v.getTag();
-                    listener.onSelected(idx);
-                } else {
-                    for (int i = 0; i < group.getChildCount(); i++) {
-                        if (group.getChildAt(i).getId() == checkedId) {
-                            listener.onSelected(i);
-                            break;
-                        }
-                    }
-                }
-            });
-        }
-        return rg;
+        return ToolkitUiBuilder.createRadioGroup(
+                activity, labels, defaultIdx, isLarge && isLandscape, density, theme,
+                listener != null ? listener::onSelected : null);
     }
 
     private static void showActionConfirmDialog(Activity activity, String msg, Runnable onConfirm, float density, Theme theme) {
@@ -7634,14 +6544,8 @@ public class NativeToolkitDialog {
     }
 
     private static void showActionConfirmDialog(Activity activity, String title, String msg, String confirmBtnText, Runnable onConfirm, float density, Theme theme) {
-        Dialog d = new Dialog(activity);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(createRoundedDrawable(theme.surface, 20 * density));
-        int p = (int) (20 * density);
-        box.setPadding(p, p, p, (int) (14 * density));
+        Dialog d = ToolkitUiBuilder.createDialog(activity, false, true);
+        LinearLayout box = ToolkitUiBuilder.createSurfaceDialogCard(activity, density, theme, 20f, 20, 20, 20, 14);
 
         if (title != null && !title.isEmpty()) {
             TextView tvTitle = new TextView(activity);
@@ -7649,7 +6553,7 @@ public class NativeToolkitDialog {
             tvTitle.setTextSize(16f);
             tvTitle.setTextColor(theme.textPrimary);
             tvTitle.setTypeface(null, Typeface.BOLD);
-            tvTitle.setPadding(0, 0, 0, (int) (8 * density));
+            tvTitle.setPadding(0, 0, 0, ToolkitUiBuilder.dp(8f, density));
             box.addView(tvTitle);
         }
 
@@ -7666,26 +6570,19 @@ public class NativeToolkitDialog {
         LinearLayout btnRow = new LinearLayout(activity);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.END);
-        btnRow.setPadding(0, (int) (16 * density), 0, 0);
+        btnRow.setPadding(0, ToolkitUiBuilder.dp(16f, density), 0, 0);
 
-        TextView btnCancel = new TextView(activity);
-        btnCancel.setText("Cancel");
-        btnCancel.setTextSize(13f);
-        btnCancel.setTextColor(theme.primary);
-        btnCancel.setPadding((int) (14 * density), (int) (8 * density), (int) (14 * density), (int) (8 * density));
-        btnCancel.setBackground(createActionPillDrawable(theme.surfaceContainer, 14 * density));
+        TextView btnCancel = ToolkitUiBuilder.createActionPillButton(
+                activity, "Cancel", 13f, theme.primary, theme.surfaceContainer, 14f, 14f, 8f, 0, density);
+        btnCancel.setTypeface(null, Typeface.NORMAL);
         btnCancel.setOnClickListener(v -> d.dismiss());
         btnRow.addView(btnCancel);
 
-        TextView btnOk = new TextView(activity);
-        btnOk.setText(confirmBtnText != null ? confirmBtnText : "Confirm");
-        btnOk.setTextSize(13f);
-        btnOk.setTypeface(null, Typeface.BOLD);
-        btnOk.setTextColor(theme.onPrimary);
-        btnOk.setPadding((int) (16 * density), (int) (8 * density), (int) (16 * density), (int) (8 * density));
-        btnOk.setBackground(createActionPillDrawable(theme.isDark ? 0xFFBA1A1A : 0xFFB3261E, 14 * density));
+        TextView btnOk = ToolkitUiBuilder.createActionPillButton(
+                activity, confirmBtnText != null ? confirmBtnText : "Confirm", 13f,
+                theme.onPrimary, ToolkitUiBuilder.destructiveButtonBg(theme), 14f, 16f, 8f, 0, density);
         LinearLayout.LayoutParams okLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        okLp.leftMargin = (int) (8 * density);
+        okLp.leftMargin = ToolkitUiBuilder.dp(8f, density);
         btnOk.setLayoutParams(okLp);
         btnOk.setOnClickListener(v -> {
             d.dismiss();
@@ -7697,13 +6594,8 @@ public class NativeToolkitDialog {
         d.setContentView(box);
         d.show();
 
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
-            w.setLayout(Math.min((int) (screenWidth * 0.88f), (int) (400 * density)), ViewGroup.LayoutParams.WRAP_CONTENT);
-            w.setGravity(Gravity.CENTER);
-        }
+        ToolkitUiBuilder.configureRoundedDialogWindow(
+                d, activity, 0.88f, 400f, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER, density);
     }
 
     private static String getItemKey(StorageScanner.MediaItem it) {
@@ -7735,78 +6627,8 @@ public class NativeToolkitDialog {
         @Override public void afterTextChanged(Editable s) {}
     }
 
-    private static class SimpleWatcher implements TextWatcher {
-        private final SimpleConsumer consumer;
-        SimpleWatcher(SimpleConsumer consumer) { this.consumer = consumer; }
-        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-        @Override public void onTextChanged(CharSequence s, int start, int before, int count) { consumer.accept(s.toString()); }
-        @Override public void afterTextChanged(Editable s) {}
-    }
-
     private interface SimpleConsumer {
         void accept(String s);
-    }
-
-    private static GradientDrawable createRoundedDrawable(int color, float radiusPx) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setCornerRadius(radiusPx);
-        gd.setColor(color);
-        return gd;
-    }
-
-    private static GradientDrawable createCardDrawable(boolean active, float density, Theme theme) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setCornerRadius(14 * density);
-        gd.setColor(active ? theme.cardActive : theme.card);
-        gd.setStroke(active ? (int) (2f * density) : (int) Math.max(1, density),
-                active ? theme.cardBorderActive : theme.cardBorder);
-        return gd;
-    }
-
-    private static Drawable createActionPillDrawable(int bgColor, float radiusPx) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(radiusPx);
-        shape.setColor(bgColor);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            GradientDrawable mask = new GradientDrawable();
-            mask.setCornerRadius(radiusPx);
-            mask.setColor(Color.WHITE);
-            ColorStateList rippleColor = ColorStateList.valueOf(0x22888888);
-            return new RippleDrawable(rippleColor, shape, mask);
-        }
-        return shape;
-    }
-
-    private static View createHeaderIconButton(Activity activity, Drawable iconDrawable, int touchSizePx, int iconSizePx) {
-        FrameLayout box = new FrameLayout(activity);
-        box.setClickable(true);
-        box.setFocusable(true);
-        box.setTag("toolkit_no_avatar");
-        box.setLayoutParams(new LinearLayout.LayoutParams(touchSizePx, touchSizePx));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            TypedValue outValue = new TypedValue();
-            activity.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outValue, true);
-            box.setBackgroundResource(outValue.resourceId);
-        }
-
-        ImageView iv = new ImageView(activity);
-        iv.setImageDrawable(iconDrawable);
-        FrameLayout.LayoutParams ivLp = new FrameLayout.LayoutParams(iconSizePx, iconSizePx, Gravity.CENTER);
-        iv.setLayoutParams(ivLp);
-        box.addView(iv);
-        return box;
-    }
-
-    private static View createHeaderIconButton(Activity activity, Drawable iconDrawable, int touchSizePx) {
-        return createHeaderIconButton(activity, iconDrawable, touchSizePx, (int) (touchSizePx * 0.5f));
-    }
-
-    private static View createHeaderIconButton(Activity activity, int color, int touchSizePx) {
-        return createHeaderIconButton(activity, new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CLOSE, color), touchSizePx, (int) (touchSizePx * 0.5f));
-    }
-
-    private static View createHeaderIconButton(Activity activity, String iconText, int color, int touchSizePx) {
-        return createHeaderIconButton(activity, new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CLOSE, color), touchSizePx, (int) (touchSizePx * 0.5f));
     }
 
     @SuppressLint("MissingPermission")
@@ -7905,7 +6727,9 @@ public class NativeToolkitDialog {
                 int subBg = isSel ? theme.cardActive : theme.card;
                 int subFg = isSel ? theme.onPrimaryContainer : theme.textSecondary;
                 pc.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                        bgFill, 0x225AE3CF, strokeCol, isSel ? (int) (2 * density) : (int) Math.max(1, density), 14 * density));
+                        bgFill, ToolkitUiBuilder.RIPPLE_ACCENT, strokeCol,
+                        isSel ? ToolkitUiBuilder.dp(2f, density) : ToolkitUiBuilder.strokePx(1f, density),
+                        ToolkitUiBuilder.dpF(14f, density)));
                 if (pc.getChildCount() >= 3) {
                     if (pc.getChildAt(0) instanceof ImageView) {
                         ((ImageView) pc.getChildAt(0)).setColorFilter(isSel ? theme.onPrimary : theme.primary);
@@ -8000,8 +6824,7 @@ public class NativeToolkitDialog {
         int strokeCol = highlight ? theme.cardBorderActive : theme.cardBorder;
         int fg = highlight ? theme.onPrimaryContainer : theme.textPrimary;
         int iconTint = highlight ? theme.onPrimaryContainer : theme.primary;
-        card.setBackground(MorpheUiPrimitives.ripplePillDrawable(
-                bgFill, 0x225AE3CF, strokeCol, (int) Math.max(1, density), 14 * density));
+        card.setBackground(ToolkitUiBuilder.outlinedRipplePillDrawable(bgFill, strokeCol, density, 14f));
 
         LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cLp.rightMargin = (int) (8 * density);
@@ -8057,7 +6880,7 @@ public class NativeToolkitDialog {
         // Multi-segment proportional bar
         LinearLayout bar = new LinearLayout(activity);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setBackground(createRoundedDrawable(theme.card, 5 * density));
+        bar.setBackground(ToolkitUiBuilder.roundedDrawable(theme.card, ToolkitUiBuilder.dpF(5f, density)));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             bar.setClipToOutline(true);
         }

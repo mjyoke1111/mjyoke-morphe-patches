@@ -15,12 +15,12 @@ import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
-import app.morphe.patcher.patch.resourcePatch
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.patch
 import app.morphe.util.asSequence
 import org.w3c.dom.Element
 
-private val diagnosticSharingPatch = resourcePatch {
+private val diagnosticSharingPatch = patch {
     execute {
         document("AndroidManifest.xml").use { doc ->
             val manifest = doc.getElementsByTagName("manifest").item(0) as Element
@@ -123,6 +123,6 @@ private val baseSharedExtensionPatch = sharedExtensionPatch(
 )
 
 
-val sharedExtensionPatch = bytecodePatch {
+val sharedExtensionPatch = patch {
     dependsOn(baseSharedExtensionPatch, diagnosticSharingPatch)
 }

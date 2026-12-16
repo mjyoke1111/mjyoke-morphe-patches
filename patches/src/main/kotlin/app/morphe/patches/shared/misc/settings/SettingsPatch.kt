@@ -5,8 +5,10 @@
 package app.morphe.patches.shared.misc.settings
 
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.bytecodePatch
-import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceFile
 import app.morphe.patches.all.misc.resources.addAppResources
 import app.morphe.patches.all.misc.resources.addResourcesPatch
 import app.morphe.patches.shared.misc.extension.EXTENSION_CLASS_DESCRIPTOR
@@ -33,7 +35,7 @@ fun overrideThemeColors(lightThemeColorString: String?, darkThemeColorString: St
     darkThemeColor = darkThemeColorString
 }
 
-private val settingsColorPatch = bytecodePatch {
+private val settingsColorPatch = patch {
     finalize {
         val extensionClassDef = mutableClassDefBy(EXTENSION_CLASS_DESCRIPTOR)
         if (lightThemeColor != null) {
@@ -55,7 +57,7 @@ private val settingsColorPatch = bytecodePatch {
 fun settingsPatch (
     rootPreferences: List<Pair<BasePreference, String>>? = null,
     preferences: Set<BasePreference>,
-) = resourcePatch {
+) = patch {
     dependsOn(
         addResourcesPatch,
         settingsColorPatch
@@ -124,7 +126,7 @@ fun settingsPatch (
 
             it.forEach { (intent, fileName) ->
                 val preferenceFileName = "res/xml/$fileName.xml"
-                if (get(preferenceFileName).exists()) {
+                if (resourceFile(preferenceFileName).exists()) {
                     document(preferenceFileName).use { document ->
                         document.getNode("PreferenceScreen").addPreference(intent)
                     }

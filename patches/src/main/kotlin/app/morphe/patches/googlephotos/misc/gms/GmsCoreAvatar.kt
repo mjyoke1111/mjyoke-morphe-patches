@@ -2,7 +2,8 @@ package app.morphe.patches.googlephotos.misc.gms
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
-import app.morphe.patcher.patch.BytecodePatchContext
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.resource.hasResourceId
 import app.morphe.patcher.resource.resourceId
@@ -22,7 +23,7 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import java.util.logging.Logger
 
-internal fun BytecodePatchContext.applyGmsCoreAvatar() {
+internal fun applyGmsCoreAvatar() {
     // 1. Account Avatar initialization
     HomeActivityOnCreateFingerprint.method.addInstructions(
         0,

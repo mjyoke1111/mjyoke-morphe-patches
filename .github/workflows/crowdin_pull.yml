@@ -69,8 +69,7 @@ jobs:
         run: |
           git add -- \
             ':(glob)patches/src/main/resources/addresources/values-*/newx/strings.xml' \
-            ':(glob)patches/src/main/resources/addresources/values-*/shared/strings.xml' \
-            ':(glob)patches/src/main/resources/addresources/values-*/twitter/strings.xml'
+            ':(glob)patches/src/main/resources/addresources/values-*/shared/strings.xml'
           if git diff --cached --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
@@ -78,9 +77,44 @@ jobs:
           fi
 
       - name: Check translated strings
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew checkStringResources --no-daemon
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib, re, xml.etree.ElementTree as ET
+
+          root = pathlib.Path("patches/src/main/resources/addresources")
+          unescaped_double = re.compile(r'(?<!\\)"')
+          unescaped_quote = re.compile(r"(?<!\\)['\"]")
+          errors = []
+          checked = 0
+
+          for app_id in ("newx", "shared", "twitter-bring-back"):
+              default_file = root / "values" / app_id / "strings.xml"
+              if not default_file.is_file():
+                  errors.append(f"Missing required default strings file: {default_file}")
+                  continue
+              for path in sorted(root.glob(f"values*/{app_id}/strings.xml")):
+                  try:
+                      tree = ET.parse(path)
+                  except ET.ParseError as exc:
+                      errors.append(f"{path}: XML parse error: {exc}")
+                      continue
+                  for elem in tree.getroot().findall(".//string"):
+                      checked += 1
+                      key = elem.attrib.get("name", "")
+                      val = "".join(elem.itertext())
+                      if len(val) >= 2 and val.startswith('"') and val.endswith('"'):
+                          if unescaped_double.search(val[1:-1]):
+                              errors.append(f"{path} String {key} contains unescaped double quotes")
+                      else:
+                          if "\n" in val:
+                              errors.append(f"{path} String {key} contains newline characters")
+                          if unescaped_quote.search(val):
+                              errors.append(f"{path} String {key} contains unescaped quotes")
+
+          if errors:
+              raise SystemExit("\n".join(errors))
+          print(f"Verified {checked} strings, no issues found")
+          PYEOF
 
       - name: Commit translations to dev
         if: steps.translations.outputs.changed == 'true'

@@ -2,7 +2,9 @@ package app.morphe.patches.googlephotos.misc.gms
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.morphe.patcher.patch.BytecodePatchContext
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.classDefForEach
+import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patches.googlephotos.misc.gms.Constants.MORPHE_PHOTOS_PACKAGE_NAME
 import app.morphe.patches.googlephotos.misc.gms.Constants.PHOTOS_PACKAGE_NAME
 import app.morphe.patches.shared.misc.gms.PackageNameConfig
@@ -15,7 +17,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction21c
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 
-internal fun BytecodePatchContext.applyGmsCoreMars() {
+internal fun applyGmsCoreMars() {
     // MarsGridActivity.onCreate hook for private locked folder storage scanning
     classDefByOrNull("Lcom/google/android/apps/photos/mars/grid/MarsGridActivity;")?.let { classDef ->
         classDef.methods.find { it.name == "onCreate" }?.let { method ->
@@ -27,7 +29,7 @@ internal fun BytecodePatchContext.applyGmsCoreMars() {
     }
 }
 
-internal fun BytecodePatchContext.applyGmsCoreMarsFinalize() {
+internal fun applyGmsCoreMarsFinalize() {
     if (PackageNameConfig.isPackageNameChangeEnabled) {
         val targetPackageName = PackageNameConfig.effectivePackageName.ifEmpty { MORPHE_PHOTOS_PACKAGE_NAME }
         val marsPackagePrefixes = listOf(
@@ -46,6 +48,7 @@ internal fun BytecodePatchContext.applyGmsCoreMarsFinalize() {
                 val mutableMethod by lazy { mutableClass.findMutableMethodOf(method) }
 
                 implementation.instructions.forEachIndexed { index, instruction ->
+                    if (instruction.opcode != Opcode.CONST_STRING) return@forEachIndexed
                     val ref = (instruction as? ReferenceInstruction)?.reference
                     if (instruction is Instruction21c && ref is StringReference) {
                         val original = ref.string

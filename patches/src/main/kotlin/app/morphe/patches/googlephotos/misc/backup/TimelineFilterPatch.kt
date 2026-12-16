@@ -1,7 +1,7 @@
 package app.morphe.patches.googlephotos.misc.backup
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.patch
 import app.morphe.patches.googlephotos.misc.flags.settingsPatch
 import app.morphe.patches.shared.compat.AppCompatibilities
 import app.morphe.util.setExtensionIsPatchIncluded
@@ -9,7 +9,7 @@ import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
 @Suppress("unused")
-val timelineFilterPatch = bytecodePatch(
+val timelineFilterPatch = patch(
     name = "Timeline folder filter",
     description = "Adds per-folder allowlist / blocklist filtering in Morphe Settings to customize " +
         "which local device folders appear in the main Photos timeline.",

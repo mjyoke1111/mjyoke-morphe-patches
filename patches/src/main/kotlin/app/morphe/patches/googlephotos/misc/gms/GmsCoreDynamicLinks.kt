@@ -1,7 +1,8 @@
 package app.morphe.patches.googlephotos.misc.gms
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.BytecodePatchContext
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.util.findMutableMethodOf
 import java.util.logging.Logger
 
@@ -13,7 +14,7 @@ private const val RESOLVER_CLASS = "Lapp/morphe/extension/shared/patches/Dynamic
  * so {@code photos.app.goo.gl} shared album URLs resolve cleanly even when MicroG/GmsCore does
  * not expose the rewritten {@code firebase.dynamiclinks.service.START} action.
  */
-internal fun BytecodePatchContext.applyGmsCoreDynamicLinks() {
+internal fun applyGmsCoreDynamicLinks() {
     val logger = Logger.getLogger("GmsCoreDynamicLinks")
 
     val taskClass = classDefByOrNull(FDL_TASK_CLASS)
