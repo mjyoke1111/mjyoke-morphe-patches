@@ -14,9 +14,13 @@ Stock-first. Every extra is opt-in, live, and reversible.
 <p>
   <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/latest"><img src="https://img.shields.io/github/v/release/mjyoke1111/mjyoke-morphe-patches?style=for-the-badge&label=release&color=22D3EE" alt="Latest release" /></a>
   <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases"><img src="https://img.shields.io/github/downloads/mjyoke1111/mjyoke-morphe-patches/total?style=for-the-badge&label=downloads&color=34D399" alt="Total downloads" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/actions/workflows/build_pull_request.yml"><img src="https://img.shields.io/github/actions/workflow/status/mjyoke1111/mjyoke-morphe-patches/build_pull_request.yml?branch=main&style=for-the-badge&label=CI" alt="CI"></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/latest"><img src="https://img.shields.io/github/downloads/mjyoke1111/mjyoke-morphe-patches/latest/total?style=for-the-badge&label=latest%20downloads&color=10B981" alt="Latest release downloads" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/mjyoke1111/mjyoke-morphe-patches/release.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-A78BFA?style=for-the-badge" alt="GPL-3.0" /></a>
   <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/stargazers"><img src="https://img.shields.io/github/stars/mjyoke1111/mjyoke-morphe-patches?style=for-the-badge&color=FBBF24" alt="Stars" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/network/members"><img src="https://img.shields.io/github/forks/mjyoke1111/mjyoke-morphe-patches?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks"></a>
+  <a href="#all-101-patches"><img src="https://img.shields.io/badge/Patches-101%20(79%20X%20%2B%2022%20GPhotos)-8B5CF6?style=for-the-badge" alt="101 Patches" /></a>
+  <a href="#hardening"><img src="https://img.shields.io/badge/Tests-830%2F830%20Verified-22C55E?style=for-the-badge" alt="830/830 Tests Verified" /></a>
 </p>
 
 <p>
@@ -27,25 +31,37 @@ Stock-first. Every extra is opt-in, live, and reversible.
 
 <p>
   <a href="https://buymeacoffee.com/mjyoke1111"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/issues"><img src="https://img.shields.io/badge/report%20a%20bug-ef4444?style=for-the-badge&logo=github&logoColor=white" alt="Report a bug" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/network/members"><img src="https://img.shields.io/github/forks/mjyoke1111/mjyoke-morphe-patches?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks"></a>
+  <a href="https://github.com/mjyoke1111/x-enhanced"><img src="https://img.shields.io/badge/Standalone-X%20Enhanced-0EA5E9?style=for-the-badge" alt="X Enhanced" /></a>
+  <a href="https://github.com/mjyoke1111/gphotos-ultimate"><img src="https://img.shields.io/badge/Standalone-GPhotos%20Ultimate-2DD4BF?style=for-the-badge" alt="GPhotos Ultimate" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/issues"><img src="https://img.shields.io/badge/Report%20a%20Bug-EF4444?style=for-the-badge&logo=github&logoColor=white" alt="Report a bug" /></a>
+</p>
+
+<p>
+  <a href="#unified-vs-standalone">📦 Standalone vs. Unified</a> &nbsp;&middot;&nbsp;
+  <a href="#feature-highlights">✨ Feature Highlights</a> &nbsp;&middot;&nbsp;
+  <a href="#install">⚡ Install</a> &nbsp;&middot;&nbsp;
+  <a href="#all-101-patches">🧩 All 101 Patches</a> &nbsp;&middot;&nbsp;
+  <a href="#hardening">🛡️ Hardening &amp; Benchmarks</a> &nbsp;&middot;&nbsp;
+  <a href="#support">☕ Support</a>
 </p>
 
 </div>
 
-## The two patch sets
+<a id="unified-vs-standalone"></a>
+## The two patch sets (Standalone Repos vs. Unified Source)
 
-| Patch set | App | Target | Patches |
-| --- | --- | --- | --- |
-| **[X Enhanced](https://github.com/mjyoke1111/x-enhanced)** | X `com.twitter.android` | `12.48.1` – `12.51.0-prod.01` | 79 |
-| **[G Photos Ultimate](https://github.com/mjyoke1111/gphotos-ultimate)** | Google Photos `com.google.android.apps.photos` | `8.0.0` – `8.4.0` | 22 |
+| Patch set | App | Target | Patches | Standalone Repo |
+| --- | --- | --- | :---: | --- |
+| **[X Enhanced](https://github.com/mjyoke1111/x-enhanced)** | X `com.twitter.android` | `12.48.1` – `12.51.0-prod.01` | 79 | [`mjyoke1111/x-enhanced`](https://github.com/mjyoke1111/x-enhanced) (`v4.1.0`) |
+| **[G Photos Ultimate](https://github.com/mjyoke1111/gphotos-ultimate)** | Google Photos `com.google.android.apps.photos` | `8.0.0` – `8.4.0` | 22 | [`mjyoke1111/gphotos-ultimate`](https://github.com/mjyoke1111/gphotos-ultimate) (`v1.2.1`) |
 
-G Photos Ultimate also ships on its own with the same code. This source installs either set or both.
+Both **[X Enhanced](https://github.com/mjyoke1111/x-enhanced)** and **[G Photos Ultimate](https://github.com/mjyoke1111/gphotos-ultimate)** ship as actively maintained standalone repositories if you only patch one app. This unified source bundles **both** patch sets (**101 patches total** — zero leftover Instagram or legacy Twitter modules) into a single 1-tap Morphe Manager source.
 
+<a id="feature-highlights"></a>
 ### Feature Highlights
 
 - **X Enhanced (`79` patches · X `12.48.1` – `12.51.0-prod.01`)**
-  - **Instant Translation Engine (`v4.1.0`)**: Scroll-ahead prefetch window (`+30 / -4` across `512` tracked entries via tail-sliced extraction), unified mixed-language batching on Google (`clients5` anti-429 multi-host POST) and Bing keyless Edge, **Pre-translate before showing** (`450 ms` background hold, main-thread non-blocking), zero-flash Post Detail (`resolveDetailInitialTranslation`), `Application.onCreate` disk-cache + keep-alive TLS warm-up, `4,096` / `2,048` / `2 MiB` LRU cache, and 10 total providers (Google, Bing, Lingva, FxTwitter, DeepL, DeepLX, Claude, Gemini, LibreTranslate, OpenAI-compatible) across timelines, replies, post details, quoted & nested sub-quotes, fullscreen video captions, DMs, X Articles, Community Notes, bios, and notifications — with `113+` searchable languages, bilingual mode, and clickable `@mention`/`#hashtag`/`$cashtag`/URL entity re-spanning.
+  - **Instant Translation Engine (`v4.1.0–v4.2.0`)**: Scroll-ahead prefetch window (`+30 / -4` across `512` tracked entries via tail-sliced extraction), unified mixed-language batching on Google (`clients5` anti-429 multi-host POST) and Bing keyless Edge, **Pre-translate before showing** (`450 ms` background hold, main-thread non-blocking), zero-flash Post Detail (`resolveDetailInitialTranslation`), `Application.onCreate` disk-cache + keep-alive TLS warm-up, `4,096` / `2,048` / `2 MiB` LRU cache, and 10 total providers (Google, Bing, Lingva, FxTwitter, DeepL, DeepLX, Claude, Gemini, LibreTranslate, OpenAI-compatible) across timelines, replies, post details, quoted & nested sub-quotes, fullscreen video captions, DMs, X Articles (native reader, WebView reader & in-app browser), Community Notes, bios, and notifications — with `113+` searchable languages, bilingual mode, and clickable `@mention`/`#hashtag`/`$cashtag`/URL entity re-spanning.
   - **Timeline & Filtering**: Ad/promo/Grok/AI post removal, Post Filter v3 (regex, whole word, hashtags, 7 media modes, language filters, timeline scopes, rule expiration), granular verified-account & post-type filters, For You topic filtering, pinned home tab restore, and cold-start timeline position persistence.
   - **Media & Video Player**: Inline download button, custom folders & author subfolders, gallery-viewer Save redirect, Live/HLS replay downloads, `.m4a` audio extraction, lossless PNG/WebP, animated `.gif`/`.webp` export, native player for video website cards, quality/speed/hold-to-speed-up, Force PiP, double-tap block, overlay auto-hide timer, and immersive fullscreen bars.
   - **Privacy, UI, Updater & Install Modes**: Optional standalone side-by-side Clone (`com.twitter.android.xenhanced`), root Mount support, in-app updater (`Advanced → App updates`) with SHA-256 verification, biometric/PIN App Lock (`FLAG_SECURE`), opt-in withheld bypass relay/proxy, `ScribesWorker` telemetry blocking, AMOLED/Material You/Dim themes, NavBar/Drawer/Tab editors, client-side bookmark folders, settings search, per-category reset, backup/restore, and sanitized crash logs.
@@ -53,6 +69,7 @@ G Photos Ultimate also ships on its own with the same code. This source installs
 - **G Photos Ultimate (`22` patches · Google Photos `8.0.0` – `8.4.0`)**
   - Pixel XL / Pixel 5 unlimited backup spoofing, Exynos encoder compatibility, DCIM & folder backup decoupling, timeline folder allowlist/blocklist, 2-phase USB & SAF external media scanner (`>200 MB` video support), Full-Speed Background Network (`v2`), Backup Health & Pipeline Ledger, Storage Rescue Planner, Library Power, Phenotype Flag Manager with rollback snapshots, Comfort & Cleanup, lossless EXIF/GPS/share scrubber, telemetry stripping, AMOLED dark theme, and custom branding.
 
+<a id="install"></a>
 ## Install
 
 Tap **Add to Morphe** above on the phone, or paste this into **Morphe Manager → Sources → Add remote**:
@@ -61,8 +78,12 @@ Tap **Add to Morphe** above on the phone, or paste this into **Morphe Manager �
 github.com/mjyoke1111/mjyoke-morphe-patches
 ```
 
-Pick the complete stock APKM, enable what you want, patch, install. Full steps in
-[`docs/INSTALL.md`](docs/INSTALL.md).
+Pick the complete stock APKM, enable what you want, patch, install. Full steps in [`docs/INSTALL.md`](docs/INSTALL.md). Every release ships attested `.mpp` provenance:
+
+```bash
+curl -fsSLO https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v4.2.0/patches-4.2.0.mpp
+gh attestation verify patches-4.2.0.mpp --repo mjyoke1111/mjyoke-morphe-patches
+```
 
 ## Credits
 
@@ -82,6 +103,7 @@ full provenance in [`CREDITS.md`](CREDITS.md) and [NOTICE](NOTICE).
 [Verification](docs/VERIFICATION.md) · [Building](docs/BUILDING.md) · [Roadmap](docs/ROADMAP.md) ·
 [Credits](CREDITS.md) · [Contributing](CONTRIBUTING.md)
 
+<a id="all-101-patches"></a>
 ## Patch catalog
 
 Generated from [`patches-list.json`](patches-list.json) on every release.
@@ -219,6 +241,7 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 
 <!-- PATCHES_END -->
 
+<a id="hardening"></a>
 ## Performance & Reliability Hardening
 
 Engine-level reliability and performance hardening across both patch sets (verified on Colab and in CI):
@@ -227,7 +250,7 @@ Engine-level reliability and performance hardening across both patch sets (verif
 - **Translation resilience & low-latency pooling**: Keep-alive TLS socket warm-up (`TranslationHttp.prewarmConnection`), multi-host Google `clients5` `Semaphore(4)` throttling & cooldown circuit breaker with Bing Edge failover, binary disk LRU cache (`4,096` memory / `2,048` disk / `2 MiB`), bounded priority prefetch queue (`64`), and single-pass `DexScanHelper` bytecode scanning (`-30.3%` `.mpp` bundle reduction in `v4.0.0`).
 - **Crash-handler & resource safety**: Explicit connect/read timeouts, UTF-8 decoding, try-with-resources stream closing, bounded synchronized LRU / `WeakHashMap` caches, and re-entrancy / `Throwable` / null-handler guards in `NewXCrashHandler`, `SessionLogManager`, and `PhotosModelSeeder`.
 - **Rust repository auditor (`rust/morphe-audit-fast`)**: Parallel Rust CLI (`rayon` + `memchr` + `serde_json`, fat LTO) for validating `patches-list.json`, scanning Kotlin/Java `Fingerprint(...)` declarations, and auditing Android `ResourceType.*` ID references (`cargo test --release`, `cargo clippy --all-targets -- -D warnings` clean).
-- **Automated verification (`v4.1.0`)**: **830 / 830** JUnit tests (`649` NewX + `27` GPhotos + `154` patches), `lintRelease`, `animalsnifferMain`, `checkExtensionDescriptors` (`235` refs / `6,813` classes / `39,803` methods), `lintNewxResolvers`, and 4-mode real Morphe Patcher (`validate = true`) against stock X `12.51.0-prod.01` (`main` `73/73`, `clone-xenhanced` `75/75`, `alt` `2/2`, `mount` `72/72`; `0` failures; `1,094/1,094` ARSC strings).
+- **Automated verification (`v4.1.0–v4.2.0`)**: **830 / 830** JUnit tests (`649` NewX + `27` GPhotos + `154` patches) (+ 8/8 WebView article translation unit tests in v4.2.0; 657/657 NewX), `lintRelease`, `animalsnifferMain`, `checkExtensionDescriptors` (`235` refs / `6,813` classes / `39,803` methods), `lintNewxResolvers`, and 4-mode real Morphe Patcher (`validate = true`) against stock X `12.51.0-prod.01` (`main` `73/73`, `clone-xenhanced` `75/75`, `alt` `2/2`, `mount` `72/72`; `0` failures; `1,094/1,094` ARSC strings).
 
 ### Verified Benchmarks
 
@@ -240,6 +263,7 @@ Engine-level reliability and performance hardening across both patch sets (verif
 | `DiagnosticRedactor.sanitize` (`50k` calls, Colab `x-mega-opt`) | 3,098.59 ms | 83.87 ms | **36.9×** |
 
 
+<a id="support"></a>
 ## Support
 
 <p align="center">

@@ -4,12 +4,12 @@
 
 | Item | State |
 | --- | --- |
-| Unified Morphe source (`79` X Enhanced + `22` G Photos = `101` patches) | ✅ shipped (`v4.1.0`) |
+| Unified Morphe source (`79` X Enhanced + `22` G Photos = `101` patches) | ✅ shipped (`v4.2.0`) |
 | Legacy Twitter removal & `-30.3%` `.mpp` slimming (`15.99 MB → 11.14 MB`) | ✅ shipped (`v4.0.0`) |
 | Instant scroll-ahead translation, mixed-language batching, `450 ms` pre-translate hold & zero-flash Post Detail | ✅ shipped (`v4.1.0`) |
-| 10 translation providers (`clients5` anti-429 Google, Bing Edge, custom LLMs), `113+` languages, video captions & nested sub-quotes | ✅ shipped (`v4.0.0–v4.1.0`) |
+| 10 translation providers (`clients5` anti-429 Google, Bing Edge, custom LLMs), `113+` languages, video captions, nested sub-quotes & X Articles (native + WebView + in-app browser) | ✅ shipped (`v4.0.0–v4.2.0`) |
 | Root Mount support, standalone Clone (`com.twitter.android.xenhanced`) & in-app updater (`App updates`) | ✅ shipped (`v3.8.0+`) |
-| Automated CI release, attestation & downstream sync to `mjyoke1111/x-enhanced` (`v3.18.0`) | ✅ shipped |
+| Automated CI release, attestation & downstream sync to `mjyoke1111/x-enhanced` (`v4.1.0`, `79` X Enhanced patches) | ✅ shipped |
 | In-app settings hub (`MJYOKE1111 Morphe Patches Settings`) & backup/restore | ✅ shipped |
 | Full Google Photos Ultimate suite (`22` patches) on patcher `2.8.2` | ✅ shipped |
 
@@ -27,7 +27,7 @@ bundle and compile against patcher `2.8.2` / patch library `2.3.3`:
   Diff, Auto-download AI models.
 - **Theming**: AMOLED dark theme, Custom branding.
 
-The companion source `mjyoke1111/gphotos-ultimate` is superseded — its releases stay archived.
+Both **`mjyoke1111/x-enhanced`** (`v4.1.0`, `79` patches) and **`mjyoke1111/gphotos-ultimate`** (`v1.2.1`, `22` patches) remain actively maintained standalone repositories alongside this unified Morphe source.
 
 ## Next
 

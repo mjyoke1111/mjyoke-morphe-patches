@@ -35,18 +35,16 @@
     </g>
     <path d="M146 30 L150 44 L164 48 L150 52 L146 66 L142 52 L128 48 L142 44 Z" fill="#FFFFFF"/>
   </g>
-  <text x="304" y="176" font-family="DejaVu Sans, Roboto, sans-serif" font-size="72" font-weight="700" fill="#FFFFFF">MJYOKE1111</text>
+  <text x="304" y="176" font-family="DejaVu Sans, Roboto, sans-serif" font-size="72" font-weight="700" fill="#FFFFFF">MJYOKE</text>
   <text x="306" y="238" font-family="DejaVu Sans, Roboto, sans-serif" font-size="52" font-weight="700" fill="url(#brand)">Morphe Patches</text>
-  <text x="308" y="280" font-family="DejaVu Sans, Roboto, sans-serif" font-size="21" fill="#94A3B8">One source · every app · stock-first Morphe patch bundles</text>
+  <text x="308" y="280" font-family="DejaVu Sans, Roboto, sans-serif" font-size="21" fill="#94A3B8">One Morphe source · two stock-first patch sets · X Enhanced &amp; G Photos Ultimate</text>
   <g transform="translate(306 304)">
-    <rect width="206" height="44" rx="22" fill="url(#pill)" stroke="#FC3F3C" stroke-opacity="0.55"/>
-    <text x="20" y="29" font-family="DejaVu Sans, Roboto, sans-serif" font-size="17" fill="#E2E8F0">Google Photos</text>
-    <rect x="222" width="140" height="44" rx="22" fill="url(#pill)" stroke="#22D3EE" stroke-opacity="0.55"/>
-    <text x="242" y="29" font-family="DejaVu Sans, Roboto, sans-serif" font-size="17" fill="#E2E8F0">X / NewX</text>
-    <rect x="378" width="150" height="44" rx="22" fill="url(#pill)" stroke="#F472B6" stroke-opacity="0.55"/>
-    <text x="398" y="29" font-family="DejaVu Sans, Roboto, sans-serif" font-size="17" fill="#E2E8F0">Instagram</text>
-    <rect x="544" width="196" height="44" rx="22" fill="url(#pill)" stroke="#34D399" stroke-opacity="0.55"/>
-    <text x="564" y="29" font-family="DejaVu Sans, Roboto, sans-serif" font-size="17" fill="#E2E8F0">GPL-3.0 · open</text>
+    <rect width="260" height="44" rx="22" fill="url(#pill)" stroke="#22D3EE" stroke-opacity="0.55"/>
+    <text x="22" y="29" font-family="DejaVu Sans, Roboto, sans-serif" font-size="17" fill="#E2E8F0">X Enhanced · 79 patches</text>
+    <rect x="276" width="320" height="44" rx="22" fill="url(#pill)" stroke="#FC3F3C" stroke-opacity="0.55"/>
+    <text x="298" y="29" font-family="DejaVu Sans, Roboto, sans-serif" font-size="17" fill="#E2E8F0">G Photos Ultimate · 22 patches</text>
+    <rect x="612" width="234" height="44" rx="22" fill="url(#pill)" stroke="#34D399" stroke-opacity="0.55"/>
+    <text x="634" y="29" font-family="DejaVu Sans, Roboto, sans-serif" font-size="17" fill="#E2E8F0">Stock-First · GPL-3.0</text>
   </g>
   <text x="1520" y="372" text-anchor="end" font-family="DejaVu Sans, Roboto, sans-serif" font-size="17" fill="#64748B">github.com/mjyoke1111/mjyoke-morphe-patches</text>
 </svg>
