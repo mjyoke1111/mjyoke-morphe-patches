@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MJYOKE Morphe Patches | One Source for X Enhanced and G Photos Ultimate</title>
+  <meta name="description" content="Unified stock-first Morphe patch source bundling 101 verified patches: 79 X Enhanced patches for X 12.48.1-12.51.0-prod.01 and 22 G Photos Ultimate patches for Google Photos 8.0.0-8.4.0." />
+  <meta name="theme-color" content="#070812" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://mjyoke1111.github.io/mjyoke-morphe-patches/" />
+  <meta property="og:title" content="MJYOKE Morphe Patches | 101 Stock-First Patches" />
+  <meta property="og:description" content="One Morphe repository uniting 79 X Enhanced patches and 22 G Photos Ultimate patches with verified Rust/JVM tooling and 4-mode APK gates." />
+  <meta property="og:image" content="https://mjyoke1111.github.io/mjyoke-morphe-patches/assets/brand/banner.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/svg+xml" href="assets/brand/source-icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
+  <style>
+    :root {
+      --bg: #070812;
+      --bg-elev: #101325;
+      --surface: #101325;
+      --surface-soft: rgba(16, 19, 37, 0.78);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-hi: rgba(34, 211, 238, 0.48);
+      --text: #F1F5F9;
+      --text-2: #CBD5E1;
+      --muted: #94A3B8;
+      --accent: #22D3EE;
+      --accent-hi: #67E8F9;
+      --accent-ink: #041920;
+      --violet: #A78BFA;
+      --ok: #34D399;
+      --font: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --mono: 'JetBrains Mono', ui-monospace, monospace;
+      --text-h2: clamp(1.5rem, 2.8vw, 2.125rem);
+      --text-body: 1rem;
+      --text-sm: 0.875rem;
+      --max: 1120px;
+      --hdr: 68px;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    html[data-theme="light"] {
+      --bg: #F8FAFC;
+      --bg-elev: #FFFFFF;
+      --surface: #FFFFFF;
+      --surface-soft: rgba(255, 255, 255, 0.88);
+      --border: rgba(15, 23, 42, 0.12);
+      --border-hi: rgba(8, 145, 178, 0.45);
+      --text: #0F172A;
+      --text-2: #334155;
+      --muted: #475569;
+      --accent: #0891B2;
+      --accent-hi: #0E7490;
+      --accent-ink: #FFFFFF;
+      --violet: #6D28D9;
+      --ok: #059669;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 84px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 16px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
+    }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background:
+        radial-gradient(880px 420px at 20% -6%, rgba(34, 211, 238, 0.14), transparent 65%),
+        radial-gradient(820px 420px at 84% -4%, rgba(167, 139, 250, 0.15), transparent 65%),
+        var(--bg);
+      color: var(--text);
+      font-size: var(--text-body);
+      overflow-x: clip;
+    }
+    html[data-theme="light"] body {
+      background:
+        radial-gradient(880px 420px at 20% -6%, rgba(8, 145, 178, 0.09), transparent 65%),
+        radial-gradient(820px 420px at 84% -4%, rgba(109, 40, 217, 0.08), transparent 65%),
+        var(--bg);
+    }
+    a { color: inherit; text-decoration: none; }
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    img { display: block; max-width: 100%; height: auto; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+    .container { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+    .skip-link { position: absolute; left: -9999px; }
+    .skip-link:focus {
+      position: fixed; left: 16px; top: 16px; z-index: 999;
+      background: var(--accent); color: var(--accent-ink);
+      padding: 8px 14px; border-radius: 8px; font-weight: 700;
+    }
+
+    header.site-header {
+      position: sticky; top: 0; z-index: 60; height: var(--hdr);
+      border-bottom: 1px solid transparent;
+      transition: background-color 180ms var(--ease), border-color 180ms var(--ease), backdrop-filter 180ms var(--ease);
+    }
+    header.site-header.is-scrolled {
+      background: rgba(7, 8, 18, 0.86);
+      backdrop-filter: blur(14px);
+      border-bottom-color: var(--border);
+    }
+    html[data-theme="light"] header.site-header.is-scrolled {
+      background: rgba(248, 250, 252, 0.90);
+    }
+    .nav-bar { display: flex; align-items: center; justify-content: space-between; height: 100%; gap: 20px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 1.0625rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+    .brand img { width: 30px; height: 30px; border-radius: 8px; }
+    .nav-links { display: flex; align-items: center; gap: 24px; font-size: var(--text-sm); font-weight: 500; color: var(--text-2); white-space: nowrap; }
+    .nav-links a { transition: color 160ms var(--ease); }
+    .nav-links a:hover { color: var(--accent); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .icon-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 38px; height: 38px; border-radius: 10px;
+      background: var(--surface-soft); border: 1px solid var(--border);
+      transition: border-color 160ms var(--ease);
+    }
+    .icon-btn:hover { border-color: var(--border-hi); }
+    .mobile-only { display: none; }
+    .drawer { display: none; padding: 12px 24px 20px; background: var(--bg-elev); border-bottom: 1px solid var(--border); }
+    .drawer.is-open { display: grid; gap: 6px; }
+    .drawer a { padding: 10px 4px; font-size: var(--text-body); font-weight: 600; color: var(--text-2); border-bottom: 1px solid var(--border); }
+
+    .btn-primary {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 24px; border-radius: 999px; border: 0;
+      background: var(--accent); color: var(--accent-ink);
+      font-size: var(--text-body); font-weight: 700;
+      transition: transform 160ms var(--ease), background-color 160ms var(--ease);
+    }
+    .btn-primary:hover { background: var(--accent-hi); transform: translateY(-1px); }
+
+    main section { padding: 72px 0; border-top: 1px solid var(--border); }
+    main section.hero { border-top: 0; padding: 64px 0 72px; }
+    h1 {
+      font-size: clamp(2.5rem, 6vw, 4.65rem);
+      line-height: 1.02; letter-spacing: -0.04em; font-weight: 800;
+      margin: 0 auto 20px; max-width: 16ch; text-align: center;
+    }
+    h2 {
+      font-size: var(--text-h2); line-height: 1.16; letter-spacing: -0.025em;
+      font-weight: 800; margin: 0 0 12px;
+    }
+    h3 { font-size: var(--text-body); line-height: 1.35; font-weight: 700; margin: 0 0 6px; }
+    p { font-size: var(--text-body); color: var(--text-2); margin: 0 0 16px; max-width: 65ch; }
+    .hero-copy { margin: 0 auto 28px; text-align: center; max-width: 56ch; color: var(--text-2); }
+    .hero-cta { display: flex; justify-content: center; margin-bottom: 44px; }
+    .section-intro { margin-bottom: 32px; }
+
+    .stage {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 28px;
+    }
+    .stage-top {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 16px; padding-bottom: 24px; border-bottom: 1px solid var(--border);
+    }
+    .seg-group {
+      display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+    }
+    .seg-btn {
+      border: 0; background: transparent; color: var(--muted);
+      padding: 8px 14px; border-radius: 8px;
+      font-size: var(--text-sm); font-weight: 600;
+      transition: background-color 160ms var(--ease), color 160ms var(--ease);
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+    .copy-btn {
+      background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 12px; border-radius: 8px; font-size: var(--text-sm); font-weight: 600;
+      transition: border-color 160ms var(--ease);
+    }
+    .copy-btn:hover { border-color: var(--border-hi); }
+
+    .source-panel {
+      display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 28px;
+      padding-top: 22px; align-items: start;
+    }
+    .source-summary { font-size: var(--text-body); color: var(--text-2); margin-bottom: 16px; max-width: 60ch; }
+    .source-links { display: flex; flex-wrap: wrap; gap: 18px; font-size: var(--text-sm); font-weight: 600; color: var(--accent); }
+    .source-links a:hover { text-decoration: underline; }
+    .source-specs { border-left: 1px solid var(--border); padding-left: 24px; display: grid; gap: 14px; }
+    .spec-row { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .spec-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .spec-k { font-size: var(--text-sm); color: var(--muted); font-weight: 600; }
+    .spec-v { font-family: var(--mono); font-size: var(--text-sm); color: var(--text); margin-top: 2px; word-break: break-word; }
+
+    .split-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    }
+    .split-col { padding: 28px 28px 28px 0; }
+    .split-col + .split-col { padding-left: 28px; padding-right: 0; border-left: 1px solid var(--border); }
+    .split-col h3.is-x { color: var(--accent); }
+    .split-col h3.is-gp { color: var(--violet); }
+    .split-link { display: inline-block; margin-top: 8px; font-size: var(--text-sm); font-weight: 700; color: var(--accent); }
+    .split-col + .split-col .split-link { color: var(--violet); }
+
+    .preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 32px; }
+    .poster-btn {
+      display: block; width: 100%; padding: 0;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      overflow: hidden; text-align: left;
+      transition: border-color 180ms var(--ease), transform 180ms var(--ease);
+    }
+    .poster-btn:hover { border-color: var(--border-hi); transform: translateY(-2px); }
+    .poster-caption {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 12px 16px; border-top: 1px solid var(--border);
+      font-size: var(--text-sm); color: var(--muted);
+    }
+
+    .explorer-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 16px; margin-bottom: 16px;
+    }
+    .search-input {
+      min-width: 260px; flex: 1 1 260px; max-width: 360px;
+      padding: 10px 14px; border-radius: 10px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      font-size: var(--text-body);
+      transition: border-color 160ms var(--ease);
+    }
+    .search-input:focus { outline: none; border-color: var(--accent); }
+    .explorer-meta { font-size: var(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; margin-bottom: 12px; }
+
+    .patch-list { border-top: 1px solid var(--border); }
+    .patch-row {
+      display: grid; grid-template-columns: minmax(220px, 1.1fr) minmax(0, 2fr) auto;
+      gap: 20px; align-items: start;
+      padding: 18px 0; border-bottom: 1px solid var(--border);
+    }
+    .patch-title { font-size: var(--text-body); font-weight: 700; color: var(--text); }
+    .patch-group { font-size: var(--text-sm); font-weight: 600; margin-top: 2px; }
+    .patch-group.is-x { color: var(--accent); }
+    .patch-group.is-gp { color: var(--violet); }
+    .patch-desc { font-size: var(--text-body); color: var(--text-2); margin: 0; max-width: none; }
+    .patch-targets { font-family: var(--mono); font-size: var(--text-sm); color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .patch-state { font-size: var(--text-sm); font-weight: 700; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+    .patch-state.is-on { color: var(--ok); }
+    .patch-state.is-opt { color: var(--muted); }
+
+    .table-wrap { width: 100%; overflow-x: auto; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    table.ledger { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    table.ledger th, table.ledger td { text-align: left; padding: 14px 16px 14px 0; border-bottom: 1px solid var(--border); font-size: var(--text-body); }
+    table.ledger tr:last-child td { border-bottom: 0; }
+    table.ledger th { font-size: var(--text-sm); font-weight: 700; color: var(--muted); }
+    .mono-cell { font-family: var(--mono); font-size: var(--text-sm); }
+    .speedup { color: var(--ok); font-weight: 700; font-family: var(--mono); font-size: var(--text-sm); }
+
+    .install-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 36px; align-items: start; }
+    .steps-list { margin: 0 0 24px; padding-left: 20px; color: var(--text-2); }
+    .steps-list li { margin-bottom: 12px; font-size: var(--text-body); }
+    .release-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; }
+    .release-meta { font-size: var(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; margin-bottom: 18px; }
+    .release-meta a { color: var(--accent); font-weight: 700; font-family: var(--mono); }
+    .cmd-block {
+      margin-top: 18px; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 16px;
+    }
+    .cmd-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; font-size: var(--text-sm); color: var(--muted); }
+    pre.code-line {
+      margin: 0; font-family: var(--mono); font-size: var(--text-sm);
+      color: var(--text); overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+    }
+
+    footer.site-footer { border-top: 1px solid var(--border); padding: 40px 0 56px; font-size: var(--text-sm); color: var(--muted); }
+    .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 20px; }
+    .footer-links a { transition: color 160ms var(--ease); }
+    .footer-links a:hover { color: var(--accent); }
+
+    .modal {
+      position: fixed; inset: 0; z-index: 120; display: none;
+      align-items: center; justify-content: center; padding: 24px;
+      background: rgba(7, 8, 18, 0.88); backdrop-filter: blur(8px);
+    }
+    .modal.is-open { display: flex; }
+    .modal-dialog { max-width: 1040px; width: 100%; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--border); font-size: var(--text-sm); font-weight: 600; }
+
+    @media (max-width: 860px) {
+      .nav-links { display: none; }
+      .mobile-only { display: inline-flex; }
+      .source-panel, .split-grid, .preview-grid, .install-grid { grid-template-columns: 1fr; }
+      .source-specs { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 18px; }
+      .split-col { padding: 22px 0; }
+      .split-col + .split-col { padding-left: 0; border-left: 0; border-top: 1px solid var(--border); }
+      .patch-row { grid-template-columns: 1fr; gap: 8px; }
+      .patch-state { text-align: left; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header" id="site-header">
+    <div class="container nav-bar">
+      <a class="brand" href="#top">
+        <img src="assets/brand/source-icon.svg" alt="MJYOKE Morphe Patches icon" width="30" height="30" />
+        <span>MJYOKE Morphe Patches</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#bundles">Bundles</a>
+        <a href="#catalog">Catalog</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle color theme">☀</button>
+        <button class="icon-btn mobile-only" id="nav-toggle" type="button" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Open menu">☰</button>
+      </div>
+    </div>
+    <nav class="drawer" id="mobile-drawer" aria-label="Mobile navigation">
+      <a href="#bundles">Bundles</a>
+      <a href="#catalog">Catalog</a>
+      <a href="#benchmarks">Benchmarks</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="container">
+        <h1>One Morphe source for X and Google Photos.</h1>
+        <p class="hero-copy">101 stock-first Morphe patches uniting 79 X Enhanced patches and 22 G Photos Ultimate patches in one verified repository.</p>
+        <div class="hero-cta">
+          <a class="btn-primary" href="https://morphe.software/add-source?github=mjyoke1111/mjyoke-morphe-patches&name=MJYOKE%20Morphe%20Patches">Add unified source to Morphe</a>
+        </div>
+
+        <div class="stage">
+          <div class="stage-top">
+            <div class="seg-group" role="tablist" aria-label="Source mode selector">
+              <button class="seg-btn" type="button" role="tab" data-source="unified" aria-selected="true">Unified source (101)</button>
+              <button class="seg-btn" type="button" role="tab" data-source="x" aria-selected="false">X Enhanced standalone (79)</button>
+              <button class="seg-btn" type="button" role="tab" data-source="gp" aria-selected="false">G Photos Ultimate standalone (22)</button>
+            </div>
+            <button class="copy-btn" id="copy-stage-url" type="button">Copy source URL</button>
+          </div>
+
+          <div class="source-panel" aria-live="polite">
+            <div>
+              <p class="source-summary" id="src-summary"></p>
+              <div class="source-links">
+                <a id="src-tap" href="https://morphe.software/add-source?github=mjyoke1111/mjyoke-morphe-patches&name=MJYOKE%20Morphe%20Patches">Open 1-tap Morphe link</a>
+                <a id="src-repo" href="https://github.com/mjyoke1111/mjyoke-morphe-patches" target="_blank" rel="noopener noreferrer">View GitHub repository</a>
+                <a id="src-home" href="https://mjyoke1111.github.io/x-enhanced/" hidden>Open standalone homepage</a>
+              </div>
+            </div>
+            <div class="source-specs">
+              <div class="spec-row">
+                <div class="spec-k">Target APK versions</div>
+                <div class="spec-v" id="src-targets"></div>
+              </div>
+              <div class="spec-row">
+                <div class="spec-k">Morphe source path</div>
+                <div class="spec-v" id="src-path"></div>
+              </div>
+              <div class="spec-row">
+                <div class="spec-k">Key capabilities</div>
+                <div class="spec-v" id="src-caps"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="bundles">
+      <div class="container">
+        <div class="section-intro">
+          <h2>Two independent bundles, one shared engineering bar</h2>
+          <p>Install the unified source if you patch both apps, or use either standalone repository with identical patch logic.</p>
+        </div>
+
+        <div class="split-grid">
+          <div class="split-col">
+            <h3 class="is-x">X Enhanced (79 patches)</h3>
+            <p>Master Auto-translate everywhere switch, scroll-ahead translation across timelines, nested quotes, fullscreen photo and video captions, Compose bio cards, and native + WebView/in-app browser X Articles, Post Filter v3, inline media downloads, App Lock, root Mount, standalone Clone, and SHA-256 in-app updater.</p>
+            <a class="split-link" href="https://mjyoke1111.github.io/x-enhanced/">Open X Enhanced homepage</a>
+          </div>
+          <div class="split-col">
+            <h3 class="is-gp">G Photos Ultimate (22 patches)</h3>
+            <p>Pixel XL / Pixel 5 backup spoofing, Exynos encoder compatibility, DCIM folder decoupling, Full-Speed Background Network v2, Backup Health Ledger, Storage Rescue Planner, Library Power, EXIF scrubber, and AMOLED dark mode.</p>
+            <a class="split-link" href="https://mjyoke1111.github.io/gphotos-ultimate/">Open G Photos Ultimate homepage</a>
+          </div>
+        </div>
+
+        <div class="preview-grid">
+          <button class="poster-btn" type="button" data-preview="banner">
+            <img src="assets/brand/banner.png" alt="MJYOKE Morphe Patches banner" width="1600" height="400" loading="lazy" />
+            <div class="poster-caption">
+              <span>Unified bundle header</span>
+              <span>Expand</span>
+            </div>
+          </button>
+          <button class="poster-btn" type="button" data-preview="poster">
+            <img src="assets/brand/poster.png" alt="MJYOKE Morphe Patches architecture poster" width="1600" height="900" loading="lazy" />
+            <div class="poster-caption">
+              <span>Architecture and verification overview</span>
+              <span>Expand</span>
+            </div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section id="catalog">
+      <div class="container">
+        <div class="section-intro">
+          <h2>Explore all 101 patches</h2>
+          <p>Hydrated directly from patches-list.json. Switch between X Enhanced and G Photos Ultimate or search by capability.</p>
+        </div>
+
+        <div class="explorer-bar">
+          <div class="seg-group" role="tablist" aria-label="Patch set filter">
+            <button class="seg-btn" type="button" role="tab" data-app="all" aria-selected="true">All (101)</button>
+            <button class="seg-btn" type="button" role="tab" data-app="x" aria-selected="false">X Enhanced (79)</button>
+            <button class="seg-btn" type="button" role="tab" data-app="gp" aria-selected="false">G Photos Ultimate (22)</button>
+          </div>
+          <input class="search-input" id="patch-search" type="search" placeholder="Search 101 patches..." aria-label="Search patches" />
+        </div>
+
+        <div class="explorer-meta" id="patch-count">Loading patch catalog...</div>
+        <div class="patch-list" id="patch-list"></div>
+      </div>
+    </section>
+
+    <section id="benchmarks">
+      <div class="container">
+        <div class="section-intro">
+          <h2>Hardened runtime and verified speedups</h2>
+          <p>Every hot path and APK target is measured and gated with Rust tooling, JVM microbenchmarks, and Morphe Patcher validation.</p>
+        </div>
+
+        <div class="table-wrap" style="margin-bottom: 32px;">
+          <table class="ledger">
+            <thead>
+              <tr>
+                <th>Workload</th>
+                <th>Before</th>
+                <th>After</th>
+                <th>Speedup</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Full repository audit (patches-list.json + 690 files, 416 fingerprints)</td>
+                <td class="mono-cell">200.27 ms (Python)</td>
+                <td class="mono-cell">7.39 ms (morphe-audit-fast)</td>
+                <td class="speedup">27.09x</td>
+              </tr>
+              <tr>
+                <td>CdnAssetDownloader.bytesToHex (100k SHA-1 hashes)</td>
+                <td class="mono-cell">730.00 ms</td>
+                <td class="mono-cell">4.21 ms</td>
+                <td class="speedup">173.32x</td>
+              </tr>
+              <tr>
+                <td>DiagnosticRedactor.sanitize (50k calls)</td>
+                <td class="mono-cell">3,098.59 ms</td>
+                <td class="mono-cell">83.87 ms</td>
+                <td class="speedup">36.9x</td>
+              </tr>
+              <tr>
+                <td>ReflectionCache (200k lookups)</td>
+                <td class="mono-cell">121.73 ms</td>
+                <td class="mono-cell">15.38 ms hit / 11.79 ms miss</td>
+                <td class="speedup">7.9x / 10.3x</td>
+              </tr>
+              <tr>
+                <td>StorageScanner.parseDateFromFilename (20k calls)</td>
+                <td class="mono-cell">101.33 ms</td>
+                <td class="mono-cell">32.63 ms</td>
+                <td class="speedup">3.11x</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="table-wrap">
+          <table class="ledger">
+            <thead>
+              <tr>
+                <th>Verification gate</th>
+                <th>Scope</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Unified unit suites &amp; v4.3.0 translation tests</td>
+                <td class="mono-cell">:extensions:newx + :extensions:gphotos + :patches:test</td>
+                <td>813/813 X Enhanced (661/661 NewX incl. 4/4 AutoTranslateEverywhere + 8/8 WebView article tests, 152/152 patches) + 27/27 GPhotos</td>
+              </tr>
+              <tr>
+                <td>4-mode APK verification on stock X 12.51.0-prod.01</td>
+                <td class="mono-cell">validate = true, ARSC + Dalvik verification</td>
+                <td>main 73/73, clone-xenhanced 75/75, alt 2/2, mount 72/72 (0 failures, 0 regErrors, 1,096/1,096 ARSC strings, mediaCaptionCalls=1, videoTabCalls=4, bioCaptionCalls=4, wvBound=1)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <div class="container">
+        <div class="section-intro">
+          <h2>Install and verify release provenance</h2>
+          <p>Add the unified source once in Morphe Manager and patch either X or Google Photos from stock APKM bundles.</p>
+        </div>
+
+        <div class="install-grid">
+          <div>
+            <ol class="steps-list">
+              <li>Add this source in Morphe Manager via the primary button above or paste the repository path below.</li>
+              <li>Pick a full stock X (12.48.1-12.51.0-prod.01) or Google Photos (8.0.0-8.4.0) APKM split bundle.</li>
+              <li>Enable the patches you need, apply, and install. Every toggle remains reversible inside settings.</li>
+            </ol>
+
+            <div class="cmd-block">
+              <div class="cmd-top">
+                <span>Morphe source URL</span>
+                <button class="copy-btn" id="copy-url-btn" type="button">Copy URL</button>
+              </div>
+              <pre class="code-line" id="source-url">github.com/mjyoke1111/mjyoke-morphe-patches</pre>
+            </div>
+          </div>
+
+          <div class="release-box">
+            <h3>Latest unified release</h3>
+            <div class="release-meta">
+              Tag <a id="rel-tag" href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/latest" target="_blank" rel="noopener noreferrer">v4.3.0</a>
+              <span id="rel-date"> · Published 2026-12-17</span>
+            </div>
+            <a class="btn-primary" id="rel-download" href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v4.3.0/patches-4.3.0.mpp">Download patches-4.3.0.mpp</a>
+
+            <div class="cmd-block">
+              <div class="cmd-top">
+                <span>Verify SLSA build provenance</span>
+                <button class="copy-btn" id="copy-verify-btn" type="button">Copy cmd</button>
+              </div>
+              <pre class="code-line" id="verify-cmd">curl -fsSLO https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/latest/download/patches-4.3.0.mpp && gh attestation verify patches-4.3.0.mpp --repo mjyoke1111/mjyoke-morphe-patches</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>MJYOKE Morphe Patches · GPL-3.0 · Built on Piko &amp; Morphe Patcher</span>
+      <div class="footer-links">
+        <a href="https://mjyoke1111.github.io/x-enhanced/">X Enhanced</a>
+        <a href="https://mjyoke1111.github.io/gphotos-ultimate/">G Photos Ultimate</a>
+        <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/blob/main/docs/ROADMAP.md" target="_blank" rel="noopener noreferrer">Roadmap</a>
+        <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/blob/main/docs/VERIFICATION.md" target="_blank" rel="noopener noreferrer">Verification</a>
+        <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security Policy</a>
+        <a href="https://buymeacoffee.com/mjyoke1111" target="_blank" rel="noopener noreferrer">Buy Me a Coffee</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="modal" id="preview-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="Preview artwork">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <span id="modal-title">Artwork preview</span>
+        <button class="copy-btn" id="modal-close" type="button">Close</button>
+      </div>
+      <img id="modal-img" src="assets/brand/poster.png" alt="Preview artwork" />
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+      const REPO_URL = 'https://github.com/mjyoke1111/mjyoke-morphe-patches';
+      const header = document.getElementById('site-header');
+      const syncScroll = () => header.classList.toggle('is-scrolled', window.scrollY > 12);
+      window.addEventListener('scroll', syncScroll, { passive: true });
+      syncScroll();
+
+      const rootEl = document.documentElement;
+      const themeBtn = document.getElementById('theme-toggle');
+      const applyTheme = (mode) => {
+        rootEl.setAttribute('data-theme', mode);
+        themeBtn.textContent = mode === 'light' ? '☾' : '☀';
+      };
+      themeBtn.addEventListener('click', () => {
+        applyTheme(rootEl.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+      });
+
+      const navBtn = document.getElementById('nav-toggle');
+      const drawer = document.getElementById('mobile-drawer');
+      navBtn.addEventListener('click', () => {
+        const open = drawer.classList.toggle('is-open');
+        navBtn.setAttribute('aria-expanded', String(open));
+      });
+      drawer.querySelectorAll('a').forEach((link) => {
+        link.addEventListener('click', () => {
+          drawer.classList.remove('is-open');
+          navBtn.setAttribute('aria-expanded', 'false');
+        });
+      });
+
+      const SOURCES = {
+        unified: {
+          summary: 'Install one source in Morphe Manager to access all 79 X Enhanced patches and 22 G Photos Ultimate patches together.',
+          tap: 'https://morphe.software/add-source?github=mjyoke1111/mjyoke-morphe-patches&name=MJYOKE%20Morphe%20Patches',
+          repo: 'https://github.com/mjyoke1111/mjyoke-morphe-patches',
+          home: '',
+          targets: 'X 12.48.1-12.51.0-prod.01 + Google Photos 8.0.0-8.4.0',
+          path: 'github.com/mjyoke1111/mjyoke-morphe-patches',
+          caps: '101 patches, shared hardening, Rust audit CLI, SLSA attested releases'
+        },
+        x: {
+          summary: 'Use the standalone X Enhanced repository when you only patch X and want a dedicated 6.98 MB bundle.',
+          tap: 'https://morphe.software/add-source?github=mjyoke1111/x-enhanced&name=X%20Enhanced',
+          repo: 'https://github.com/mjyoke1111/x-enhanced',
+          home: 'https://mjyoke1111.github.io/x-enhanced/',
+          targets: 'X (com.twitter.android) 12.48.1-12.51.0-prod.01',
+          path: 'github.com/mjyoke1111/x-enhanced',
+          caps: '79 patches: master auto-translate, photo/video/bio/WebView captions, scroll-ahead translation, Post Filter v3, Mount/Clone, updater'
+        },
+        gp: {
+          summary: 'Use the standalone G Photos Ultimate repository when you only patch Google Photos and want emulator E2E docs.',
+          tap: 'https://morphe.software/add-source?github=mjyoke1111/gphotos-ultimate&name=G%20Photos%20Ultimate',
+          repo: 'https://github.com/mjyoke1111/gphotos-ultimate',
+          home: 'https://mjyoke1111.github.io/gphotos-ultimate/',
+          targets: 'Google Photos (com.google.android.apps.photos) 8.0.0-8.4.0',
+          path: 'github.com/mjyoke1111/gphotos-ultimate',
+          caps: '22 patches: Pixel spoof, Full-Speed v2 network, Storage Rescue, Library Power, EXIF scrubber'
+        }
+      };
+
+      let curSource = 'unified';
+      function renderSource() {
+        const s = SOURCES[curSource];
+        document.getElementById('src-summary').textContent = s.summary;
+        document.getElementById('src-tap').href = s.tap;
+        document.getElementById('src-repo').href = s.repo;
+        const homeEl = document.getElementById('src-home');
+        if (s.home) {
+          homeEl.href = s.home;
+          homeEl.hidden = false;
+        } else {
+          homeEl.hidden = true;
+        }
+        document.getElementById('src-targets').textContent = s.targets;
+        document.getElementById('src-path').textContent = s.path;
+        document.getElementById('src-caps').textContent = s.caps;
+      }
+      document.querySelectorAll('[data-source]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-source]').forEach((x) => x.setAttribute('aria-selected', 'false'));
+          btn.setAttribute('aria-selected', 'true');
+          curSource = btn.dataset.source;
+          renderSource();
+        });
+      });
+      renderSource();
+
+      function wireCopy(btnId, textFn, label) {
+        const btn = document.getElementById(btnId);
+        btn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(textFn());
+            btn.textContent = 'Copied';
+          } catch (_) {
+            btn.textContent = 'Copy manually';
+          }
+          setTimeout(() => { btn.textContent = label; }, 1600);
+        });
+      }
+      wireCopy('copy-stage-url', () => SOURCES[curSource].path, 'Copy source URL');
+      wireCopy('copy-url-btn', () => document.getElementById('source-url').textContent, 'Copy URL');
+      wireCopy('copy-verify-btn', () => document.getElementById('verify-cmd').textContent, 'Copy cmd');
+
+      const PREVIEWS = {
+        banner: { src: 'assets/brand/banner.png', title: 'MJYOKE Morphe Patches banner' },
+        poster: { src: 'assets/brand/poster.png', title: 'Architecture and verification overview' }
+      };
+      const modal = document.getElementById('preview-modal');
+      const modalImg = document.getElementById('modal-img');
+      const modalTitle = document.getElementById('modal-title');
+      const closeModal = () => { modal.classList.remove('is-open'); modal.setAttribute('aria-hidden', 'true'); };
+      document.querySelectorAll('[data-preview]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = PREVIEWS[btn.dataset.preview];
+          if (!item) return;
+          modalImg.src = item.src;
+          modalImg.alt = item.title;
+          modalTitle.textContent = item.title;
+          modal.classList.add('is-open');
+          modal.setAttribute('aria-hidden', 'false');
+        });
+      });
+      document.getElementById('modal-close').addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+      let allPatches = [];
+      let curApp = 'all';
+      const searchEl = document.getElementById('patch-search');
+      const listEl = document.getElementById('patch-list');
+      const countEl = document.getElementById('patch-count');
+
+      function esc(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function detectApp(p) {
+        const pkgs = p.compatiblePackages || [];
+        if (pkgs.some((x) => x.packageName === 'com.google.android.apps.photos')) return 'gp';
+        return 'x';
+      }
+
+      function renderPatches() {
+        const q = searchEl.value.trim().toLowerCase();
+        const filtered = allPatches.filter((p) => {
+          if (curApp !== 'all' && p._app !== curApp) return false;
+          if (!q) return true;
+          return p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q);
+        });
+        countEl.textContent = `Showing ${filtered.length} of ${allPatches.length} patches`;
+        if (!filtered.length) {
+          listEl.innerHTML = '<div class="patch-row"><div class="patch-desc">No matching patches found.</div></div>';
+          return;
+        }
+        listEl.innerHTML = filtered.map((p) => {
+          const isGp = p._app === 'gp';
+          const appLabel = isGp ? 'G Photos Ultimate' : 'X Enhanced';
+          const appCls = isGp ? 'is-gp' : 'is-x';
+          const targets = (p.compatiblePackages || [])
+            .flatMap((pkg) => (pkg.targets || []).map((t) => t.version))
+            .filter(Boolean)
+            .join(', ');
+          const stateCls = p.default ? 'is-on' : 'is-opt';
+          const stateTxt = p.default ? 'Default on' : 'Opt-in';
+          return `
+            <article class="patch-row">
+              <div>
+                <div class="patch-title">${esc(p.name)}</div>
+                <div class="patch-group ${appCls}">${appLabel}</div>
+              </div>
+              <div>
+                <p class="patch-desc">${esc(p.description || 'Modular Morphe patch.')}</p>
+                ${targets ? `<div class="patch-targets">${isGp ? 'Google Photos' : 'X'} ${esc(targets)}</div>` : ''}
+              </div>
+              <div class="patch-state ${stateCls}">${stateTxt}</div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      document.querySelectorAll('[data-app]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-app]').forEach((x) => x.setAttribute('aria-selected', 'false'));
+          btn.setAttribute('aria-selected', 'true');
+          curApp = btn.dataset.app;
+          renderPatches();
+        });
+      });
+      searchEl.addEventListener('input', renderPatches);
+
+      async function hydrate() {
+        for (const url of ['./patches-list.json', 'https://raw.githubusercontent.com/mjyoke1111/mjyoke-morphe-patches/main/patches-list.json']) {
+          try {
+            const res = await fetch(url);
+            if (!res.ok) continue;
+            const data = await res.json();
+            if (data && Array.isArray(data.patches)) {
+              allPatches = data.patches
+                .slice()
+                .map((p) => Object.assign({}, p, { _app: detectApp(p) }))
+                .sort((a, b) => (a._app === b._app ? a.name.localeCompare(b.name) : (a._app === 'x' ? -1 : 1)));
+              renderPatches();
+              break;
+            }
+          } catch (_) {}
+        }
+        if (!allPatches.length) {
+          countEl.textContent = 'Patch catalog available at patches-list.json';
+        }
+
+        for (const url of ['./patches-bundle.json', 'https://raw.githubusercontent.com/mjyoke1111/mjyoke-morphe-patches/main/patches-bundle.json']) {
+          try {
+            const res = await fetch(url);
+            if (!res.ok) continue;
+            const b = await res.json();
+            if (b && b.version && b.download_url) {
+              const v = String(b.version).replace(/^v/, '');
+              const fn = b.download_url.split('/').pop() || `patches-${v}.mpp`;
+              document.getElementById('rel-tag').textContent = `v${v}`;
+              document.getElementById('rel-tag').href = `${REPO_URL}/releases/tag/v${encodeURIComponent(v)}`;
+              if (b.created_at) {
+                document.getElementById('rel-date').textContent = ` · Published ${String(b.created_at).slice(0, 10)}`;
+              }
+              const dl = document.getElementById('rel-download');
+              dl.href = b.download_url;
+              dl.textContent = `Download ${fn}`;
+              document.getElementById('verify-cmd').textContent = `curl -fsSLO ${REPO_URL}/releases/latest/download/${fn} && gh attestation verify ${fn} --repo mjyoke1111/mjyoke-morphe-patches`;
+              break;
+            }
+          } catch (_) {}
+        }
+      }
+      hydrate();
+    })();
+  </script>
+</body>
+</html>

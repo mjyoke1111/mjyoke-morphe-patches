@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem with X Enhanced packaging or a patch on X 12.51
+description: Report a problem with X Enhanced or G Photos Ultimate packaging or a patch on X 12.48–12.51 or Google Photos 8.0–8.4
 labels: [bug]
 body:
   - type: markdown
@@ -16,8 +16,8 @@ body:
   - type: input
     id: bundle-version
     attributes:
-      label: X Enhanced bundle version
-      placeholder: 3.13.0-dev.3
+      label: Bundle version
+      placeholder: 4.3.0
     validations:
       required: true
   - type: textarea
