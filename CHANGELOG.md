@@ -1,3 +1,9 @@
+## [3.8.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.7.0...v3.8.0) (2026-12-16)
+
+### ✨ New Features
+
+* **newx:** add in-app app updater with Cloudflare R2 auto-builder and X Enhanced clone defaults ([0bbca68](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/0bbca68332b3240b0b80a1f223c0eebe6e53ac61))
+
 ## [3.7.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.6.1...v3.7.0) (2026-12-16)
 
 ### ✨ New Features
