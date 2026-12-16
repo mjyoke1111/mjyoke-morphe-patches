@@ -1,3 +1,13 @@
+## [4.0.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.9.0...v4.0.0) (2026-12-16)
+
+### ⚠ BREAKING CHANGES
+
+* Removed legacy Twitter (com.twitter.android pre-NewX) patches and extensions; X Enhanced (NewX) and GPhotos Ultimate remain at full feature parity.
+
+### ✨ New Features
+
+* remove legacy Twitter patches, optimize codebase, add video/sub-quote auto-translation and Google clients5 anti-429 ([7b7118c](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/7b7118c24124f0c199103a46bbb621c34d5f7d00))
+
 ## [3.9.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.8.0...v3.9.0) (2026-12-16)
 
 ### ✨ New Features

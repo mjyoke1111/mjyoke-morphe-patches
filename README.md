@@ -81,7 +81,7 @@ full provenance in [`CREDITS.md`](CREDITS.md) and [NOTICE](NOTICE).
 Generated from [`patches-list.json`](patches-list.json) on every release.
 
 <!-- PATCHES_START -->
-> **[v3.9.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v3.9.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;178 patches total
+> **[v4.0.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v4.0.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;101 patches total
 <details>
 <summary>📦 NewX&nbsp;&nbsp;•&nbsp;&nbsp;79 patches</summary>
 <br>
@@ -167,7 +167,7 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 | [NewX: Show sensitive media](#newx-show-sensitive-media) | Shows sensitive and age-restricted media without confirmation in NewX. |  |
 | [NewX: Theme](#newx-theme) | Chooses between the original NewX colors and the Material You, high-contrast, and Dim themes. |  |
 | [NewX: Timeline post-type filters](#newx-timeline-post-type-filters) | Adds toggles to hide reposts, quote posts, and social-proof recommendations in timelines. |  |
-| [NewX: Translator](#newx-translator) | Adds a Translate post-menu option and optional inline/auto translation across timelines, replies, quoted posts, X Articles, Community Notes, bios, and notifications with free or custom translators (Google, Bing, Lingva, FxTwitter, OpenAI-compatible, Anthropic, Gemini, DeepL, DeepLX, LibreTranslate). |  |
+| [NewX: Translator](#newx-translator) | Adds a Translate post-menu option and optional inline/auto translation across timelines, replies, quoted posts, nested quoted posts, video captions, X Articles, Community Notes, bios, and notifications with free or custom translators (Google, Bing, Lingva, FxTwitter, OpenAI-compatible, Anthropic, Gemini, DeepL, DeepLX, LibreTranslate). |  |
 | [NewX: Unlock color customization](#newx-unlock-color-customization) | Unlocks the built-in app color selector for non-Premium users. |  |
 | [NewX: Unlock downloads](#newx-unlock-downloads) | Unlocks media downloads and offline video saving in NewX. |  |
 | [NewX: Video player enhancements](#newx-video-player-enhancements) | Adds default video quality and playback speed controls, hold-to-speed-up, resume position, HEVC preference, refresh-rate switch blocking, overlay auto-hide timer, double-tap-to-like blocking, Force PiP, and playback tuning flags. |  |
@@ -208,97 +208,6 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 | [Storage Rescue Planner](#storage-rescue-planner) | Dry-run quota and verified free-space audit of on-device photos with keep-recent-days, RAW/HEIC and video skip rules. Never deletes anything without explicit confirmation. |  |
 | [Story fonts & Memory carousel](#story-fonts-memory-carousel) | Fetches Google Sans story fonts on demand for Skottie rendering and enables the organic scrapbook Memory carousel styling and typography. |  |
 | [Timeline folder filter](#timeline-folder-filter) | Adds per-folder allowlist / blocklist filtering in Morphe Settings to customize which local device folders appear in the main Photos timeline. |  |
-
-</details>
-
-<details>
-<summary>📦 Twitter&nbsp;&nbsp;•&nbsp;&nbsp;77 patches</summary>
-<br>
-
-**🎯 Supported versions:**
-
-| 12.19.1-release.0 |
-| :---: |
-
-| 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
-|----------|----------------|-----------|
-| [Add ability to copy media link](#add-ability-to-copy-media-link) |  |  |
-| [Block redirecting to X Lite](#block-redirecting-to-x-lite) | Blocks redirecting to the new X Android UI on launch |  |
-| [Block update screen](#block-update-screen) | Blocks the 'This app is out of date' update screen from being shown on launch |  |
-| [Bring back twitter](#bring-back-twitter) | Bring back old twitter logo and name |  |
-| [Change app icon](#change-app-icon) |  |  |
-| [Clear tracking params](#clear-tracking-params) | Removes tracking parameters when sharing links |  |
-| [Control video auto scroll](#control-video-auto-scroll) | Control video auto scroll in immersive view |  |
-| [Custom download folder](#custom-download-folder) | Change the download directory for video downloads |  |
-| [Custom emoji font](#custom-emoji-font) | Customise emoji font style |  |
-| [Custom font](#custom-font) | Customise font style |  |
-| [Custom share menu](#custom-share-menu) | Overrides existing share menu and adds a new one |  |
-| [Custom sharing domain](#custom-sharing-domain) | Allows for using domains like fxtwitter when sharing tweets/posts. |  |
-| [Customise post font size](#customise-post-font-size) |  |  |
-| [Customize Inline action Bar items](#customize-inline-action-bar-items) |  |  |
-| [Customize Navigation Bar items](#customize-navigation-bar-items) |  |  |
-| [Customize default reply sorting](#customize-default-reply-sorting) |  |  |
-| [Customize explore tabs](#customize-explore-tabs) |  |  |
-| [Customize notification tabs](#customize-notification-tabs) |  |  |
-| [Customize profile tabs](#customize-profile-tabs) |  |  |
-| [Customize search suggestions](#customize-search-suggestions) |  |  |
-| [Customize search tab items](#customize-search-tab-items) |  |  |
-| [Customize side bar items](#customize-side-bar-items) |  |  |
-| [Customize timeline top bar](#customize-timeline-top-bar) |  |  |
-| [Delete from database](#delete-from-database) | Delete entries from database(cache) |  |
-| [Disable Play Store updates](#disable-play-store-updates) | Prevents the patched app from being listed in Play Store updates by setting the version code to the maximum allowed. This also allows downgrading an existing app install to an older app version. |  |
-| [Disable auto timeline scroll on launch](#disable-auto-timeline-scroll-on-launch) |  |  |
-| [Disable chirp font](#disable-chirp-font) |  |  |
-| [Download patch](#download-patch) | Unlocks the ability to download videos and gifs from Twitter/X |  |
-| [Dynamic color](#dynamic-color) | Replaces the default Twitter Blue with the user's Material You palette. |  |
-| [Enable PiP mode automatically](#enable-pip-mode-automatically) | Enables PiP mode when you close the app |  |
-| [Enable Undo Posts](#enable-undo-posts) | Enables ability to undo posts before posting |  |
-| [Enable debug menu for posts](#enable-debug-menu-for-posts) |  |  |
-| [Enable force HD videos](#enable-force-hd-videos) | Videos will be played in highest quality always |  |
-| [Export all activities](#export-all-activities) | Makes all app activities exportable. |  |
-| [Fix 20 photos support](#fix-20-photos-support) | Fix the issue where photos turn black in gallery for posts containing more than 4 images. This patch does not increase the limit for posting. |  |
-| [Force enable translate](#force-enable-translate) | Get translate option for all posts |  |
-| [Handle custom twitter links](#handle-custom-twitter-links) | Adds support for opening custom twitter links such as vxtwitter, fxtwitter, and fixupx within the app. These will have to be manually enabled under the "Open by default" section in the app info! | • Custom sharing domains<br>• Include unofficial vxtwitter/fxtwitter instance links |
-| [Hide Banner](#hide-banner) | Hide new post banner |  |
-| [Hide Community Notes](#hide-community-notes) |  |  |
-| [Hide FAB](#hide-fab) | Adds an option to hide Floating action button |  |
-| [Hide FAB Menu Buttons](#hide-fab-menu-buttons) |  |  |
-| [Hide Live Threads](#hide-live-threads) |  |  |
-| [Hide Recommended Users](#hide-recommended-users) | Hide recommended users that pops up when you follow someone |  |
-| [Hide badges from navigation bar icons](#hide-badges-from-navigation-bar-icons) | Hides notification nudges & counts from navigation bar icons |  |
-| [Hide bookmark icon in timeline](#hide-bookmark-icon-in-timeline) |  |  |
-| [Hide community badges](#hide-community-badges) |  |  |
-| [Hide followed by context](#hide-followed-by-context) | Hides followed by context under profile |  |
-| [Hide hidden replies](#hide-hidden-replies) |  |  |
-| [Hide immersive player](#hide-immersive-player) | Removes swipe up for more videos in video player |  |
-| [Hide nudge button](#hide-nudge-button) | Hides follow/subscribe/follow back buttons on posts |  |
-| [Hide post metrics](#hide-post-metrics) | Hides like, reposts etc counts. |  |
-| [Hide promote button](#hide-promote-button) | Hides promote button under self posts |  |
-| [Hide recommendation items](#hide-recommendation-items) | Adds options to hide recommendation items such as "Who to follow" and "Today's news" in timeline, search, and replies. |  |
-| [Hook feature flag](#hook-feature-flag) |  |  |
-| [Import/Export login token](#import-export-login-token) | Adds an feature to export and import the token of accounts. This is useful when logging in on your second device or when re-installing piko. |  |
-| [Legacy share links](#legacy-share-links) | Brings back username on post share links. Works post 11.4x.xx |  |
-| [Log server response](#log-server-response) | Log json responses received from server |  |
-| [More information on profile](#more-information-on-profile) | Adds more details on the profile page |  |
-| [Native downloader](#native-downloader) | Requires X 11.0.0-release.0 or higher. |  |
-| [Native reader mode](#native-reader-mode) | Requires X 11.0.0-release.0 or higher. |  |
-| [Native translator](#native-translator) | Requires X 11.0.0-release.0 or higher. |  |
-| [No shortened URL](#no-shortened-url) | Get rid of t.co short urls. |  |
-| [Pause search suggestions](#pause-search-suggestions) | Search suggestions will not be saved locally |  |
-| [Remove Ads](#remove-ads) | Removed promoted posts, trends and google ads |  |
-| [Remove premium upsell](#remove-premium-upsell) | Removes premium upsells |  |
-| [Remove search suggestions](#remove-search-suggestions) | Hide/Remove search suggestion in explore section |  |
-| [Remove view count](#remove-view-count) | Removes the view count from the bottom of tweets |  |
-| [Restore legacy follower lists](#restore-legacy-follower-lists) | Restores the legacy follower and following list screen. |  |
-| [Round off numbers](#round-off-numbers) | Enable or disable rounding off numbers |  |
-| [Selectable Text](#selectable-text) | Makes bio and username selectable |  |
-| [Share Tweet as Image](#share-tweet-as-image) | Share tweets as rendered image. Requires X 11.0.0-release.0 or higher. |  |
-| [Show changelogs](#show-changelogs) | Shows changelogs when new a patch is installed. |  |
-| [Show poll results](#show-poll-results) | Adds an option to show poll results without voting |  |
-| [Show post source label](#show-post-source-label) | Source label will be shown only on public posts |  |
-| [Show sensitive media](#show-sensitive-media) |  |  |
-| [Spoof client version](#spoof-client-version) | Reports a newer app version to XChat's servers, which refuse old versions with "Update Required" (ClientRequiresUpdate). The rest of the app keeps reporting its real version. | • Reported version name<br>• Reported version code |
-| [Support external downloader](#support-external-downloader) |  |  |
 
 </details>
 
