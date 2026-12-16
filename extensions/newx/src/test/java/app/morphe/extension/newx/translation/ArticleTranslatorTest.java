@@ -345,6 +345,53 @@ public final class ArticleTranslatorTest {
         assertEquals(0, emptyCalls.get());
     }
 
+    @Test
+    public void translatePreviewCardFieldsTranslatesForeignTitleEvenWhenLongerPreviewIsEnglish() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        TranslationProvider mixedStub = new TranslationProvider() {
+            @Override
+            public String id() {
+                return "stub-mixed-card";
+            }
+
+            @Override
+            public String displayName() {
+                return "Mixed";
+            }
+
+            @Override
+            public boolean supportsText() {
+                return true;
+            }
+
+            @Override
+            public TranslationResult translateText(String text, String sourceHint, String targetLanguage) {
+                calls.incrementAndGet();
+                if (text.contains("DeepSeek 1214 API release notes")) {
+                    return new TranslationResult(text, "en");
+                }
+                return new TranslationResult("EN:" + text, "zh-CN");
+            }
+
+            @Override
+            public TranslationResult translatePost(String postId, String postText, String targetLanguage) {
+                return translateText(postText, null, targetLanguage);
+            }
+        };
+
+        ArticleTranslator.PreviewCardTranslation translated = ArticleTranslator.translatePreviewCardFields(
+                mixedStub,
+                "深度探索新模型免费发布",
+                "DeepSeek 1214 API release notes and benchmarks for developers.",
+                "en",
+                Collections.emptySet()
+        );
+        assertNotNull(translated);
+        assertEquals("EN:深度探索新模型免费发布", translated.title);
+        assertEquals("DeepSeek 1214 API release notes and benchmarks for developers.", translated.previewText);
+        assertEquals(2, calls.get());
+    }
+
     private interface TextMapper {
         String map(String input);
     }

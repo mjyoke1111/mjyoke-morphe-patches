@@ -16,6 +16,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import app.morphe.extension.crimera.settings.SettingsRegistry;
 import app.morphe.extension.newx.settings.NewXLogger;
@@ -34,6 +35,8 @@ public final class DmTranslator {
     private static final int QUEUE_CAPACITY = 64;
 
     private static volatile Handler mainHandler;
+    private static volatile Object dmEpochState;
+    private static final AtomicLong DM_EPOCH = new AtomicLong();
     private static volatile boolean hasTrackedTranslations;
     private static final Object DM_SKIPPED = new Object();
 
@@ -92,6 +95,11 @@ public final class DmTranslator {
             DM_STATES.clear();
         }
         IN_FLIGHT.clear();
+        long nextEpoch = DM_EPOCH.incrementAndGet();
+        Object epochHolder = dmEpochState;
+        if (epochHolder != null) {
+            PostTranslator.postWriteComposeState(epochHolder, nextEpoch);
+        }
         if (!holders.isEmpty()) {
             PostTranslator.postResetComposeStates(holders);
         }
@@ -117,7 +125,18 @@ public final class DmTranslator {
         if (text == null || text.trim().isEmpty()) return text;
         try {
             String original = unwrapOriginalText(text);
-            if (!dmAutoTranslateEnabled()) return original;
+            if (!dmAutoTranslateEnabled()) {
+                Object existingEpoch = dmEpochState;
+                if (existingEpoch != null) {
+                    try {
+                        PostTranslator.readComposeState(existingEpoch);
+                    } catch (RuntimeException ignored) {
+                    }
+                }
+                return original;
+            }
+
+            subscribeDmEpoch();
 
             String target = PostTranslator.resolveTargetLanguage();
             Set<String> excluded = TranslatorConfig.shared().excludedLanguages();
@@ -192,7 +211,7 @@ public final class DmTranslator {
         if (text == null || text.trim().isEmpty() || targetLanguage == null || targetLanguage.isEmpty()) {
             return false;
         }
-        return TranslatorConfig.hasDistinctForeignScript(text, targetLanguage, excludedLanguages);
+        return LanguageDetector.shouldAutoTranslateText(text, targetLanguage, excludedLanguages);
     }
 
     static String dmStateKey(
@@ -255,6 +274,20 @@ public final class DmTranslator {
         }
     }
 
+    private static void subscribeDmEpoch() {
+        Object holder = dmEpochState;
+        if (holder == null) {
+            synchronized (DM_EPOCH) {
+                holder = dmEpochState;
+                if (holder == null) {
+                    holder = PostTranslator.createComposeState(DM_EPOCH.get());
+                    dmEpochState = holder;
+                }
+            }
+        }
+        PostTranslator.readComposeState(holder);
+    }
+
     private static void runDmTranslation(
             String stateKey,
             Object stateHolder,
@@ -265,6 +298,14 @@ public final class DmTranslator {
             boolean bilingual
     ) {
         try {
+            String platformDetected = LanguageDetector.detectWithPlatformClassifier(original);
+            if (platformDetected != null
+                    && !TranslatorConfig.hasDistinctForeignScript(original, targetLanguage, excludedLanguages)
+                    && (TranslatorConfig.sameTranslationLanguage(platformDetected, targetLanguage)
+                    || TranslatorConfig.isLanguageExcluded(platformDetected, excludedLanguages))) {
+                publishState(stateHolder, DM_SKIPPED);
+                return;
+            }
             PostTranslator.ProviderTextResult output = PostTranslator.translateTextCachedWithFallback(
                     provider,
                     original,

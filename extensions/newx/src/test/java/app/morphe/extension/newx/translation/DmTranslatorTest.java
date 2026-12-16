@@ -57,11 +57,30 @@ public final class DmTranslatorTest {
     public void scriptFilterDetectsForeignAndMixedDmsAndRespectsExcludedLanguages() {
         assertTrue(DmTranslator.shouldAutoTranslateDm("还要激活esim?", "en", Collections.emptySet()));
         assertTrue(DmTranslator.shouldAutoTranslateDm("iPhone 16 Pro 真的很好用", "en", Collections.emptySet()));
+        assertTrue(DmTranslator.shouldAutoTranslateDm("DeepSeek V4.1 Flash 1214 免费可用", "en", Collections.emptySet()));
         assertTrue(DmTranslator.shouldAutoTranslateDm("こんにちは世界", "en", Collections.emptySet()));
         assertFalse(DmTranslator.shouldAutoTranslateDm("Hello world!", "en", Collections.emptySet()));
+        assertFalse(DmTranslator.shouldAutoTranslateDm("woah didn't expect ember 1.1 to be > argon", "en", Collections.emptySet()));
         assertFalse(DmTranslator.shouldAutoTranslateDm("   ", "en", Collections.emptySet()));
         assertFalse(DmTranslator.shouldAutoTranslateDm(null, "en", Collections.emptySet()));
         assertFalse(DmTranslator.shouldAutoTranslateDm("こんにちは", "", Collections.emptySet()));
+
+        // Same-script foreign DMs (Spanish / French -> English) are detected and respect exclusions.
+        assertTrue(DmTranslator.shouldAutoTranslateDm(
+                "¿Qué opinas sobre esta nueva actualización para todos los usuarios?",
+                "en",
+                Collections.emptySet()
+        ));
+        assertFalse(DmTranslator.shouldAutoTranslateDm(
+                "¿Qué opinas sobre esta nueva actualización para todos los usuarios?",
+                "en",
+                Collections.singleton("es")
+        ));
+        assertTrue(DmTranslator.shouldAutoTranslateDm(
+                "C'est une excellente mise à jour pour les utilisateurs de cette application.",
+                "en",
+                Collections.emptySet()
+        ));
 
         assertFalse(DmTranslator.shouldAutoTranslateDm("还要激活esim?", "en", Collections.singleton("zh-CN")));
         assertTrue(DmTranslator.shouldAutoTranslateDm("今日は東京の天気が良い", "zh-CN", Collections.emptySet()));

@@ -9,50 +9,30 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 public final class BingProvider implements TranslationProvider {
-    static final String AUTH_ENDPOINT = "https://edge.microsoft.com/translate/auth";
     static final String TRANSLATE_ENDPOINT =
-            "https://api-edge.cognitive.microsofttranslator.com/translate";
-    static final long TOKEN_TTL_MS = 8L * 60L * 1000L;
+            "https://edge.microsoft.com/translate/translatetext";
     private static final String USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                     + "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
-
-    @FunctionalInterface
-    interface TokenFetcher {
-        String fetch(String url, Map<String, String> headers) throws IOException;
-    }
 
     @FunctionalInterface
     interface BatchPoster {
         String post(String url, Map<String, String> headers, JSONArray body) throws IOException;
     }
 
-    @FunctionalInterface
-    interface Clock {
-        long nowMs();
-    }
-
-    private final TokenFetcher tokenFetcher;
     private final BatchPoster batchPoster;
-    private final Clock clock;
-    private final Object tokenLock = new Object();
-    private String cachedToken;
-    private long tokenExpiresAtMs;
 
     public BingProvider() {
-        this(TranslationHttp::get, TranslationHttp::postJsonArray, System::currentTimeMillis);
+        this(TranslationHttp::postJsonArray);
     }
 
-    BingProvider(TokenFetcher tokenFetcher, BatchPoster batchPoster, Clock clock) {
-        this.tokenFetcher = tokenFetcher;
+    BingProvider(BatchPoster batchPoster) {
         this.batchPoster = batchPoster;
-        this.clock = clock;
     }
 
     @Override
@@ -102,14 +82,9 @@ public final class BingProvider implements TranslationProvider {
             throw new IOException("Unsupported Bing target language: " + targetLanguage);
         }
         String source = bingSource(sourceHint);
-        JSONArray body;
-        try {
-            body = buildRequestBody(texts);
-        } catch (JSONException exception) {
-            throw new IOException("Could not build the Bing request", exception);
-        }
+        JSONArray body = buildRequestBody(texts);
 
-        String response = executeRequest(source, target, body, false);
+        String response = executeRequest(source, target, body);
         return parseBatchResponse(response, texts.size());
     }
 
@@ -121,53 +96,18 @@ public final class BingProvider implements TranslationProvider {
     private String executeRequest(
             String source,
             String target,
-            JSONArray body,
-            boolean retriedAuth
+            JSONArray body
     ) throws IOException {
-        String token = getAuthToken(retriedAuth);
         String url = buildEndpointUrl(source, target);
-        Map<String, String> headers = buildHeaders(token);
+        Map<String, String> headers = Collections.singletonMap("User-Agent", USER_AGENT);
         try {
             return batchPoster.post(url, headers, body);
         } catch (TranslationHttp.HttpStatusException exception) {
-            if (exception.statusCode == 401 && !retriedAuth) {
-                return executeRequest(source, target, body, true);
-            }
             if (exception.statusCode == 400 && source != null) {
-                return executeRequest(null, target, body, retriedAuth);
+                return executeRequest(null, target, body);
             }
             throw exception;
         }
-    }
-
-    String getAuthToken(boolean forceRefresh) throws IOException {
-        synchronized (tokenLock) {
-            long now = clock.nowMs();
-            if (!forceRefresh
-                    && cachedToken != null
-                    && !cachedToken.isEmpty()
-                    && now < tokenExpiresAtMs) {
-                return cachedToken;
-            }
-            String raw = tokenFetcher.fetch(
-                    AUTH_ENDPOINT,
-                    Collections.singletonMap("User-Agent", USER_AGENT)
-            );
-            String token = raw == null ? "" : raw.trim();
-            if (token.isEmpty() || token.startsWith("<")) {
-                throw new IOException("Bing Translator auth returned invalid token");
-            }
-            cachedToken = token;
-            tokenExpiresAtMs = clock.nowMs() + TOKEN_TTL_MS;
-            return token;
-        }
-    }
-
-    private static Map<String, String> buildHeaders(String token) {
-        Map<String, String> headers = new LinkedHashMap<>();
-        headers.put("Authorization", "Bearer " + token);
-        headers.put("User-Agent", USER_AGENT);
-        return headers;
     }
 
     static String bingLanguage(String languageTag) {
@@ -187,7 +127,7 @@ public final class BingProvider implements TranslationProvider {
         if ("pt".equals(primary)) {
             return "PT".equalsIgnoreCase(country) ? "pt-pt" : "pt";
         }
-        if ("no".equals(primary) || "nb".equals(primary)) {
+        if ("no".equals(primary) || "nb".equals(primary) || "nn".equals(primary)) {
             return "nb";
         }
         if ("tl".equals(primary) || "fil".equals(primary)) {
@@ -198,6 +138,15 @@ public final class BingProvider implements TranslationProvider {
         }
         if ("sr".equals(primary)) {
             return "Latn".equalsIgnoreCase(script) ? "sr-Latn" : "sr-Cyrl";
+        }
+        if ("ku".equals(primary)) {
+            return "kmr";
+        }
+        if ("ckb".equals(primary)) {
+            return "ku";
+        }
+        if ("mn".equals(primary)) {
+            return "mn-Cyrl";
         }
         return primary;
     }
@@ -210,7 +159,7 @@ public final class BingProvider implements TranslationProvider {
 
     static String buildEndpointUrl(String sourceCode, String targetCode) throws IOException {
         StringBuilder url = new StringBuilder(TRANSLATE_ENDPOINT)
-                .append("?api-version=3.0&to=")
+                .append("?to=")
                 .append(URLEncoder.encode(targetCode, StandardCharsets.UTF_8.name()));
         if (sourceCode != null && !sourceCode.isEmpty()) {
             url.append("&from=").append(URLEncoder.encode(sourceCode, StandardCharsets.UTF_8.name()));
@@ -218,10 +167,10 @@ public final class BingProvider implements TranslationProvider {
         return url.toString();
     }
 
-    static JSONArray buildRequestBody(List<String> texts) throws JSONException {
+    static JSONArray buildRequestBody(List<String> texts) {
         JSONArray array = new JSONArray();
         for (String item : texts) {
-            array.put(new JSONObject().put("Text", item == null ? "" : item));
+            array.put(item == null ? "" : item);
         }
         return array;
     }

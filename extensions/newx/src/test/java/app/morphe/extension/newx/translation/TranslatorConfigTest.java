@@ -293,6 +293,8 @@ public final class TranslatorConfigTest {
         assertTrue(TranslatorConfig.hasDistinctForeignScript("1u成本真低", "en"));
         assertTrue(TranslatorConfig.hasDistinctForeignScript("iPhone 16 Pro 真的很好用", "en"));
         assertTrue(TranslatorConfig.hasDistinctForeignScript("iPhone 16 Pro Max 真的很好用", "en"));
+        assertTrue(TranslatorConfig.hasDistinctForeignScript("DeepSeek V4.1 Flash 1214 免费可用", "en"));
+        assertTrue(TranslatorConfig.hasDistinctForeignScript("Claude Sonnet 4.5 + Gemini 2.5 Flash 评测对比", "en"));
 
         // Pure English and English with negligible stray symbols stay untranslated.
         assertFalse(TranslatorConfig.hasDistinctForeignScript("Hello world", "en"));
@@ -315,7 +317,35 @@ public final class TranslatorConfigTest {
     public void displayLanguageNameFormatsPresetsAndCustomTags() {
         assertEquals("Device language", TranslatorConfig.displayLanguageName(""));
         assertEquals("Japanese", TranslatorConfig.displayLanguageName("ja"));
-        String bengali = TranslatorConfig.displayLanguageName("bn");
-        assertTrue(bengali.contains("bn"));
+        assertEquals("Bengali", TranslatorConfig.displayLanguageName("bn"));
+        String custom = TranslatorConfig.displayLanguageName("es-MX");
+        assertTrue(custom.contains("es-MX"));
+    }
+
+    @Test
+    public void expandedTargetLanguagesCoverWorldLanguagesAndValidScripts() {
+        java.util.List<String[]> choices = TranslatorConfig.targetLanguageChoices();
+        assertTrue("Expected 110+ language choices, got " + choices.size(), choices.size() >= 110);
+        assertEquals("", choices.get(0)[0]);
+        assertEquals("Device language", choices.get(0)[1]);
+
+        java.util.List<String[]> selectable = TranslatorConfig.selectableLanguages();
+        assertEquals(choices.size() - 1, selectable.size());
+
+        Set<String> seenTags = new HashSet<>();
+        for (String[] entry : selectable) {
+            String tag = entry[0];
+            assertFalse("Blank tag in selectableLanguages", tag.trim().isEmpty());
+            assertTrue("Duplicate preset language tag: " + tag, seenTags.add(tag));
+            assertNotNull("Missing script mapping for preset language: " + tag, TranslatorConfig.scriptsForLanguage(tag));
+        }
+
+        for (String expected : Arrays.asList(
+                "bn", "ur", "fa", "ta", "te", "ms", "sw", "am", "he", "el",
+                "sv", "no", "cs", "ro", "hu", "sr", "sr-Latn", "yue", "ckb",
+                "en-GB", "fr-CA", "pt-PT", "es-419", "my", "km", "bo", "or"
+        )) {
+            assertTrue("Expected preset language missing: " + expected, seenTags.contains(expected));
+        }
     }
 }

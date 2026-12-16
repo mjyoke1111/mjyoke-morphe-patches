@@ -59,10 +59,34 @@ public final class QuotedPostTranslatorTest {
         assertFalse(QuotedPostTranslator.shouldAutoTranslateQuotedText(null, "en", Collections.emptySet()));
         assertFalse(QuotedPostTranslator.shouldAutoTranslateQuotedText("   ", "en", Collections.emptySet()));
         assertFalse(QuotedPostTranslator.shouldAutoTranslateQuotedText("Just an English quote", "en", Collections.emptySet()));
+        assertFalse(QuotedPostTranslator.shouldAutoTranslateQuotedText("woah didn't expect ember 1.1 to be > argon", "en", Collections.emptySet()));
 
         assertTrue(QuotedPostTranslator.shouldAutoTranslateQuotedText("これは引用ポストです", "en", Collections.emptySet()));
         assertFalse(QuotedPostTranslator.shouldAutoTranslateQuotedText("これは引用ポストです", "en", Collections.singleton("ja")));
         assertTrue(QuotedPostTranslator.shouldAutoTranslateQuotedText("eSIM那步最容易卡吧", "en", Collections.emptySet()));
+        assertTrue(QuotedPostTranslator.shouldAutoTranslateQuotedText("DeepSeek V4.1 Flash 1214 免费可用", "en", Collections.emptySet()));
+
+        // Same-script foreign quoted posts (Spanish, French, Traditional Chinese -> Simplified).
+        assertTrue(QuotedPostTranslator.shouldAutoTranslateQuotedText(
+                "¿Qué opinas sobre esta nueva actualización para todos los usuarios?",
+                "en",
+                Collections.emptySet()
+        ));
+        assertFalse(QuotedPostTranslator.shouldAutoTranslateQuotedText(
+                "¿Qué opinas sobre esta nueva actualización para todos los usuarios?",
+                "en",
+                Collections.singleton("es")
+        ));
+        assertTrue(QuotedPostTranslator.shouldAutoTranslateQuotedText(
+                "C'est une excellente mise à jour pour les utilisateurs de cette application.",
+                "en",
+                Collections.emptySet()
+        ));
+        assertTrue(QuotedPostTranslator.shouldAutoTranslateQuotedText(
+                "這個軟件開發團隊非常關注用戶體驗與質量",
+                "zh-CN",
+                Collections.emptySet()
+        ));
     }
 
     @Test

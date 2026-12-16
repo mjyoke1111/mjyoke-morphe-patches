@@ -241,12 +241,22 @@ public final class TranslatorFragment extends CustomScreenFragment {
     private void showLanguageTray() {
         Context context = requireContext();
         String current = config.targetLanguageSetting();
+        LinearLayout body = new LinearLayout(context);
+        body.setOrientation(LinearLayout.VERTICAL);
+
+        EditText search = languageSearchInput(context);
+        body.addView(search, languageSearchParams(context));
+
         LinearLayout options = new LinearLayout(context);
         options.setOrientation(LinearLayout.VERTICAL);
+        body.addView(options, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView emptyView = emptyLanguageView(context);
+        body.addView(emptyView, new LinearLayout.LayoutParams(-1, -2));
 
         TrayView tray = new TrayView(context)
                 .setTitle(StringRef.str("piko_newx_translator_section_target"))
-                .setScrollableBodyView(options);
+                .setScrollableBodyView(body);
 
         boolean matchedPreset = false;
         List<String[]> choices = TranslatorConfig.targetLanguageChoices();
@@ -256,17 +266,16 @@ public final class TranslatorFragment extends CustomScreenFragment {
                 break;
             }
         }
+
+        List<LanguageOptionItem> items = new ArrayList<>(choices.size() + 1);
         if (!matchedPreset && !TextUtils.isEmpty(current)) {
-            ChoiceRow customRow = SettingsUi.choiceRow(
-                    context,
-                    TranslatorConfig.displayLanguageName(current),
-                    true,
-                    false
-            );
+            String customLabel = TranslatorConfig.displayLanguageName(current);
+            ChoiceRow customRow = SettingsUi.choiceRow(context, customLabel, true, false);
             customRow.setOnCheckedChangeListener(checked -> {
                 if (checked) tray.dismiss();
             });
             options.addView(customRow, new LinearLayout.LayoutParams(-1, -2));
+            items.add(new LanguageOptionItem(current, customLabel, customRow));
         }
 
         for (String[] choice : choices) {
@@ -281,7 +290,11 @@ public final class TranslatorFragment extends CustomScreenFragment {
                 refresh();
             });
             options.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            items.add(new LanguageOptionItem(choice[0], choice[1], row));
         }
+
+        attachLanguageSearchFilter(search, items, emptyView);
+
         ButtonView custom = SettingsUi.sheetButton(
                 context,
                 StringRef.str("piko_newx_translator_custom_language_action")
@@ -297,14 +310,25 @@ public final class TranslatorFragment extends CustomScreenFragment {
     private void showExcludedLanguagesTray() {
         Context context = requireContext();
         Set<String> selected = new LinkedHashSet<>(config.excludedLanguages());
+        LinearLayout body = new LinearLayout(context);
+        body.setOrientation(LinearLayout.VERTICAL);
+
+        EditText search = languageSearchInput(context);
+        body.addView(search, languageSearchParams(context));
+
         LinearLayout options = new LinearLayout(context);
         options.setOrientation(LinearLayout.VERTICAL);
+        body.addView(options, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView emptyView = emptyLanguageView(context);
+        body.addView(emptyView, new LinearLayout.LayoutParams(-1, -2));
 
         TrayView tray = new TrayView(context)
                 .setTitle(StringRef.str("piko_newx_translator_excluded_title"))
                 .setSubtitle(StringRef.str("piko_newx_translator_excluded_summary"))
-                .setScrollableBodyView(options);
+                .setScrollableBodyView(body);
 
+        List<LanguageOptionItem> items = new ArrayList<>();
         Set<String> listedTags = new LinkedHashSet<>();
         for (String[] choice : TranslatorConfig.selectableLanguages()) {
             String tag = choice[0];
@@ -323,16 +347,13 @@ public final class TranslatorFragment extends CustomScreenFragment {
                 }
             });
             options.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            items.add(new LanguageOptionItem(tag, choice[1], row));
         }
 
         for (String extra : new ArrayList<>(selected)) {
             if (listedTags.contains(extra.toLowerCase(java.util.Locale.ROOT))) continue;
-            ChoiceRow row = SettingsUi.choiceRow(
-                    context,
-                    TranslatorConfig.displayLanguageName(extra),
-                    true,
-                    true
-            );
+            String label = TranslatorConfig.displayLanguageName(extra);
+            ChoiceRow row = SettingsUi.choiceRow(context, label, true, true);
             row.setOnCheckedChangeListener(checked -> {
                 if (checked) {
                     selected.add(extra);
@@ -341,7 +362,10 @@ public final class TranslatorFragment extends CustomScreenFragment {
                 }
             });
             options.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            items.add(new LanguageOptionItem(extra, label, row));
         }
+
+        attachLanguageSearchFilter(search, items, emptyView);
 
         ButtonView save = SettingsUi.sheetButton(context, StringRef.str("piko_newx_translator_save"));
         save.setOnClickListener(ignored -> {
@@ -365,6 +389,78 @@ public final class TranslatorFragment extends CustomScreenFragment {
         });
         tray.addButton(clear);
         tray.show();
+    }
+
+    private static EditText languageSearchInput(Context context) {
+        EditText input = SettingsUi.textInput(
+                context,
+                StringRef.str("piko_newx_translator_language_search_hint"),
+                InputType.TYPE_CLASS_TEXT
+        );
+        input.setSingleLine(true);
+        return input;
+    }
+
+    private static LinearLayout.LayoutParams languageSearchParams(Context context) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        int side = Theme.dpToPx(context, 24f);
+        params.setMargins(side, Theme.dpToPx(context, 8f), side, Theme.dpToPx(context, 8f));
+        return params;
+    }
+
+    private static TextView emptyLanguageView(Context context) {
+        TextView empty = SettingsUi.summaryText(context);
+        empty.setText(StringRef.str("piko_newx_translator_language_no_matches"));
+        int padH = Theme.dpToPx(context, 24f);
+        int padV = Theme.dpToPx(context, 16f);
+        empty.setPadding(padH, padV, padH, padV);
+        empty.setVisibility(View.GONE);
+        return empty;
+    }
+
+    private static void attachLanguageSearchFilter(
+            EditText search,
+            List<LanguageOptionItem> items,
+            TextView emptyView
+    ) {
+        search.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                String query = s == null ? "" : s.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                int visibleCount = 0;
+                for (LanguageOptionItem item : items) {
+                    boolean matches = query.isEmpty() || item.matches(query);
+                    item.row.setVisibility(matches ? View.VISIBLE : View.GONE);
+                    if (matches) visibleCount++;
+                }
+                emptyView.setVisibility(visibleCount == 0 ? View.VISIBLE : View.GONE);
+            }
+        });
+    }
+
+    private static final class LanguageOptionItem {
+        final String tagLower;
+        final String labelLower;
+        final ChoiceRow row;
+
+        LanguageOptionItem(String tag, String label, ChoiceRow row) {
+            this.tagLower = tag == null ? "" : tag.toLowerCase(java.util.Locale.ROOT);
+            this.labelLower = label == null ? "" : label.toLowerCase(java.util.Locale.ROOT);
+            this.row = row;
+        }
+
+        boolean matches(String queryLower) {
+            return labelLower.contains(queryLower)
+                    || (!tagLower.isEmpty() && tagLower.contains(queryLower));
+        }
     }
 
     private void showCustomLanguageDialog() {
