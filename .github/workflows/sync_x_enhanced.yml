@@ -3,6 +3,9 @@ name: Sync NewX updates to x-enhanced
 on:
   release:
     types: [published]
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -11,6 +14,7 @@ permissions:
 jobs:
   sync_x_enhanced:
     name: Sync X Enhanced patches and extensions to mjyoke1111/x-enhanced
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Check sync token secret
@@ -35,8 +39,12 @@ jobs:
         if: steps.check_token.outputs.configured == 'true'
         env:
           X_ENHANCED_SYNC_TOKEN: ${{ secrets.X_ENHANCED_SYNC_TOKEN }}
-          SOURCE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
+          EVENT_RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
+          SOURCE_TAG="${EVENT_RELEASE_TAG}"
+          if [ -z "$SOURCE_TAG" ]; then
+            SOURCE_TAG="v$(grep '^version' gradle.properties | cut -d= -f2 | tr -d '[:space:]')"
+          fi
           TARGET_DIR="$(mktemp -d)"
           trap 'rm -rf "$TARGET_DIR"' EXIT
 
@@ -53,6 +61,10 @@ jobs:
           rsync -a --delete \
             patches/src/test/kotlin/app/crimera/patches/newx/ \
             "$TARGET_DIR/patches/src/test/kotlin/app/crimera/patches/newx/"
+          mkdir -p "$TARGET_DIR/patches/src/main/resources/newx"
+          rsync -a --delete \
+            patches/src/main/resources/newx/ \
+            "$TARGET_DIR/patches/src/main/resources/newx/"
           rsync -a --delete \
             scripts/withheld-relay/ \
             "$TARGET_DIR/scripts/withheld-relay/"

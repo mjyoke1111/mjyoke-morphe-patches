@@ -3,6 +3,9 @@ name: Build Prebuilt X Enhanced to Cloudflare R2
 on:
   release:
     types: [published]
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -30,6 +33,7 @@ permissions:
 jobs:
   build_and_publish_r2:
     name: Build & publish prebuilt X Enhanced APKs to R2
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Check R2 and signing secrets
@@ -81,6 +85,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_TAG: ${{ inputs.release_tag }}
           EVENT_TAG: ${{ github.event.release.tag_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
         run: |
           mkdir -p work/out
           python3 - <<'PYEOF'
@@ -101,6 +107,28 @@ jobs:
 
           resolved_tag = rel["tag_name"]
           patch_ver = resolved_tag[1:] if resolved_tag.startswith("v") else resolved_tag
+
+          if os.environ.get("EVENT_NAME") == "workflow_run":
+              public_base = (os.environ.get("R2_PUBLIC_URL") or "").strip().rstrip("/")
+              already_published = False
+              if public_base:
+                  try:
+                      with urllib.request.urlopen(
+                          urllib.request.Request(f"{public_base}/update.json", headers={"User-Agent": "x-enhanced-ci"}),
+                          timeout=10,
+                      ) as r:
+                          live_manifest = json.loads(r.read())
+                      already_published = str(live_manifest.get("patchVersion") or "").strip() == patch_ver
+                  except Exception as e:
+                      print(f"No existing matching R2 update.json ({e}); proceeding with build for {resolved_tag}.")
+              if already_published:
+                  print(f"::notice::Skipping prebuilt R2 build — {public_base}/update.json already serves patchVersion {patch_ver}.")
+                  with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                      out.write(f"patch_version={patch_ver}\n")
+                      out.write(f"release_tag={resolved_tag}\n")
+                      out.write("already_published=true\n")
+                  raise SystemExit(0)
+
           mpp_asset = next(
               (a for a in rel.get("assets", []) if a["name"].endswith(".mpp") and "sources" not in a["name"] and "javadoc" not in a["name"]),
               None,
@@ -138,10 +166,11 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"patch_version={patch_ver}\n")
               out.write(f"release_tag={resolved_tag}\n")
+              out.write("already_published=false\n")
           PYEOF
 
       - name: Locate Android SDK build-tools
-        if: steps.check_secrets.outputs.configured == 'true'
+        if: steps.check_secrets.outputs.configured == 'true' && steps.tools.outputs.already_published != 'true'
         id: sdk
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -154,7 +183,7 @@ jobs:
           echo "bt_dir=$BT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Fetch and merge stock X APKM from private R2
-        if: steps.check_secrets.outputs.configured == 'true'
+        if: steps.check_secrets.outputs.configured == 'true' && steps.tools.outputs.already_published != 'true'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -186,7 +215,7 @@ jobs:
           PYEOF
 
       - name: Decode release keystore and patch APKs
-        if: steps.check_secrets.outputs.configured == 'true'
+        if: steps.check_secrets.outputs.configured == 'true' && steps.tools.outputs.already_published != 'true'
         env:
           X_ENHANCED_KEYSTORE_B64: ${{ secrets.X_ENHANCED_KEYSTORE_B64 }}
           X_ENHANCED_KEYSTORE_PASSWORD: ${{ secrets.X_ENHANCED_KEYSTORE_PASSWORD }}
@@ -214,13 +243,12 @@ jobs:
 
             local cmd=(
               java -jar work/morphe-cli.jar patch
-              -p work/patches.mpp
               -o "$out_apk"
               --keystore work/release.jks
               --keystore-password "$X_ENHANCED_KEYSTORE_PASSWORD"
               --keystore-entry-alias "$X_ENHANCED_KEY_ALIAS"
               --keystore-entry-password "$X_ENHANCED_KEY_PASSWORD"
-              --validate
+              -p work/patches.mpp
               -e "X Enhanced branding"
               -e "NewX: App updates"
               -O "defaultUpdateFeedUrl=${FEED_URL}"
@@ -251,7 +279,7 @@ jobs:
           fi
 
       - name: Generate update.json and upload to Cloudflare R2
-        if: steps.check_secrets.outputs.configured == 'true'
+        if: steps.check_secrets.outputs.configured == 'true' && steps.tools.outputs.already_published != 'true'
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
