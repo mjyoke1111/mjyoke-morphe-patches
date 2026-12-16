@@ -41,11 +41,16 @@ Stock-first. Every extra is opt-in, live, and reversible.
 
 G Photos Ultimate also ships on its own with the same code. This source installs either set or both.
 
-**X Enhanced** — 79 patches (including root Mount support, optional standalone side-by-side Clone `com.twitter.android.xenhanced`, and in-app updater via `Advanced → App updates`) covering timeline cleanup & ad/recommendation/Grok/AI filtering, post-type & granular verified-account filters, Post Filter v3 (regex, whole word, hashtags, 7 media modes, language filters, timeline scopes, rule expiration), media downloads (custom folders, author subfolders, gallery-viewer Save redirect, Live/HLS replay downloads, lossless PNG/WebP, audio `.m4a` extraction, direct share without saving, quoted-post media, external downloaders like Seal/YTDLnis/1DM, animated `.gif` & animated `.webp` export, and native player for video website cards), full-featured in-app translation (Google via `clients5.google.com/translate_a/t?client=dict-chrome-ex` multi-host POST + batching, Bing keyless Edge batching, Lingva self-hosted/mirror fallback, FxTwitter, DeepL, DeepLX, Anthropic Claude, Google Gemini, LibreTranslate, or OpenAI-compatible endpoints) with instant pre-fetched automatic translation across timelines, replies/comments, post details, quoted posts, nested quote-of-a-quote previews, fullscreen immersive video captions, Direct Messages, X Articles (with per-article Translate/Original toggle and article preview cards), Community Notes, profile bios, and notifications plus clickable entity re-spanning (`@mentions`, `#hashtags`, `$cashtags`, URLs), 113+ languages with live search, bilingual mode, and excluded languages, video player controls (overlay auto-hide timer, disable double-tap-to-like, Force PiP, immersive fullscreen system bars), app lock (biometric/PIN + `FLAG_SECURE`), bypass withheld restrictions (opt-in relay/proxy), ScribesWorker bytecode telemetry blocking, custom deep links & external browser hygiene, count exact-numbers, hide post metrics, confirm-before-like/repost/follow, quick copy post text/Markdown, AMOLED black & custom accent presets, cold-start NavBar replacement, Search/Explore/Notifications/Profile/Drawer editors, client-side bookmark folders with SAF JSON/Markdown export, login token import/export, sub-screen Settings search, per-category reset to defaults, and hardened backup/restore & sanitized crash/bug-report exports.
+### Feature Highlights
 
-**G Photos Ultimate** — unlimited backup with Pixel spoofing, DCIM/folder backup control, timeline
-filter, Phenotype flag manager with snapshots, USB media scanner, Full-Speed background network,
-Backup Health, EXIF scrubbing, telemetry removal and AMOLED theming.
+- **X Enhanced (`79` patches · X `12.48.1` – `12.51.0-prod.01`)**
+  - **Instant Translation Engine (`v4.1.0`)**: Scroll-ahead prefetch window (`+30 / -4` across `512` tracked entries via tail-sliced extraction), unified mixed-language batching on Google (`clients5` anti-429 multi-host POST) and Bing keyless Edge, **Pre-translate before showing** (`450 ms` background hold, main-thread non-blocking), zero-flash Post Detail (`resolveDetailInitialTranslation`), `Application.onCreate` disk-cache + keep-alive TLS warm-up, `4,096` / `2,048` / `2 MiB` LRU cache, and 10 total providers (Google, Bing, Lingva, FxTwitter, DeepL, DeepLX, Claude, Gemini, LibreTranslate, OpenAI-compatible) across timelines, replies, post details, quoted & nested sub-quotes, fullscreen video captions, DMs, X Articles, Community Notes, bios, and notifications — with `113+` searchable languages, bilingual mode, and clickable `@mention`/`#hashtag`/`$cashtag`/URL entity re-spanning.
+  - **Timeline & Filtering**: Ad/promo/Grok/AI post removal, Post Filter v3 (regex, whole word, hashtags, 7 media modes, language filters, timeline scopes, rule expiration), granular verified-account & post-type filters, For You topic filtering, pinned home tab restore, and cold-start timeline position persistence.
+  - **Media & Video Player**: Inline download button, custom folders & author subfolders, gallery-viewer Save redirect, Live/HLS replay downloads, `.m4a` audio extraction, lossless PNG/WebP, animated `.gif`/`.webp` export, native player for video website cards, quality/speed/hold-to-speed-up, Force PiP, double-tap block, overlay auto-hide timer, and immersive fullscreen bars.
+  - **Privacy, UI, Updater & Install Modes**: Optional standalone side-by-side Clone (`com.twitter.android.xenhanced`), root Mount support, in-app updater (`Advanced → App updates`) with SHA-256 verification, biometric/PIN App Lock (`FLAG_SECURE`), opt-in withheld bypass relay/proxy, `ScribesWorker` telemetry blocking, AMOLED/Material You/Dim themes, NavBar/Drawer/Tab editors, client-side bookmark folders, settings search, per-category reset, backup/restore, and sanitized crash logs.
+
+- **G Photos Ultimate (`22` patches · Google Photos `8.0.0` – `8.4.0`)**
+  - Pixel XL / Pixel 5 unlimited backup spoofing, Exynos encoder compatibility, DCIM & folder backup decoupling, timeline folder allowlist/blocklist, 2-phase USB & SAF external media scanner (`>200 MB` video support), Full-Speed Background Network (`v2`), Backup Health & Pipeline Ledger, Storage Rescue Planner, Library Power, Phenotype Flag Manager with rollback snapshots, Comfort & Cleanup, lossless EXIF/GPS/share scrubber, telemetry stripping, AMOLED dark theme, and custom branding.
 
 ## Install
 
@@ -215,23 +220,23 @@ Generated from [`patches-list.json`](patches-list.json) on every release.
 
 ## Performance & Reliability Hardening
 
-Recent extension reliability and performance improvements across both patch sets:
+Engine-level reliability and performance hardening across both patch sets (verified on Colab and in CI):
 
-- **Hot-path regex & allocation fixes**: Hoisted per-call `Pattern.compile(...)` calls in `StorageScanner.parseDateFromFilename` (4 patterns), `PhotosModelSeeder` (7 patterns including inside manifest parsing loops), `LocalCreationDownloader` (6 patterns including recursive feature extraction), and `Video.parseResolution`; replaced `String.format("%02x", ...)` per-byte formatting in `CdnAssetDownloader.calculateSha1` with a zero-allocation hex lookup table.
-- **Bounded LRU caches & JMM safety**: Replaced unbounded static `ConcurrentHashMap` caches in `StorageScanner`, `LocalCreationDownloader`, `GooglePhotosAccountAvatar`, and `TweetInfoAPI` with bounded synchronized LRU / `WeakHashMap` structures; moved `TweetInfoAPI.fetchStatusById` HTTP I/O off the global monitor and replaced unbounded `lock.wait()` with bounded interrupt-safe waits; published `UpdateFont` typefaces and `FxTwitterTranslate.PROVIDER_NAME` via `volatile`.
-- **HTTP & crash-handler hygiene**: Added explicit connect/read timeouts, UTF-8 decoding, try-with-resources stream closing, and guaranteed `disconnect()` cleanup in `FxTwitterTranslate`, `GTranslate`, `GTranslateV2`, `TweetInfoAPI`, `ReaderModeFragment`, `ReaderModeUtils`, and `GooglePhotosAccountAvatar`; added re-entrancy, `Throwable` catch, and null/self-delegation guards in `CustomCrashHandler`, `NewXCrashHandler`, `SessionLogManager`, and `PhotosModelSeeder`.
-- **Rust repository auditor (`rust/morphe-audit-fast`)**: Parallel Rust CLI (`rayon` + `memchr` + `serde_json`, fat LTO) for validating `patches-list.json`, scanning Kotlin/Java `Fingerprint(...)` declarations for structural duplicates, and auditing Android `ResourceType.*` ID references (`cargo test --release`, `cargo clippy --all-targets -- -D warnings` clean).
+- **Hot-path reflection, redaction & parsing**: Replaced cold reflection lookups with `ReflectionCache` (`7.9×` hit / `10.3×` miss across `200k` lookups); added pre-check fast paths in `DiagnosticRedactor.sanitize` (**36.9×** across `50k` calls); hoisted `Pattern.compile(...)` calls in `StorageScanner.parseDateFromFilename`, `PhotosModelSeeder`, and `LocalCreationDownloader`; replaced `String.format("%02x", ...)` in `CdnAssetDownloader.calculateSha1` with a zero-allocation hex lookup (**173.32×**).
+- **Translation resilience & low-latency pooling**: Keep-alive TLS socket warm-up (`TranslationHttp.prewarmConnection`), multi-host Google `clients5` `Semaphore(4)` throttling & cooldown circuit breaker with Bing Edge failover, binary disk LRU cache (`4,096` memory / `2,048` disk / `2 MiB`), bounded priority prefetch queue (`64`), and single-pass `DexScanHelper` bytecode scanning (`-30.3%` `.mpp` bundle reduction in `v4.0.0`).
+- **Crash-handler & resource safety**: Explicit connect/read timeouts, UTF-8 decoding, try-with-resources stream closing, bounded synchronized LRU / `WeakHashMap` caches, and re-entrancy / `Throwable` / null-handler guards in `NewXCrashHandler`, `SessionLogManager`, and `PhotosModelSeeder`.
+- **Rust repository auditor (`rust/morphe-audit-fast`)**: Parallel Rust CLI (`rayon` + `memchr` + `serde_json`, fat LTO) for validating `patches-list.json`, scanning Kotlin/Java `Fingerprint(...)` declarations, and auditing Android `ResourceType.*` ID references (`cargo test --release`, `cargo clippy --all-targets -- -D warnings` clean).
+- **Automated verification (`v4.1.0`)**: **830 / 830** JUnit tests (`649` NewX + `27` GPhotos + `154` patches), `lintRelease`, `animalsnifferMain`, `checkExtensionDescriptors` (`235` refs / `6,813` classes / `39,803` methods), `lintNewxResolvers`, and 4-mode real Morphe Patcher (`validate = true`) against stock X `12.51.0-prod.01` (`main` `73/73`, `clone-xenhanced` `75/75`, `alt` `2/2`, `mount` `72/72`; `0` failures; `1,094/1,094` ARSC strings).
 
 ### Verified Benchmarks
 
 | Workload | Before | After | Speedup |
 | --- | ---: | ---: | ---: |
-| Full repo audit (`patches-list.json` + 690 `.kt`/`.java` files, 416 fingerprints) | 200.27 ms (Python) | 7.39 ms (`morphe-audit-fast`) | **27.09x** |
-| `StorageScanner.parseDateFromFilename` (20k calls) | 101.33 ms | 32.63 ms | **3.11x** |
-| `CdnAssetDownloader.bytesToHex` (100k SHA-1 hashes) | 730.00 ms | 4.21 ms | **173.32x** |
-| `Video.parseResolution` (200k timeline lookups) | 117.39 ms | 46.65 ms | **2.52x** |
-| `ReflectionCache` (`200k` lookups, Colab `x-mega-opt`) | 121.73 ms | 15.38 ms (hit) / 11.79 ms (miss) | **7.9x / 10.3x** |
-| `DiagnosticRedactor.sanitize` (`50k` calls, Colab `x-mega-opt`) | 3,098.59 ms | 83.87 ms | **36.9x** |
+| Full repo audit (`patches-list.json` + 690 `.kt`/`.java` files, 416 fingerprints) | 200.27 ms (Python) | 7.39 ms (`morphe-audit-fast`) | **27.09×** |
+| `StorageScanner.parseDateFromFilename` (20k calls) | 101.33 ms | 32.63 ms | **3.11×** |
+| `CdnAssetDownloader.bytesToHex` (100k SHA-1 hashes) | 730.00 ms | 4.21 ms | **173.32×** |
+| `ReflectionCache` (`200k` lookups, Colab `x-mega-opt`) | 121.73 ms | 15.38 ms (hit) / 11.79 ms (miss) | **7.9× / 10.3×** |
+| `DiagnosticRedactor.sanitize` (`50k` calls, Colab `x-mega-opt`) | 3,098.59 ms | 83.87 ms | **36.9×** |
 
 
 ## Support

@@ -4,12 +4,14 @@
 
 | Item | State |
 | --- | --- |
-| One-tap source for X / NewX and Google Photos | ✅ shipped |
-| Bundle built and released by CI on every `main` push | ✅ shipped |
-| Translation: single words and short lines | ✅ shipped |
-| Auto-translate the timeline | ✅ shipped |
-| In-app settings renamed from Piko to MJYOKE1111 Morphe Patches Settings | ✅ shipped |
-| Full Google Photos feature set folded into this bundle (22 patches) | ✅ shipped |
+| Unified Morphe source (`79` X Enhanced + `22` G Photos = `101` patches) | ✅ shipped (`v4.1.0`) |
+| Legacy Twitter removal & `-30.3%` `.mpp` slimming (`15.99 MB → 11.14 MB`) | ✅ shipped (`v4.0.0`) |
+| Instant scroll-ahead translation, mixed-language batching, `450 ms` pre-translate hold & zero-flash Post Detail | ✅ shipped (`v4.1.0`) |
+| 10 translation providers (`clients5` anti-429 Google, Bing Edge, custom LLMs), `113+` languages, video captions & nested sub-quotes | ✅ shipped (`v4.0.0–v4.1.0`) |
+| Root Mount support, standalone Clone (`com.twitter.android.xenhanced`) & in-app updater (`App updates`) | ✅ shipped (`v3.8.0+`) |
+| Automated CI release, attestation & downstream sync to `mjyoke1111/x-enhanced` (`v3.18.0`) | ✅ shipped |
+| In-app settings hub (`MJYOKE1111 Morphe Patches Settings`) & backup/restore | ✅ shipped |
+| Full Google Photos Ultimate suite (`22` patches) on patcher `2.8.2` | ✅ shipped |
 
 ## Google Photos
 
