@@ -95,11 +95,38 @@ public final class PostTranslatorTest {
         assertTrue(PostTranslator.shouldAutoTranslate("en", "eSIM那步最容易卡吧", Collections.emptyList(), "en", Collections.emptySet()));
         assertTrue(PostTranslator.shouldAutoTranslate("en", "1u成本真低", Collections.emptyList(), "en", Collections.emptySet()));
         assertTrue(PostTranslator.shouldAutoTranslate("en", "还要激活esim?", Collections.emptyList(), "en", Collections.emptySet()));
+        assertTrue(PostTranslator.shouldAutoTranslate("en", "DeepSeek V4.1 Flash 1214 免费可用", Collections.emptyList(), "en", Collections.emptySet()));
         assertTrue(PostTranslator.shouldAutoTranslate(null, "eSIM那步最容易卡吧", Collections.emptyList(), "en", Collections.emptySet()));
         assertTrue(PostTranslator.shouldAutoTranslate(null, "还要激活esim?", Collections.emptyList(), "en", Collections.emptySet()));
 
+        // Same-script foreign posts (missing or mis-tagged as target) also auto-translate.
+        assertTrue(PostTranslator.shouldAutoTranslate(
+                null,
+                "¿Qué opinas sobre esta nueva actualización para todos los usuarios?",
+                Collections.emptyList(),
+                "en",
+                Collections.emptySet()
+        ));
+        assertTrue(PostTranslator.shouldAutoTranslate(
+                "en",
+                "C'est une excellente mise à jour pour les utilisateurs de cette application.",
+                Collections.emptyList(),
+                "en",
+                Collections.emptySet()
+        ));
+
+        // Pure-Han Chinese mis-tagged as excluded Japanese still overrides when Chinese is not excluded.
+        assertTrue(PostTranslator.shouldAutoTranslate(
+                "ja",
+                "新用户福利：赠送 30 天 Plus 会员",
+                Collections.emptyList(),
+                "en",
+                Collections.singleton("ja")
+        ));
+
         // Pure target-language replies and explicitly excluded scripts remain skipped.
         assertFalse(PostTranslator.shouldAutoTranslate("en", "eSIM setup is easy", Collections.emptyList(), "en", Collections.emptySet()));
+        assertFalse(PostTranslator.shouldAutoTranslate("en", "woah didn't expect ember 1.1 to be > argon", Collections.emptyList(), "en", Collections.emptySet()));
         assertFalse(PostTranslator.shouldAutoTranslate("en", "eSIM那步最容易卡吧", Collections.emptyList(), "en", Collections.singleton("zh")));
     }
 
@@ -108,6 +135,16 @@ public final class PostTranslatorTest {
         assertNull(PostTranslator.effectiveSourceHint("en", "eSIM那步最容易卡吧", Collections.emptyList(), "en", Collections.emptySet()));
         assertNull(PostTranslator.effectiveSourceHint("en", "1u成本真低", Collections.emptyList(), "en", Collections.emptySet()));
         assertNull(PostTranslator.effectiveSourceHint("en", "还要激活esim?", Collections.emptyList(), "en", Collections.emptySet()));
+        // Pure-Han Chinese mis-tagged as Japanese clears hint so providers auto-detect Chinese.
+        assertNull(PostTranslator.effectiveSourceHint("ja", "新用户福利：赠送 30 天 Plus 会员", Collections.emptyList(), "en", Collections.emptySet()));
+        // Same-script foreign text mis-tagged as English clears hint.
+        assertNull(PostTranslator.effectiveSourceHint(
+                "en",
+                "¿Qué opinas sobre esta nueva actualización para todos los usuarios?",
+                Collections.emptyList(),
+                "en",
+                Collections.emptySet()
+        ));
 
         assertEquals("en", PostTranslator.effectiveSourceHint("en", "Normal English reply", Collections.emptyList(), "en", Collections.emptySet()));
         assertEquals("ja", PostTranslator.effectiveSourceHint("ja", "こんにちは", Collections.emptyList(), "en", Collections.emptySet()));
@@ -139,6 +176,40 @@ public final class PostTranslatorTest {
         assertEquals("Japanese · DeepL", PostTranslator.formatTimelineSourceLabel("Japanese", pikoAvailable));
         // Does not double-append.
         assertEquals("Japanese · DeepL", PostTranslator.formatTimelineSourceLabel("Japanese · DeepL", pikoAvailable));
+
+        // Blank, "und", or mis-tagged target-language labels are repaired from detected source.
+        java.util.Locale previousLocale = java.util.Locale.getDefault();
+        try {
+            java.util.Locale.setDefault(java.util.Locale.US);
+            Object repairedAvailable = new Object();
+            PostTranslator.trackAvailable(repairedAvailable, "Google", "zh-CN");
+            assertEquals("Chinese · Google", PostTranslator.formatTimelineSourceLabel("", repairedAvailable));
+            assertEquals("Chinese · Google", PostTranslator.formatTimelineSourceLabel("und", repairedAvailable));
+            assertEquals("Chinese · Google", PostTranslator.formatTimelineSourceLabel("English", repairedAvailable));
+            assertEquals("Japanese · Google", PostTranslator.formatTimelineSourceLabel("Japanese", repairedAvailable));
+        } finally {
+            java.util.Locale.setDefault(previousLocale);
+        }
+    }
+
+    @Test
+    public void fallbackProvidersChainCoversGoogleBingAndCustomProviders() throws ReflectiveOperationException {
+        List<TranslationProvider> fromGoogle = PostTranslator.fallbackProvidersFor(new GoogleProvider());
+        assertEquals(1, fromGoogle.size());
+        assertEquals(TranslatorConfig.BING_ID, fromGoogle.get(0).id());
+
+        List<TranslationProvider> fromBing = PostTranslator.fallbackProvidersFor(new BingProvider());
+        assertEquals(1, fromBing.size());
+        assertEquals(TranslatorConfig.GOOGLE_ID, fromBing.get(0).id());
+
+        List<TranslationProvider> fromCustom = PostTranslator.fallbackProvidersFor(new FxTwitterProvider());
+        assertEquals(2, fromCustom.size());
+        assertEquals(TranslatorConfig.GOOGLE_ID, fromCustom.get(0).id());
+        assertEquals(TranslatorConfig.BING_ID, fromCustom.get(1).id());
+
+        putBooleanSetting(PostTranslator.FALLBACK_GOOGLE_SETTING, false);
+        assertTrue(PostTranslator.fallbackProvidersFor(new GoogleProvider()).isEmpty());
+        assertTrue(PostTranslator.fallbackProvidersFor(new FxTwitterProvider()).isEmpty());
     }
 
     @Test
@@ -221,6 +292,7 @@ public final class PostTranslatorTest {
         Map<String, Object> map = settings();
         map.remove(PostTranslator.AUTO_SETTING);
         map.remove(PostTranslator.NOTIFICATIONS_AUTO_SETTING);
+        map.remove(PostTranslator.FALLBACK_GOOGLE_SETTING);
     }
 
     @SuppressWarnings("unchecked")

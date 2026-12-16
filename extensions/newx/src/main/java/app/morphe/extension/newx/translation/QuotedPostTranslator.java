@@ -213,7 +213,7 @@ public final class QuotedPostTranslator {
     ) {
         if (visibleText == null || visibleText.trim().isEmpty()) return false;
         if (target == null || target.isEmpty()) return false;
-        return TranslatorConfig.hasDistinctForeignScript(visibleText, target, excluded);
+        return LanguageDetector.shouldAutoTranslateText(visibleText, target, excluded);
     }
 
     @Nullable
@@ -322,6 +322,20 @@ public final class QuotedPostTranslator {
             boolean bilingual
     ) {
         try {
+            // Confirm on-device off the UI thread so same-script target/excluded text avoids network calls.
+            String platformDetected = LanguageDetector.detectWithPlatformClassifier(visibleText);
+            if (platformDetected != null
+                    && !TranslatorConfig.hasDistinctForeignScript(visibleText, targetLanguage, excluded)
+                    && (TranslatorConfig.sameTranslationLanguage(platformDetected, targetLanguage)
+                    || TranslatorConfig.isLanguageExcluded(platformDetected, excluded))) {
+                mainHandler().post(() -> {
+                    try {
+                        PostTranslator.writeComposeState(stateHolder, QUOTED_SKIPPED);
+                    } catch (RuntimeException ignored) {
+                    }
+                });
+                return;
+            }
             String displayText = translateQuotedText(provider, visibleText, targetLanguage, excluded, bilingual);
             Object payload = displayText == null
                     ? QUOTED_SKIPPED

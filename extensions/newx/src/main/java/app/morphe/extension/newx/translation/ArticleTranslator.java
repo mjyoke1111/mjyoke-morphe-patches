@@ -726,13 +726,37 @@ public final class ArticleTranslator {
                 targetLanguage
         );
         String detected = probeResult.result.sourceLanguage;
-        if (detected != null
+        boolean probeSameOrExcluded = detected != null
                 && (TranslatorConfig.sameTranslationLanguage(detected, targetLanguage)
-                || TranslatorConfig.isLanguageExcluded(detected, excluded))) {
-            return null;
-        }
-        if (detected == null && normalizedEquals(probeText, probeResult.result.text)) {
-            return null;
+                || TranslatorConfig.isLanguageExcluded(detected, excluded));
+        boolean probeUnchanged = detected == null && normalizedEquals(probeText, probeResult.result.text);
+        if (probeSameOrExcluded || probeUnchanged) {
+            String otherText = probeIsPreview ? title : previewText;
+            if (!isTranslatable(otherText)
+                    || !LanguageDetector.shouldAutoTranslateText(otherText, targetLanguage, excluded)) {
+                return null;
+            }
+            PostTranslator.ProviderTextResult otherResult = PostTranslator.translateTextCachedWithFallback(
+                    probeResult.provider,
+                    otherText,
+                    null,
+                    targetLanguage
+            );
+            String otherDetected = otherResult.result.sourceLanguage;
+            if (otherDetected != null
+                    && (TranslatorConfig.sameTranslationLanguage(otherDetected, targetLanguage)
+                    || TranslatorConfig.isLanguageExcluded(otherDetected, excluded))) {
+                return null;
+            }
+            if (otherDetected == null && normalizedEquals(otherText, otherResult.result.text)) {
+                return null;
+            }
+            String outTitle = probeIsPreview ? otherResult.result.text : (title == null ? "" : title);
+            String outPreview = probeIsPreview ? (previewText == null ? "" : previewText) : otherResult.result.text;
+            return new PreviewCardTranslation(
+                    outTitle == null ? "" : outTitle,
+                    outPreview == null ? "" : outPreview
+            );
         }
 
         TranslationProvider activeProvider = probeResult.provider;

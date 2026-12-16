@@ -84,7 +84,7 @@ public final class PostTranslator {
     private static final Set<Object> NOTIFICATION_PRESENTERS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final ReferenceQueue<Object> AVAILABLE_REF_QUEUE = new ReferenceQueue<>();
-    private static final ConcurrentHashMap<IdentityWeakRef, String> PIKO_AVAILABLE_PROVIDERS =
+    private static final ConcurrentHashMap<IdentityWeakRef, AvailableMeta> PIKO_AVAILABLE_META =
             new ConcurrentHashMap<>();
     private static final LinkedHashMap<String, Object> TIMELINE_STATES =
             new LinkedHashMap<String, Object>(128, 0.75f, true) {
@@ -94,6 +94,7 @@ public final class PostTranslator {
                 }
             };
     private static final Set<String> TIMELINE_IN_FLIGHT = ConcurrentHashMap.newKeySet();
+    private static final Set<String> TIMELINE_AUTO_RETRIED = ConcurrentHashMap.newKeySet();
 
     // Priority executor for user-initiated taps (inline translate button, post details, post-menu sheet).
     private static final ThreadPoolExecutor MANUAL_EXECUTOR = new ThreadPoolExecutor(
@@ -145,6 +146,7 @@ public final class PostTranslator {
             TIMELINE_STATES.clear();
         }
         TIMELINE_IN_FLIGHT.clear();
+        TIMELINE_AUTO_RETRIED.clear();
         AUTO_TRANSLATION_STARTED.clear();
         long nextEpoch = TIMELINE_EPOCH.incrementAndGet();
         Object epochHolder = timelineEpochState;
@@ -503,15 +505,29 @@ public final class PostTranslator {
 
     /**
      * Appends the producing provider name ONLY to Piko-synthesized Available translations, leaving
-     * native server Grok attribution labels untouched.
+     * native server Grok attribution labels untouched. Also repairs blank, {@code und}, or
+     * mis-tagged target-language labels using the provider's detected source language.
      */
     public static String formatTimelineSourceLabel(String localizedLanguage, Object available) {
-        String providerName = providerNameForAvailable(available);
-        if (providerName == null) return localizedLanguage;
-        if (localizedLanguage == null || localizedLanguage.isEmpty()) return providerName;
+        AvailableMeta meta = availableMetaFor(available);
+        if (meta == null) return localizedLanguage;
+        String providerName = meta.providerName;
+        String effectiveLabel = localizedLanguage;
+        if (meta.detectedSource != null) {
+            String targetDisplay = displayLanguage(resolveTargetLanguage());
+            boolean labelMissingOrWrong = effectiveLabel == null
+                    || effectiveLabel.trim().isEmpty()
+                    || "und".equalsIgnoreCase(effectiveLabel.trim())
+                    || (!TranslatorConfig.sameTranslationLanguage(meta.detectedSource, resolveTargetLanguage())
+                    && targetDisplay.equalsIgnoreCase(effectiveLabel.trim()));
+            if (labelMissingOrWrong) {
+                effectiveLabel = displayLanguage(meta.detectedSource);
+            }
+        }
+        if (effectiveLabel == null || effectiveLabel.isEmpty()) return providerName;
         String suffix = " · " + providerName;
-        if (localizedLanguage.endsWith(suffix)) return localizedLanguage;
-        return localizedLanguage + suffix;
+        if (effectiveLabel.endsWith(suffix)) return effectiveLabel;
+        return effectiveLabel + suffix;
     }
 
     static boolean shouldAutoTranslate(
@@ -524,22 +540,29 @@ public final class PostTranslator {
         if (target == null || target.isEmpty()) return false;
         if (source != null) {
             if (TranslatorConfig.sameTranslationLanguage(source, target)) {
-                // X frequently mis-tags short mixed-script replies (e.g., "eSIM那步最容易卡吧",
-                // "还要激活esim?", "1u成本真低") with the target language. Override when a
-                // distinct non-target foreign script is clearly present.
+                // X frequently mis-tags short mixed-script or same-script foreign replies (e.g.,
+                // "eSIM那步最容易卡吧", "DeepSeek V4.1 Flash 1214 免费可用", or Spanish/French replies)
+                // as the target language. Override when foreign text is detected and not excluded.
                 String combined = combinePostAndPolls(text, pollChoices);
-                return TranslatorConfig.hasDistinctForeignScript(combined, target, excluded);
+                return LanguageDetector.shouldAutoTranslateText(combined, target, excluded);
             }
-            return !TranslatorConfig.isLanguageExcluded(source, excluded);
+            if (!TranslatorConfig.isLanguageExcluded(source, excluded)) {
+                return true;
+            }
+            // If X mis-tagged a Chinese post as excluded Japanese (or vice versa), override when
+            // the declared source contradicts the actual text script.
+            String combined = combinePostAndPolls(text, pollChoices);
+            return LanguageDetector.conflictsWithTextScript(source, combined)
+                    && LanguageDetector.shouldAutoTranslateText(combined, target, excluded);
         }
         String combined = combinePostAndPolls(text, pollChoices);
-        return TranslatorConfig.hasDistinctForeignScript(combined, target, excluded);
+        return LanguageDetector.shouldAutoTranslateText(combined, target, excluded);
     }
 
     /**
      * Returns {@code null} (auto-detect) when X's declared source language matches the target
-     * language despite the post containing a distinct foreign script, so translation providers are
-     * never misled by X's mis-tagged language code.
+     * language despite foreign text, or contradicts the text's actual script (e.g. X tagging
+     * pure-Han Chinese as {@code ja}), so providers are never misled by a bad language code.
      */
     @Nullable
     static String effectiveSourceHint(
@@ -550,11 +573,13 @@ public final class PostTranslator {
             Set<String> excluded
     ) {
         if (source == null || target == null || target.isEmpty()) return source;
+        String combined = combinePostAndPolls(text, pollChoices);
         if (TranslatorConfig.sameTranslationLanguage(source, target)) {
-            String combined = combinePostAndPolls(text, pollChoices);
-            if (TranslatorConfig.hasDistinctForeignScript(combined, target, excluded)) {
+            if (LanguageDetector.shouldAutoTranslateText(combined, target, excluded)) {
                 return null;
             }
+        } else if (LanguageDetector.conflictsWithTextScript(source, combined)) {
+            return null;
         }
         return source;
     }
@@ -597,30 +622,44 @@ public final class PostTranslator {
             String translatedText,
             @Nullable Object originalPost,
             List<String> translatedPolls,
-            String providerName
+            String providerName,
+            @Nullable String detectedSource
     ) {
         Object entityList = PostEntitySpanner.buildEntityList(translatedText, originalPost);
         Object available = createAvailableTranslation(translatedText, entityList, translatedPolls);
-        trackAvailable(available, providerName);
+        trackAvailable(available, providerName, detectedSource);
         return available;
     }
 
     static void trackAvailable(Object available, String providerName) {
+        trackAvailable(available, providerName, null);
+    }
+
+    static void trackAvailable(Object available, String providerName, @Nullable String detectedSource) {
         if (available == null || providerName == null) return;
         drainAvailableRefs();
-        PIKO_AVAILABLE_PROVIDERS.put(new IdentityWeakRef(available, AVAILABLE_REF_QUEUE), providerName);
+        PIKO_AVAILABLE_META.put(
+                new IdentityWeakRef(available, AVAILABLE_REF_QUEUE),
+                new AvailableMeta(providerName, detectedSource)
+        );
     }
 
     static String providerNameForAvailable(Object available) {
+        AvailableMeta meta = availableMetaFor(available);
+        return meta == null ? null : meta.providerName;
+    }
+
+    @Nullable
+    private static AvailableMeta availableMetaFor(Object available) {
         if (available == null) return null;
         drainAvailableRefs();
-        return PIKO_AVAILABLE_PROVIDERS.get(new IdentityWeakRef(available, null));
+        return PIKO_AVAILABLE_META.get(new IdentityWeakRef(available, null));
     }
 
     private static void drainAvailableRefs() {
         Reference<?> ref;
         while ((ref = AVAILABLE_REF_QUEUE.poll()) != null) {
-            PIKO_AVAILABLE_PROVIDERS.remove(ref);
+            PIKO_AVAILABLE_META.remove(ref);
         }
     }
 
@@ -631,7 +670,8 @@ public final class PostTranslator {
             String postId,
             String postText
     ) {
-        String identity = (postId != null && !postId.isEmpty()) ? postId : Integer.toHexString(postText.hashCode());
+        String textSig = postText.length() + ":" + Integer.toHexString(postText.hashCode());
+        String identity = (postId != null && !postId.isEmpty()) ? postId + "|" + textSig : textSig;
         return provider.id() + "|" + provider.displayName() + "|" + targetLanguage
                 + "|" + (bilingual ? "B" : "S") + "|" + identity;
     }
@@ -670,7 +710,13 @@ public final class PostTranslator {
             translatedPolls.add(cachedPoll.text);
         }
         String displayText = formatBilingual(translatedText, text, bilingual);
-        return createTrackedAvailableTranslation(displayText, originalPost, translatedPolls, provider.displayName());
+        return createTrackedAvailableTranslation(
+                displayText,
+                originalPost,
+                translatedPolls,
+                provider.displayName(),
+                detectedSource
+        );
     }
 
     private static void runTimelineTranslation(
@@ -697,8 +743,10 @@ public final class PostTranslator {
                     displayText,
                     originalPost,
                     output.translatedPolls,
-                    output.providerName
+                    output.providerName,
+                    output.detectedSource != null ? output.detectedSource : sourceLanguage
             );
+            TIMELINE_AUTO_RETRIED.remove(stateKey);
             mainHandler().post(() -> {
                 try {
                     writeComposeState(stateHolder, available);
@@ -715,6 +763,21 @@ public final class PostTranslator {
                 } catch (RuntimeException ignored) {
                 }
             });
+            // Schedule one automatic recovery pass so visible cards heal after transient rate limits.
+            if (TIMELINE_AUTO_RETRIED.add(stateKey)) {
+                try {
+                    mainHandler().postDelayed(() -> {
+                        try {
+                            Object current = readComposeState(stateHolder);
+                            if (current == failure) {
+                                writeComposeState(stateHolder, null);
+                            }
+                        } catch (RuntimeException ignored) {
+                        }
+                    }, RETRY_TTL_MS);
+                } catch (RuntimeException | LinkageError ignored) {
+                }
+            }
         } finally {
             TIMELINE_IN_FLIGHT.remove(stateKey);
         }
@@ -722,8 +785,8 @@ public final class PostTranslator {
 
     /**
      * Starts a translation for an idle focused post whenever auto-translate is on and the post
-     * language differs from the target (or has a distinct foreign script when language is und/qst
-     * or mis-tagged as the target language). The request is posted so Compose state is not mutated
+     * language differs from the target (or has foreign text when language is und/qst or mis-tagged
+     * as the target/excluded language). The request is posted so Compose state is not mutated
      * during composition.
      */
     public static void maybeAutoTranslate(Object presenter, Object state) {
@@ -734,10 +797,11 @@ public final class PostTranslator {
             String target = normalizeLanguage(resolveTargetLanguage());
             if (target == null) return;
             Set<String> excluded = TranslatorConfig.shared().excludedLanguages();
-            boolean needScriptInspection =
-                    source == null || TranslatorConfig.sameTranslationLanguage(source, target);
-            String text = needScriptInspection ? visibleText(readPostModel(presenter), readText(presenter)) : "";
-            List<String> polls = needScriptInspection
+            boolean needTextInspection = source == null
+                    || TranslatorConfig.sameTranslationLanguage(source, target)
+                    || TranslatorConfig.isLanguageExcluded(source, excluded);
+            String text = needTextInspection ? visibleText(readPostModel(presenter), readText(presenter)) : "";
+            List<String> polls = needTextInspection
                     ? safeSnapshotPollChoices(readPollChoicesOrEmpty(presenter))
                     : Collections.emptyList();
             if (!shouldAutoTranslate(source, text, polls, target, excluded)) return;
@@ -928,14 +992,25 @@ public final class PostTranslator {
             TranslationResult result = TranslationCache.getOrLoadText(provider, sourceLanguage, targetLanguage, text);
             return new ProviderTextResult(result, provider);
         } catch (IOException primaryFailure) {
-            if (!shouldFallbackToGoogle(provider)) throw primaryFailure;
-            NewXLogger.printException(
-                    () -> "Primary translator " + provider.displayName() + " failed; falling back to Google",
-                    primaryFailure
-            );
-            TranslationProvider google = googleProvider();
-            TranslationResult result = TranslationCache.getOrLoadText(google, sourceLanguage, targetLanguage, text);
-            return new ProviderTextResult(result, google);
+            List<TranslationProvider> fallbacks = fallbackProvidersFor(provider);
+            if (fallbacks.isEmpty()) throw primaryFailure;
+            IOException lastFailure = primaryFailure;
+            for (TranslationProvider fallback : fallbacks) {
+                NewXLogger.printException(
+                        () -> "Translator " + provider.displayName() + " failed; falling back to "
+                                + fallback.displayName(),
+                        lastFailure
+                );
+                try {
+                    TranslationResult result = TranslationCache.getOrLoadText(
+                            fallback, sourceLanguage, targetLanguage, text
+                    );
+                    return new ProviderTextResult(result, fallback);
+                } catch (IOException fallbackFailure) {
+                    lastFailure = fallbackFailure;
+                }
+            }
+            throw lastFailure;
         }
     }
 
@@ -949,14 +1024,23 @@ public final class PostTranslator {
             TranslationResult result = provider.translateText(text, sourceLanguage, targetLanguage);
             return new ProviderTextResult(result, provider);
         } catch (IOException primaryFailure) {
-            if (!shouldFallbackToGoogle(provider)) throw primaryFailure;
-            NewXLogger.printException(
-                    () -> "Primary translator " + provider.displayName() + " batch failed; falling back to Google",
-                    primaryFailure
-            );
-            TranslationProvider google = googleProvider();
-            TranslationResult result = google.translateText(text, sourceLanguage, targetLanguage);
-            return new ProviderTextResult(result, google);
+            List<TranslationProvider> fallbacks = fallbackProvidersFor(provider);
+            if (fallbacks.isEmpty()) throw primaryFailure;
+            IOException lastFailure = primaryFailure;
+            for (TranslationProvider fallback : fallbacks) {
+                NewXLogger.printException(
+                        () -> "Translator " + provider.displayName() + " batch failed; falling back to "
+                                + fallback.displayName(),
+                        lastFailure
+                );
+                try {
+                    TranslationResult result = fallback.translateText(text, sourceLanguage, targetLanguage);
+                    return new ProviderTextResult(result, fallback);
+                } catch (IOException fallbackFailure) {
+                    lastFailure = fallbackFailure;
+                }
+            }
+            throw lastFailure;
         }
     }
 
@@ -970,21 +1054,37 @@ public final class PostTranslator {
             List<TranslationResult> results = provider.translateBatch(texts, sourceLanguage, targetLanguage);
             return new ProviderBatchResult(results, provider);
         } catch (IOException primaryFailure) {
-            if (!shouldFallbackToGoogle(provider)) throw primaryFailure;
-            NewXLogger.printException(
-                    () -> "Primary translator " + provider.displayName() + " batch failed; falling back to Google",
-                    primaryFailure
-            );
-            TranslationProvider google = googleProvider();
-            List<TranslationResult> results = google.translateBatch(texts, sourceLanguage, targetLanguage);
-            return new ProviderBatchResult(results, google);
+            List<TranslationProvider> fallbacks = fallbackProvidersFor(provider);
+            if (fallbacks.isEmpty()) throw primaryFailure;
+            IOException lastFailure = primaryFailure;
+            for (TranslationProvider fallback : fallbacks) {
+                NewXLogger.printException(
+                        () -> "Translator " + provider.displayName() + " batch failed; falling back to "
+                                + fallback.displayName(),
+                        lastFailure
+                );
+                try {
+                    List<TranslationResult> results = fallback.translateBatch(texts, sourceLanguage, targetLanguage);
+                    return new ProviderBatchResult(results, fallback);
+                } catch (IOException fallbackFailure) {
+                    lastFailure = fallbackFailure;
+                }
+            }
+            throw lastFailure;
         }
     }
 
-    private static boolean shouldFallbackToGoogle(TranslationProvider provider) {
-        return provider != null
-                && !TranslatorConfig.GOOGLE_ID.equals(provider.id())
-                && fallbackGoogleEnabled();
+    static List<TranslationProvider> fallbackProvidersFor(@Nullable TranslationProvider primary) {
+        if (primary == null || !fallbackGoogleEnabled()) return Collections.emptyList();
+        List<TranslationProvider> chain = new ArrayList<>(2);
+        String id = primary.id();
+        if (!TranslatorConfig.GOOGLE_ID.equals(id)) {
+            chain.add(googleProvider());
+        }
+        if (!TranslatorConfig.BING_ID.equals(id)) {
+            chain.add(bingProvider());
+        }
+        return chain;
     }
 
     static PostTranslationOutput translatePostAndPolls(
@@ -1000,12 +1100,29 @@ public final class PostTranslator {
             try {
                 return translatePostAndPollsBatched(provider, hasText ? text : null, choices, sourceLanguage, targetLanguage);
             } catch (IOException primaryFailure) {
-                if (!shouldFallbackToGoogle(provider)) throw primaryFailure;
-                NewXLogger.printException(
-                        () -> "Primary translator " + provider.displayName() + " failed on post+polls; falling back to Google",
-                        primaryFailure
-                );
-                return translatePostAndPollsSequential(googleProvider(), hasText ? text : null, choices, sourceLanguage, targetLanguage);
+                List<TranslationProvider> fallbacks = fallbackProvidersFor(provider);
+                if (fallbacks.isEmpty()) throw primaryFailure;
+                IOException lastFailure = primaryFailure;
+                for (TranslationProvider fallback : fallbacks) {
+                    NewXLogger.printException(
+                            () -> "Translator " + provider.displayName()
+                                    + " failed on post+polls; falling back to " + fallback.displayName(),
+                            lastFailure
+                    );
+                    try {
+                        if (fallback.supportsNativeBatch()) {
+                            return translatePostAndPollsBatched(
+                                    fallback, hasText ? text : null, choices, sourceLanguage, targetLanguage
+                            );
+                        }
+                        return translatePostAndPollsSequential(
+                                fallback, hasText ? text : null, choices, sourceLanguage, targetLanguage
+                        );
+                    } catch (IOException fallbackFailure) {
+                        lastFailure = fallbackFailure;
+                    }
+                }
+                throw lastFailure;
             }
         }
         return translatePostAndPollsSequential(provider, hasText ? text : null, choices, sourceLanguage, targetLanguage);
@@ -1235,6 +1352,13 @@ public final class PostTranslator {
         throw new IllegalStateException("Google translation provider is not registered");
     }
 
+    static TranslationProvider bingProvider() {
+        for (TranslationProvider provider : TranslatorConfig.shared().providers()) {
+            if (TranslatorConfig.BING_ID.equals(provider.id())) return provider;
+        }
+        throw new IllegalStateException("Bing translation provider is not registered");
+    }
+
     static String resolveTargetLanguage() {
         String target = normalizeLanguage(TranslatorConfig.shared().resolvedTargetLanguage());
         return target == null ? Locale.getDefault().toLanguageTag() : target;
@@ -1443,12 +1567,13 @@ public final class PostTranslator {
                     provider.displayName()
             );
         } catch (IOException primaryFailure) {
-            if (!shouldFallbackToGoogle(provider)) throw primaryFailure;
+            List<TranslationProvider> fallbacks = fallbackProvidersFor(provider);
+            if (fallbacks.isEmpty()) throw primaryFailure;
             NewXLogger.printException(
-                    () -> "Primary post translator " + provider.displayName() + " failed; falling back to Google",
+                    () -> "Primary post translator " + provider.displayName() + " failed; falling back",
                     primaryFailure
             );
-            return translatePostAndPolls(googleProvider(), text, pollChoices, sourceLanguage, target);
+            return translatePostAndPolls(fallbacks.get(0), text, pollChoices, sourceLanguage, target);
         }
     }
 
@@ -1704,6 +1829,17 @@ public final class PostTranslator {
             this.translatedPolls = translatedPolls;
             this.detectedSource = detectedSource;
             this.providerName = providerName;
+        }
+    }
+
+    private static final class AvailableMeta {
+        final String providerName;
+        @Nullable
+        final String detectedSource;
+
+        AvailableMeta(String providerName, @Nullable String detectedSource) {
+            this.providerName = providerName;
+            this.detectedSource = detectedSource;
         }
     }
 

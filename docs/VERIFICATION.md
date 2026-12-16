@@ -1,5 +1,22 @@
 # Verification
 
+## NewX v3.7.0 expanded languages, partial-translation repair & auto-translate coverage (2026-12-16)
+
+- **Summary of changes**:
+  - **113+ target & excluded languages with searchable trays**: Expanded `TranslatorConfig.TARGET_LANGUAGES` from 22 to 114 entries (Device language + 113 alphabetically sorted world languages with full Unicode script mappings) and added live search filtering by language name or BCP-47 tag in both the `Translate to` and `Never auto-translate` trays (`TranslatorFragment`, `strings.xml`).
+  - **Google partial-translation repair & code normalization**: Added `GoogleProvider.googleLanguage()` normalization (Chinese script variants, Norwegian `nb`/`nn`→`no`, Filipino `fil`→`tl`, Serbian, regional variants), dropped legacy `&source=popup5`, and implemented verbatim missed-line detection & affix-peeled repair (one batched call + bounded per-line fallback) so emoji/bullet-prefixed and mixed-script lines (`✅ ...`, `① ...`, headers) are no longer left untranslated.
+  - **Bing Edge keyless endpoint & multi-provider failover**: Migrated `BingProvider` off the retired `edge.microsoft.com/translate/auth` (HTTP 404) onto the live keyless `https://edge.microsoft.com/translate/translatetext` JSON batch endpoint with expanded BCP-47 mappings (`ku`→`kmr`, `ckb`→`ku`, `mn`→`mn-Cyrl`, `yue`), and upgraded `PostTranslator` fallback chaining (`Google → Bing`, `Bing → Google`, `other → Google → Bing`) to recover from Google HTTP 429 rate limits.
+  - **Same-script, mixed-script & mis-tag auto-translate coverage**: Added `LanguageDetector` (Simplified/Traditional Chinese, Arabic/Persian/Urdu, Cyrillic variants, 15 Latin-script languages, pure-Han mis-tagged as `ja` override, and background API 29+ `TextClassifier.detectLanguage()` check), weighted CJK scripts `3×` in `TranslatorConfig.hasDistinctForeignScript()` + added symmetric `ja`/pure-Han exclusion guard, wired `LanguageDetector` across `PostTranslator`, `QuotedPostTranslator`, `DmTranslator`, and mixed-language `ArticleTranslator` preview cards, added timeline state text-hash keying, single delayed auto-retry on failed cards, source-label mis-tag repair, and DM Compose epoch invalidation.
+- **Verification**:
+  - `:extensions:newx:testDebugUnitTest`: **578 / 578 passed** (72 classes, 0 failed, 0 skipped, including new `LanguageDetectorTest` and Google partial-translation / Bing keyless / fallback-chain regression suites).
+  - `:patches:test`: **150 / 150 passed** (17 classes, 0 failed, 0 skipped).
+  - `:extensions:newx:lintRelease` (API 29 `NewApi` clean), `:patches:animalsnifferMain`, `:patches:checkExtensionDescriptors`, `:patches:lintNewxResolvers`, `:patches:build`, `:patches:buildAndroid`, `:patches:generatePatchesList`: **BUILD SUCCESSFUL** (176 patches total, 76 `NewX:*`, `.mpp` = 15,933,132 bytes).
+  - **Real Morphe Patcher (`validate = true`)** against stock X `12.51.0-prod.01` (`stock-base.apk`):
+    - `main`: **74 / 74 applied**, `failed = 0`, 18 DEX files (155,276 classes, 216 translation classes), `regErrors = 0`, `reachableUnpatched = 0`, **1,035 / 1,035** compiled ARSC strings.
+    - `alt`: **2 / 2 applied**, `failed = 0`, 5 DEX files (42,172 classes), `regErrors = 0`, `reachableUnpatched = 0`, **1,035 / 1,035** compiled ARSC strings.
+    - `mount`: **74 / 74 applied**, `failed = 0`, 18 DEX files (155,276 classes, 216 translation classes), `regErrors = 0`, `reachableUnpatched = 0`, **1,035 / 1,035** compiled ARSC strings.
+  - On-device Android UI rendering of the searchable language trays and live network translation behavior on-device remain to be exercised after updating the patch bundle and reinstalling on Android.
+
 ## NewX v3.6.1 startup `VerifyError` hotfix & full ART type-flow verification (2026-12-16)
 
 - **Root causes fixed**:

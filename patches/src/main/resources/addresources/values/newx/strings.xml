@@ -722,8 +722,8 @@
     <string name="piko_newx_video_hide_short_countdown_summary">Hides the duration countdown badge on short videos</string>
 
     <!-- NewX: Translation enhancements -->
-    <string name="piko_newx_translation_fallback_google_title">Fallback to Google Translate</string>
-    <string name="piko_newx_translation_fallback_google_summary">Automatically falls back to Google Translate when a custom translator fails or is rate-limited.</string>
+    <string name="piko_newx_translation_fallback_google_title">Automatic translator fallback</string>
+    <string name="piko_newx_translation_fallback_google_summary">Automatically falls back to Google Translate or Bing when the selected translator fails or is rate-limited.</string>
     <string name="piko_newx_translation_bilingual_title">Bilingual mode</string>
     <string name="piko_newx_translation_bilingual_summary">Shows both the translated text and the original text together for inline, timeline, and menu translations.</string>
     <string name="piko_newx_translation_community_notes_auto_title">Auto-translate Community Notes</string>
@@ -1135,4 +1135,6 @@
     <string name="piko_newx_translation_article_toggle_original">Original</string>
     <string name="piko_newx_translation_article_toggle_translating">Translating…</string>
     <string name="piko_newx_translation_article_toggle_hidden">Article translation button hidden</string>
+    <string name="piko_newx_translator_language_search_hint">Search languages…</string>
+    <string name="piko_newx_translator_language_no_matches">No matching languages</string>
 </resources>

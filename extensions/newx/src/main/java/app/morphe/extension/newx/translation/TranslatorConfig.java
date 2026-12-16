@@ -43,27 +43,119 @@ public final class TranslatorConfig {
             Pattern.compile("https?://\\S+|@[A-Za-z0-9_]+");
     private static final String[][] TARGET_LANGUAGES = {
             {"", "Device language"},
-            {"en", "English"},
-            {"es", "Spanish"},
-            {"pt-BR", "Portuguese (Brazil)"},
-            {"fr", "French"},
-            {"de", "German"},
-            {"it", "Italian"},
-            {"ja", "Japanese"},
-            {"ko", "Korean"},
+            {"af", "Afrikaans"},
+            {"sq", "Albanian"},
+            {"am", "Amharic"},
+            {"ar", "Arabic"},
+            {"hy", "Armenian"},
+            {"as", "Assamese"},
+            {"az", "Azerbaijani"},
+            {"eu", "Basque"},
+            {"be", "Belarusian"},
+            {"bn", "Bengali"},
+            {"bs", "Bosnian"},
+            {"bg", "Bulgarian"},
+            {"my", "Burmese (Myanmar)"},
+            {"yue", "Cantonese"},
+            {"ca", "Catalan"},
+            {"ceb", "Cebuano"},
             {"zh-CN", "Chinese (Simplified)"},
             {"zh-TW", "Chinese (Traditional)"},
-            {"ru", "Russian"},
-            {"ar", "Arabic"},
-            {"hi", "Hindi"},
-            {"id", "Indonesian"},
-            {"tr", "Turkish"},
-            {"vi", "Vietnamese"},
-            {"th", "Thai"},
-            {"tl", "Filipino"},
-            {"pl", "Polish"},
+            {"hr", "Croatian"},
+            {"cs", "Czech"},
+            {"da", "Danish"},
             {"nl", "Dutch"},
+            {"en", "English"},
+            {"en-GB", "English (UK)"},
+            {"eo", "Esperanto"},
+            {"et", "Estonian"},
+            {"tl", "Filipino (Tagalog)"},
+            {"fi", "Finnish"},
+            {"fr", "French"},
+            {"fr-CA", "French (Canada)"},
+            {"gl", "Galician"},
+            {"ka", "Georgian"},
+            {"de", "German"},
+            {"el", "Greek"},
+            {"gu", "Gujarati"},
+            {"ht", "Haitian Creole"},
+            {"ha", "Hausa"},
+            {"he", "Hebrew"},
+            {"hi", "Hindi"},
+            {"hu", "Hungarian"},
+            {"is", "Icelandic"},
+            {"ig", "Igbo"},
+            {"id", "Indonesian"},
+            {"ga", "Irish"},
+            {"it", "Italian"},
+            {"ja", "Japanese"},
+            {"jv", "Javanese"},
+            {"kn", "Kannada"},
+            {"kk", "Kazakh"},
+            {"km", "Khmer"},
+            {"rw", "Kinyarwanda"},
+            {"ko", "Korean"},
+            {"ku", "Kurdish (Kurmanji)"},
+            {"ckb", "Kurdish (Sorani)"},
+            {"ky", "Kyrgyz"},
+            {"lo", "Lao"},
+            {"la", "Latin"},
+            {"lv", "Latvian"},
+            {"lt", "Lithuanian"},
+            {"lb", "Luxembourgish"},
+            {"mk", "Macedonian"},
+            {"mg", "Malagasy"},
+            {"ms", "Malay"},
+            {"ml", "Malayalam"},
+            {"mt", "Maltese"},
+            {"mi", "Maori"},
+            {"mr", "Marathi"},
+            {"mn", "Mongolian"},
+            {"ne", "Nepali"},
+            {"no", "Norwegian"},
+            {"or", "Odia (Oriya)"},
+            {"ps", "Pashto"},
+            {"fa", "Persian (Farsi)"},
+            {"pl", "Polish"},
+            {"pt-BR", "Portuguese (Brazil)"},
+            {"pt-PT", "Portuguese (Portugal)"},
+            {"pa", "Punjabi"},
+            {"ro", "Romanian"},
+            {"ru", "Russian"},
+            {"sm", "Samoan"},
+            {"gd", "Scottish Gaelic"},
+            {"sr", "Serbian"},
+            {"sr-Latn", "Serbian (Latin)"},
+            {"sn", "Shona"},
+            {"sd", "Sindhi"},
+            {"si", "Sinhala"},
+            {"sk", "Slovak"},
+            {"sl", "Slovenian"},
+            {"so", "Somali"},
+            {"es", "Spanish"},
+            {"es-419", "Spanish (Latin America)"},
+            {"su", "Sundanese"},
+            {"sw", "Swahili"},
+            {"sv", "Swedish"},
+            {"tg", "Tajik"},
+            {"ta", "Tamil"},
+            {"tt", "Tatar"},
+            {"te", "Telugu"},
+            {"th", "Thai"},
+            {"bo", "Tibetan"},
+            {"ti", "Tigrinya"},
+            {"tr", "Turkish"},
+            {"tk", "Turkmen"},
             {"uk", "Ukrainian"},
+            {"ur", "Urdu"},
+            {"ug", "Uyghur"},
+            {"uz", "Uzbek"},
+            {"vi", "Vietnamese"},
+            {"cy", "Welsh"},
+            {"xh", "Xhosa"},
+            {"yi", "Yiddish"},
+            {"yo", "Yoruba"},
+            {"zu", "Zulu"},
     };
     private static final Set<String> NON_TRANSLATABLE_LANGUAGES =
             new HashSet<>(Arrays.asList("und", "zxx", "qme", "qam", "qht", "qct", "qst", "art"));
@@ -639,11 +731,13 @@ public final class TranslatorConfig {
                 || counts.containsKey(Character.UnicodeScript.KATAKANA);
 
         String targetPrimary = primaryLanguage(targetLanguage);
-        Set<Character.UnicodeScript> targetScripts = LANGUAGE_SCRIPTS.get(targetPrimary);
+        Set<Character.UnicodeScript> targetScripts = scriptsForLanguage(targetLanguage);
         if (targetScripts == null) return false;
 
         // Japanese text containing Hiragana/Katakana is distinct from Chinese even if Han dominates.
-        if ("zh".equals(targetPrimary) && hasJapaneseKana && !isJapaneseExcluded(excludedLanguages)) {
+        if (("zh".equals(targetPrimary) || "yue".equals(targetPrimary))
+                && hasJapaneseKana
+                && !isJapaneseExcluded(excludedLanguages)) {
             return true;
         }
 
@@ -652,30 +746,63 @@ public final class TranslatorConfig {
             for (String excluded : excludedLanguages) {
                 String excludedPrimary = primaryLanguage(excluded);
                 // Do not let an excluded Chinese language suppress Japanese kana text.
-                if ("zh".equals(excludedPrimary) && hasJapaneseKana) continue;
-                Set<Character.UnicodeScript> scripts = LANGUAGE_SCRIPTS.get(excludedPrimary);
+                if (("zh".equals(excludedPrimary) || "yue".equals(excludedPrimary)) && hasJapaneseKana) continue;
+                // Do not let an excluded Japanese language suppress pure-Han Chinese text with no kana.
+                if ("ja".equals(excludedPrimary) && !hasJapaneseKana) continue;
+                Set<Character.UnicodeScript> scripts = scriptsForLanguage(excluded);
                 if (scripts != null) {
                     excludedScripts.addAll(scripts);
                 }
             }
         }
 
-        int targetScriptChars = 0;
-        int foreignNonExcludedChars = 0;
+        int foreignRawChars = 0;
+        long totalWeight = 0L;
+        long targetWeight = 0L;
+        long foreignWeight = 0L;
+        long excludedWeight = 0L;
         for (Map.Entry<Character.UnicodeScript, Integer> entry : counts.entrySet()) {
             Character.UnicodeScript script = entry.getKey();
             int count = entry.getValue();
+            long weighted = count * (long) scriptSemanticWeight(script);
+            totalWeight += weighted;
             if (targetScripts.contains(script)) {
-                targetScriptChars += count;
+                targetWeight += weighted;
             } else if (!excludedScripts.contains(script)) {
-                foreignNonExcludedChars += count;
+                foreignRawChars += count;
+                foreignWeight += weighted;
+            } else {
+                excludedWeight += weighted;
             }
         }
 
-        int nonForeignChars = total - foreignNonExcludedChars;
-        return foreignNonExcludedChars >= 2
-                && (foreignNonExcludedChars * 4L >= total
-                || (nonForeignChars == targetScriptChars && foreignNonExcludedChars >= targetScriptChars));
+        return foreignRawChars >= 2
+                && (foreignWeight * 4L >= totalWeight
+                || (excludedWeight == 0L && foreignWeight >= targetWeight));
+    }
+
+    static int scriptSemanticWeight(Character.UnicodeScript script) {
+        if (script == Character.UnicodeScript.HAN
+                || script == Character.UnicodeScript.HIRAGANA
+                || script == Character.UnicodeScript.KATAKANA
+                || script == Character.UnicodeScript.HANGUL) {
+            return 3;
+        }
+        return 1;
+    }
+
+    static Set<Character.UnicodeScript> scriptsForLanguage(String languageTag) {
+        if (languageTag == null || languageTag.trim().isEmpty()) return null;
+        Locale locale = Locale.forLanguageTag(languageTag.trim().replace('_', '-'));
+        String script = locale.getScript();
+        if ("Latn".equalsIgnoreCase(script)) return EnumSet.of(Character.UnicodeScript.LATIN);
+        if ("Cyrl".equalsIgnoreCase(script)) return EnumSet.of(Character.UnicodeScript.CYRILLIC);
+        if ("Arab".equalsIgnoreCase(script)) return EnumSet.of(Character.UnicodeScript.ARABIC);
+        if ("Hans".equalsIgnoreCase(script) || "Hant".equalsIgnoreCase(script)) {
+            return EnumSet.of(Character.UnicodeScript.HAN);
+        }
+        String primary = primaryLanguage(languageTag);
+        return primary.isEmpty() ? null : LANGUAGE_SCRIPTS.get(primary);
     }
 
     private static boolean isJapaneseExcluded(Set<String> excludedLanguages) {
@@ -692,12 +819,15 @@ public final class TranslatorConfig {
         for (String lang : Arrays.asList(
                 "en", "es", "fr", "de", "it", "pt", "nl", "pl", "tr", "vi", "id", "ms", "tl", "fil",
                 "sv", "da", "no", "nb", "nn", "fi", "cs", "sk", "hu", "ro", "hr", "sl", "ca", "eu",
-                "gl", "sq", "et", "lv", "lt", "is", "ga", "cy", "af", "sw", "la", "az", "uz", "ht"
+                "gl", "sq", "et", "lv", "lt", "is", "ga", "cy", "af", "sw", "la", "az", "uz", "ht",
+                "bs", "ceb", "eo", "gd", "ha", "haw", "hmn", "ig", "jv", "ku", "lb", "mg", "mi",
+                "mt", "ny", "rw", "sm", "sn", "so", "st", "su", "tk", "xh", "yo", "zu", "fy", "co",
+                "qu", "gn", "ay", "fo", "oc", "om", "ln", "lg", "ak", "ee", "ts", "bm", "ilo"
         )) {
             map.put(lang, latin);
         }
         Set<Character.UnicodeScript> cyrillic = EnumSet.of(Character.UnicodeScript.CYRILLIC);
-        for (String lang : Arrays.asList("ru", "uk", "bg", "sr", "be", "mk", "kk", "ky", "mn")) {
+        for (String lang : Arrays.asList("ru", "uk", "bg", "sr", "be", "mk", "kk", "ky", "mn", "tg", "tt")) {
             map.put(lang, cyrillic);
         }
         Set<Character.UnicodeScript> arabic = EnumSet.of(Character.UnicodeScript.ARABIC);
@@ -705,7 +835,7 @@ public final class TranslatorConfig {
             map.put(lang, arabic);
         }
         Set<Character.UnicodeScript> devanagari = EnumSet.of(Character.UnicodeScript.DEVANAGARI);
-        for (String lang : Arrays.asList("hi", "mr", "ne", "sa")) {
+        for (String lang : Arrays.asList("hi", "mr", "ne", "sa", "bho", "mai", "doi", "gom")) {
             map.put(lang, devanagari);
         }
         map.put("ja", EnumSet.of(
@@ -714,6 +844,7 @@ public final class TranslatorConfig {
                 Character.UnicodeScript.HAN
         ));
         map.put("zh", EnumSet.of(Character.UnicodeScript.HAN));
+        map.put("yue", EnumSet.of(Character.UnicodeScript.HAN));
         map.put("ko", EnumSet.of(Character.UnicodeScript.HANGUL));
         map.put("th", EnumSet.of(Character.UnicodeScript.THAI));
         map.put("el", EnumSet.of(Character.UnicodeScript.GREEK));
@@ -727,6 +858,7 @@ public final class TranslatorConfig {
         map.put("ml", EnumSet.of(Character.UnicodeScript.MALAYALAM));
         map.put("gu", EnumSet.of(Character.UnicodeScript.GUJARATI));
         map.put("pa", EnumSet.of(Character.UnicodeScript.GURMUKHI));
+        map.put("or", EnumSet.of(Character.UnicodeScript.ORIYA));
         map.put("ka", EnumSet.of(Character.UnicodeScript.GEORGIAN));
         map.put("hy", EnumSet.of(Character.UnicodeScript.ARMENIAN));
         map.put("my", EnumSet.of(Character.UnicodeScript.MYANMAR));
@@ -735,6 +867,9 @@ public final class TranslatorConfig {
         map.put("si", EnumSet.of(Character.UnicodeScript.SINHALA));
         map.put("am", EnumSet.of(Character.UnicodeScript.ETHIOPIC));
         map.put("ti", EnumSet.of(Character.UnicodeScript.ETHIOPIC));
+        map.put("bo", EnumSet.of(Character.UnicodeScript.TIBETAN));
+        map.put("dz", EnumSet.of(Character.UnicodeScript.TIBETAN));
+        map.put("dv", EnumSet.of(Character.UnicodeScript.THAANA));
         return Collections.unmodifiableMap(map);
     }
 
