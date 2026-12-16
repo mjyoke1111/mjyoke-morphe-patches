@@ -27,6 +27,7 @@ Stock-first. Every extra is opt-in, live, and reversible.
 <p>
   <a href="https://buymeacoffee.com/mjyoke1111"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee" /></a>
   <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/issues"><img src="https://img.shields.io/badge/report%20a%20bug-ef4444?style=for-the-badge&logo=github&logoColor=white" alt="Report a bug" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/network/members"><img src="https://img.shields.io/github/forks/mjyoke1111/mjyoke-morphe-patches?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks"></a>
 </p>
 
 </div>
@@ -321,8 +322,13 @@ Recent extension reliability and performance improvements across both patch sets
 | `Video.parseResolution` (200k timeline lookups) | 117.39 ms | 46.65 ms | **2.52x** |
 
 
-<br/>
+## Support
 
 <p align="center">
-  <a href="https://buymeacoffee.com/mjyoke1111"><b>☕ Buy me a coffee</b></a>
+  If <strong>MJYOKE Morphe Patches</strong> saves you time, consider supporting ongoing development:
+</p>
+<p align="center">
+  <a href="https://buymeacoffee.com/mjyoke1111" target="_blank" rel="noopener noreferrer">
+    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="48">
+  </a>
 </p>
