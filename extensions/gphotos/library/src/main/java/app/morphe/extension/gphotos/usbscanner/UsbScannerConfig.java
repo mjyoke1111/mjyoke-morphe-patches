@@ -18,6 +18,8 @@ import android.provider.MediaStore;
 import android.text.TextUtils;
 import android.util.Log;
 
+import app.morphe.extension.shared.patches.toolkit.ReflectionCache;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
@@ -405,13 +407,19 @@ public final class UsbScannerConfig {
     }
 
     public static List<String> parseConfiguredRoots(String raw) {
-        if (TextUtils.isEmpty(raw)) return Collections.emptyList();
+        if (isEmpty(raw)) return Collections.emptyList();
         Set<String> result = new LinkedHashSet<>();
-        for (String token : raw.split("[;\r\n]+")) {
-            if (token == null) continue;
-            String trimmed = token.trim();
-            if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
-                result.add(trimmed);
+        int len = raw.length();
+        int start = 0;
+        for (int i = 0; i <= len; i++) {
+            if (i == len || raw.charAt(i) == ';' || raw.charAt(i) == '\r' || raw.charAt(i) == '\n') {
+                if (i > start) {
+                    String trimmed = raw.substring(start, i).trim();
+                    if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                        result.add(trimmed);
+                    }
+                }
+                start = i + 1;
             }
         }
         return new ArrayList<>(result);
@@ -431,7 +439,7 @@ public final class UsbScannerConfig {
     }
 
     public static boolean isTemporaryOrHiddenFile(String fileName) {
-        if (TextUtils.isEmpty(fileName)) return true;
+        if (isEmpty(fileName)) return true;
         if (fileName.startsWith(".")) return true;
         String lower = fileName.toLowerCase(Locale.US);
         return lower.endsWith(".tmp")
@@ -442,7 +450,7 @@ public final class UsbScannerConfig {
     }
 
     public static boolean isIgnoredDirectoryName(String dirName, boolean isRootOfRemovableVolume) {
-        if (TextUtils.isEmpty(dirName)) return true;
+        if (isEmpty(dirName)) return true;
         String lower = dirName.toLowerCase(Locale.US);
         if (IGNORED_DIR_NAMES.contains(lower)) return true;
         if (dirName.startsWith(".")) return true;
@@ -467,7 +475,7 @@ public final class UsbScannerConfig {
         if (mapped != null) return mapped;
         mapped = VIDEO_EXT_TO_MIME.get(ext);
         if (mapped != null) return mapped;
-        if (!TextUtils.isEmpty(providedMimeType)
+        if (!isEmpty(providedMimeType)
                 && (providedMimeType.startsWith("image/") || providedMimeType.startsWith("video/"))) {
             return providedMimeType;
         }
@@ -480,7 +488,7 @@ public final class UsbScannerConfig {
      * Returns 0 if no recognizable timestamp pattern is present.
      */
     public static long parseDateFromFileName(String fileName) {
-        if (TextUtils.isEmpty(fileName)) return 0L;
+        if (isEmpty(fileName) || fileName.length() < 8 || !hasAtLeastNDigits(fileName, 8)) return 0L;
         try {
             Matcher m = PATTERN_DASHED_DT.matcher(fileName);
             if (m.find()) {
@@ -537,7 +545,7 @@ public final class UsbScannerConfig {
     }
 
     public static int computeBucketId(String parentDirPath) {
-        if (TextUtils.isEmpty(parentDirPath)) return 0;
+        if (isEmpty(parentDirPath)) return 0;
         String normalized = parentDirPath.replace('\\', '/');
         if (normalized.length() > 1 && normalized.endsWith("/")) {
             normalized = normalized.substring(0, normalized.length() - 1);
@@ -546,7 +554,7 @@ public final class UsbScannerConfig {
     }
 
     public static String computeBucketDisplayName(String parentDirPath) {
-        if (TextUtils.isEmpty(parentDirPath)) return "0";
+        if (isEmpty(parentDirPath)) return "0";
         String normalized = parentDirPath.replace('\\', '/');
         if (normalized.length() > 1 && normalized.endsWith("/")) {
             normalized = normalized.substring(0, normalized.length() - 1);
@@ -574,7 +582,7 @@ public final class UsbScannerConfig {
             boolean tagUsbFolder
     ) {
         String vol = sanitizeSegment(volumeIdRaw);
-        if (TextUtils.isEmpty(vol)) {
+        if (isEmpty(vol)) {
             vol = "USB";
         }
         boolean isPrimary = "primary".equalsIgnoreCase(vol);
@@ -619,14 +627,14 @@ public final class UsbScannerConfig {
     }
 
     public static String extractVolumeIdFromDocId(String docId) {
-        if (TextUtils.isEmpty(docId)) return "USB";
+        if (isEmpty(docId)) return "USB";
         int colon = docId.indexOf(':');
         String vol = colon > 0 ? docId.substring(0, colon) : docId;
         return sanitizeSegment(vol);
     }
 
     public static String extractSubPathFromDocId(String docId) {
-        if (TextUtils.isEmpty(docId)) return "";
+        if (isEmpty(docId)) return "";
         int colon = docId.indexOf(':');
         if (colon < 0 || colon >= docId.length() - 1) {
             return "";
@@ -654,11 +662,24 @@ public final class UsbScannerConfig {
 
     private static String sanitizeSegment(String s) {
         if (s == null) return "";
-        return s.replace(":", "").replace("/", "").replace("\\", "").trim();
+        int len = s.length();
+        StringBuilder sb = null;
+        for (int i = 0; i < len; i++) {
+            char c = s.charAt(i);
+            if (c == ':' || c == '/' || c == '\\') {
+                if (sb == null) {
+                    sb = new StringBuilder(len);
+                    sb.append(s, 0, i);
+                }
+            } else if (sb != null) {
+                sb.append(c);
+            }
+        }
+        return (sb != null ? sb.toString() : s).trim();
     }
 
     public static String computeRelativePath(String fullFilePath) {
-        if (TextUtils.isEmpty(fullFilePath)) return "DCIM/Camera/";
+        if (isEmpty(fullFilePath)) return "DCIM/Camera/";
         String normalized = fullFilePath.replace('\\', '/');
         int lastSlash = normalized.lastIndexOf('/');
         if (lastSlash <= 0) return "DCIM/";
@@ -775,19 +796,26 @@ public final class UsbScannerConfig {
         try {
             SharedPreferences prefs = getPrefs(context);
             String raw = prefs.getString(KEY_CUSTOM_SAF_URIS, "");
-            if (!TextUtils.isEmpty(raw)) {
+            if (!isEmpty(raw)) {
                 Set<String> validStrs = new LinkedHashSet<>();
                 for (Uri u : validPersisted) validStrs.add(u.toString());
                 Set<String> kept = new LinkedHashSet<>();
                 boolean pruned = false;
-                for (String part : raw.split("\n")) {
-                    String trimmed = part.trim();
-                    if (trimmed.isEmpty()) continue;
-                    if (validStrs.contains(trimmed)) {
-                        kept.add(trimmed);
-                    } else {
-                        pruned = true;
+                int len = raw.length();
+                int start = 0;
+                while (start <= len) {
+                    int nl = raw.indexOf('\n', start);
+                    int end = nl >= 0 ? nl : len;
+                    String trimmed = raw.substring(start, end).trim();
+                    if (!trimmed.isEmpty()) {
+                        if (validStrs.contains(trimmed)) {
+                            kept.add(trimmed);
+                        } else {
+                            pruned = true;
+                        }
                     }
+                    if (nl < 0) break;
+                    start = nl + 1;
                 }
                 if (pruned) {
                     prefs.edit().putString(KEY_CUSTOM_SAF_URIS, TextUtils.join("\n", kept)).apply();
@@ -803,12 +831,7 @@ public final class UsbScannerConfig {
         if (context == null || treeUri == null) return;
         SharedPreferences prefs = getPrefs(context);
         Set<String> uris = new LinkedHashSet<>();
-        String existing = prefs.getString(KEY_CUSTOM_SAF_URIS, "");
-        if (!TextUtils.isEmpty(existing)) {
-            for (String s : existing.split("\n")) {
-                if (!s.trim().isEmpty()) uris.add(s.trim());
-            }
-        }
+        addTrimmedLines(prefs.getString(KEY_CUSTOM_SAF_URIS, ""), uris, null);
         uris.add(treeUri.toString());
         prefs.edit().putString(KEY_CUSTOM_SAF_URIS, TextUtils.join("\n", uris)).apply();
         invalidateCache();
@@ -826,15 +849,7 @@ public final class UsbScannerConfig {
         try {
             SharedPreferences prefs = getPrefs(context);
             Set<String> uris = new LinkedHashSet<>();
-            String existing = prefs.getString(KEY_CUSTOM_SAF_URIS, "");
-            if (!TextUtils.isEmpty(existing)) {
-                for (String s : existing.split("\n")) {
-                    String t = s.trim();
-                    if (!t.isEmpty() && !t.equals(treeUri.toString())) {
-                        uris.add(t);
-                    }
-                }
-            }
+            addTrimmedLines(prefs.getString(KEY_CUSTOM_SAF_URIS, ""), uris, treeUri.toString());
             prefs.edit().putString(KEY_CUSTOM_SAF_URIS, TextUtils.join("\n", uris)).apply();
         } catch (Throwable ignored) {
         }
@@ -842,7 +857,7 @@ public final class UsbScannerConfig {
     }
 
     public static void addCustomScanRoot(Context context, String path) {
-        if (context == null || TextUtils.isEmpty(path)) return;
+        if (context == null || isEmpty(path)) return;
         SharedPreferences prefs = getPrefs(context);
         Set<String> roots = new LinkedHashSet<>(getCustomRootStrings(prefs));
         roots.add(path.trim());
@@ -851,7 +866,7 @@ public final class UsbScannerConfig {
     }
 
     public static void removeCustomScanRoot(Context context, String path) {
-        if (context == null || TextUtils.isEmpty(path)) return;
+        if (context == null || isEmpty(path)) return;
         SharedPreferences prefs = getPrefs(context);
         Set<String> roots = new LinkedHashSet<>(getCustomRootStrings(prefs));
         roots.remove(path.trim());
@@ -862,14 +877,40 @@ public final class UsbScannerConfig {
     public static List<String> getCustomRootStrings(SharedPreferences prefs) {
         List<String> list = new ArrayList<>();
         if (prefs == null) return list;
-        String raw = prefs.getString(KEY_CUSTOM_ROOTS, "");
-        if (!TextUtils.isEmpty(raw)) {
-            for (String line : raw.split("\n")) {
-                String trimmed = line.trim();
-                if (!trimmed.isEmpty()) list.add(trimmed);
+        addTrimmedLines(prefs.getString(KEY_CUSTOM_ROOTS, ""), list, null);
+        return list;
+    }
+
+    private static boolean isEmpty(CharSequence s) {
+        return s == null || s.length() == 0;
+    }
+
+    private static boolean hasAtLeastNDigits(String s, int required) {
+        int count = 0;
+        for (int i = 0, len = s.length(); i < len; i++) {
+            char c = s.charAt(i);
+            if (c >= '0' && c <= '9') {
+                count++;
+                if (count >= required) return true;
             }
         }
-        return list;
+        return false;
+    }
+
+    private static void addTrimmedLines(String raw, java.util.Collection<String> dest, String excludeExact) {
+        if (isEmpty(raw)) return;
+        int len = raw.length();
+        int start = 0;
+        while (start <= len) {
+            int nl = raw.indexOf('\n', start);
+            int end = nl >= 0 ? nl : len;
+            String trimmed = raw.substring(start, end).trim();
+            if (!trimmed.isEmpty() && (excludeExact == null || !trimmed.equals(excludeExact))) {
+                dest.add(trimmed);
+            }
+            if (nl < 0) break;
+            start = nl + 1;
+        }
     }
 
     /**
@@ -937,11 +978,7 @@ public final class UsbScannerConfig {
                 StorageManager sm = (StorageManager) context.getSystemService(Context.STORAGE_SERVICE);
                 if (sm != null) {
                     List<StorageVolume> svList = sm.getStorageVolumes();
-                    Method getDirMethod = null;
-                    try {
-                        getDirMethod = StorageVolume.class.getMethod("getDirectory");
-                    } catch (NoSuchMethodException ignored) {
-                    }
+                    Method getDirMethod = ReflectionCache.getMethodOrNull(StorageVolume.class, "getDirectory");
                     Method getPathMethod = (getDirMethod == null && Build.VERSION.SDK_INT < 30)
                             ? resolveLegacyStorageVolumeGetPath()
                             : null;
@@ -1019,13 +1056,7 @@ public final class UsbScannerConfig {
 
     @SuppressLint({"DiscouragedPrivateApi", "SoonBlockedPrivateApi"})
     private static Method resolveLegacyStorageVolumeGetPath() {
-        try {
-            Method m = StorageVolume.class.getDeclaredMethod("getPath");
-            m.setAccessible(true);
-            return m;
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return ReflectionCache.getDeclaredMethodOrNull(StorageVolume.class, "getPath");
     }
 
     /**

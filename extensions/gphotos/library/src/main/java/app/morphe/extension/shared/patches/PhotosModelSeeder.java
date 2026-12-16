@@ -53,7 +53,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.Switch;
 import android.graphics.drawable.Drawable;
-import java.util.Locale;
 
 public final class PhotosModelSeeder {
     public static boolean isPatchIncluded() { return false; }
@@ -79,6 +78,12 @@ public final class PhotosModelSeeder {
         "pfdrff_v2_gpu.tflite.enc",
         "pfpfd_v2.tflite.enc",
         "pfdmtw_v2.tflite.enc"
+    };
+
+    private static final String[] LOW_TIER_SOC_KEYWORDS = {
+        "sm6225", "sm6125", "sm6115", "sm4250", "sm4350",
+        "bengal", "khaje", "trinket", "monaco",
+        "sapphire", "sapphiren", "spes", "spesn", "topaz", "tapas"
     };
 
     private static volatile Boolean sIsLowTierGpu = null;
@@ -126,13 +131,7 @@ public final class PhotosModelSeeder {
                 ? Build.SOC_MODEL.toLowerCase(Locale.ROOT)
                 : "";
 
-        List<String> lowTierKeywords = Arrays.asList(
-            "sm6225", "sm6125", "sm6115", "sm4250", "sm4350",
-            "bengal", "khaje", "trinket", "monaco",
-            "sapphire", "sapphiren", "spes", "spesn", "topaz", "tapas"
-        );
-
-        for (String kw : lowTierKeywords) {
+        for (String kw : LOW_TIER_SOC_KEYWORDS) {
             if (board.contains(kw) || hardware.contains(kw) || socModel.contains(kw)) {
                 final String matched = kw;
                 Logger.printInfo(() -> "PhotosModelSeeder: Low-tier SoC matched keyword '" + matched +
@@ -683,6 +682,7 @@ public final class PhotosModelSeeder {
     private static volatile Map<String, String> sCachedFileToSha = null;
     private static volatile Map<String, String> sCachedUrlToFile = null;
     private static volatile Map<String, String> sCachedFileToUrl = null;
+    private static volatile Map<String, List<ModelEntry>> sCachedAllGroups = null;
 
     public static Map<String, String> parseShaToFileMapping() {
         Map<String, String> cached = sCachedShaToFile;
@@ -755,6 +755,9 @@ public final class PhotosModelSeeder {
     }
 
     public static Map<String, List<ModelEntry>> parseAllGroupsFromManifests() {
+        Map<String, List<ModelEntry>> cached = sCachedAllGroups;
+        if (cached != null) return cached;
+
         Map<String, List<ModelEntry>> groupMap = new LinkedHashMap<>();
         Map<String, String> shaToFile = parseShaToFileMapping();
         String groupsXml = MddManifests.MANIFESTS.get(MDD_GROUPS_XML);
@@ -816,11 +819,13 @@ public final class PhotosModelSeeder {
                 }
 
                 if (!entries.isEmpty()) {
-                    groupMap.put(groupName, entries);
+                    groupMap.put(groupName, Collections.unmodifiableList(entries));
                 }
             } catch (Exception ignored) {}
         }
-        return groupMap;
+        Map<String, List<ModelEntry>> snapshot = Collections.unmodifiableMap(groupMap);
+        sCachedAllGroups = snapshot;
+        return snapshot;
     }
 
     private static final String STOCK_PACKAGE = "com.google.android.apps.photos";
@@ -885,15 +890,12 @@ public final class PhotosModelSeeder {
             try {
                 String content = readFileToString(xml);
                 Matcher m = MDD_XML_STRING_ENTRY_PATTERN.matcher(content);
-                if (!m.find()) {
-                    continue; // Skip files without <string name="..."> entries (e.g. metadata with only ints/booleans)
-                }
-                m.reset();
-
+                boolean hasEntries = false;
                 boolean changed = false;
                 Map<String, String> deduplicated = new LinkedHashMap<>();
 
                 while (m.find()) {
+                    hasEntries = true;
                     String rawKeyB64 = m.group(1);
                     String rawValB64 = m.group(2);
 
@@ -922,6 +924,9 @@ public final class PhotosModelSeeder {
                         changed = true;
                     }
                     deduplicated.put(patchedKeyB64, patchedValB64);
+                }
+                if (!hasEntries) {
+                    continue; // Skip files without <string name="..."> entries (e.g. metadata with only ints/booleans)
                 }
 
                 if (changed || deduplicated.size() < countXmlEntries(content)) {
@@ -956,22 +961,22 @@ public final class PhotosModelSeeder {
 
             if (STOCK_PACKAGE.equals(targetPackageName)) {
                 if (decodedStr.contains(MORPHE_PACKAGE)) {
-                    decodedStr = decodedStr.replace(MORPHE_PACKAGE, STOCK_PACKAGE);
+                    decodedStr = replaceLiteral(decodedStr, MORPHE_PACKAGE, STOCK_PACKAGE);
                     modified = true;
                 }
             } else if (MORPHE_PACKAGE.equals(targetPackageName)) {
                 if (decodedStr.contains(STOCK_PACKAGE)) {
-                    decodedStr = decodedStr.replace(STOCK_PACKAGE, MORPHE_PACKAGE);
+                    decodedStr = replaceLiteral(decodedStr, STOCK_PACKAGE, MORPHE_PACKAGE);
                     modified = true;
                 }
             } else {
                 if (targetPackageName.length() == STOCK_PACKAGE.length()) {
                     if (decodedStr.contains(MORPHE_PACKAGE)) {
-                        decodedStr = decodedStr.replace(MORPHE_PACKAGE, targetPackageName);
+                        decodedStr = replaceLiteral(decodedStr, MORPHE_PACKAGE, targetPackageName);
                         modified = true;
                     }
                     if (decodedStr.contains(STOCK_PACKAGE)) {
-                        decodedStr = decodedStr.replace(STOCK_PACKAGE, targetPackageName);
+                        decodedStr = replaceLiteral(decodedStr, STOCK_PACKAGE, targetPackageName);
                         modified = true;
                     }
                 }
@@ -986,6 +991,21 @@ public final class PhotosModelSeeder {
             }
         } catch (Throwable ignored) {}
         return b64;
+    }
+
+    private static String replaceLiteral(String text, String target, String replacement) {
+        int idx = text.indexOf(target);
+        if (idx < 0) return text;
+        StringBuilder sb = new StringBuilder(text.length());
+        int start = 0;
+        int targetLen = target.length();
+        while (idx >= 0) {
+            sb.append(text, start, idx).append(replacement);
+            start = idx + targetLen;
+            idx = text.indexOf(target, start);
+        }
+        sb.append(text, start, text.length());
+        return sb.toString();
     }
 
     private static int countXmlEntries(String content) {
@@ -1675,6 +1695,6 @@ public final class PhotosModelSeeder {
         if (lower.contains("unblur") || lower.contains("mochi") || lower.contains("psyduck")) return "Photo Unblur & Fix";
         if (lower.contains("cubelut") || lower.contains("grainy") || lower.contains("light_leak") || lower.contains("tonefix")) return "Real Film & Texture Looks";
         if (lower.contains("template") || lower.contains("collage")) return "Collage & Layout Engine";
-        return raw.replace("_", " ");
+        return raw.replace('_', ' ');
     }
 }

@@ -305,6 +305,23 @@ public class StorageScanner {
         }
     }
 
+    private static final Pattern GPHOTOS_DB_FILENAME_PATTERN = Pattern.compile("gphotos(\\d+)\\.db");
+
+    /**
+     * Parses the numeric account ID from a Google Photos database filename (e.g. {@code gphotos1.db}),
+     * or returns {@code -1} if {@code filename} does not match.
+     */
+    public static int parseAccountIdFromDbFilename(String filename) {
+        if (filename == null || filename.isEmpty()) return -1;
+        Matcher m = GPHOTOS_DB_FILENAME_PATTERN.matcher(filename);
+        if (!m.matches()) return -1;
+        try {
+            return Integer.parseInt(m.group(1));
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
     public static List<AccountInfo> getAvailableAccounts(Context context) {
         List<AccountInfo> accounts = new ArrayList<>();
         try {
@@ -324,14 +341,13 @@ public class StorageScanner {
         if (accounts.isEmpty()) {
             File dbDir = context.getDatabasePath("gphotos1.db").getParentFile();
             if (dbDir != null && dbDir.exists()) {
-                File[] dbs = dbDir.listFiles((dir, name) -> name.matches("gphotos\\d+\\.db"));
+                File[] dbs = dbDir.listFiles((dir, name) -> parseAccountIdFromDbFilename(name) >= 0);
                 if (dbs != null) {
                     for (File f : dbs) {
-                        String name = f.getName().replace("gphotos", "").replace(".db", "");
-                        try {
-                            int id = Integer.parseInt(name);
+                        int id = parseAccountIdFromDbFilename(f.getName());
+                        if (id >= 0) {
                             accounts.add(new AccountInfo(id, "Account " + id, f.getAbsolutePath(), ""));
-                        } catch (Throwable ignored) {}
+                        }
                     }
                 }
             }
@@ -379,10 +395,217 @@ public class StorageScanner {
         return accounts.get(0);
     }
 
+    private static SQLiteDatabase openDatabaseWal(String dbPath, boolean readOnly) {
+        int flags = (readOnly ? SQLiteDatabase.OPEN_READONLY : SQLiteDatabase.OPEN_READWRITE)
+                | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING;
+        return SQLiteDatabase.openDatabase(dbPath, null, flags);
+    }
+
+    private static SQLiteDatabase openAccountDb(Context context, int accountId, boolean readOnly) {
+        if (context == null) return null;
+        File f = context.getDatabasePath("gphotos" + accountId + ".db");
+        if (f == null || !f.exists()) return null;
+        return openDatabaseWal(f.getAbsolutePath(), readOnly);
+    }
+
+    private static void closeQuietly(SQLiteDatabase db) {
+        if (db != null) {
+            try { db.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void execPragmaQuietly(SQLiteDatabase db, String pragmaSql) {
+        if (db == null) return;
+        try (Cursor c = db.rawQuery(pragmaSql, null)) {
+            if (c != null) c.moveToFirst();
+        } catch (Throwable ignored) {}
+    }
+
+    private static boolean queryExists(SQLiteDatabase db, String sql, String[] args) {
+        if (db == null) return false;
+        try (Cursor c = db.rawQuery(sql, args)) {
+            return c != null && c.moveToFirst();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static String queryFirstString(SQLiteDatabase db, String sql, String[] args) {
+        if (db == null) return null;
+        try (Cursor c = db.rawQuery(sql, args)) {
+            if (c != null && c.moveToFirst()) {
+                return c.getString(0);
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static int queryFirstInt(SQLiteDatabase db, String sql, String[] args, int defaultValue) {
+        if (db == null) return defaultValue;
+        try (Cursor c = db.rawQuery(sql, args)) {
+            if (c != null && c.moveToFirst()) {
+                return c.getInt(0);
+            }
+        } catch (Throwable ignored) {}
+        return defaultValue;
+    }
+
+    private static long queryFirstLong(SQLiteDatabase db, String sql, String[] args, long defaultValue) {
+        if (db == null) return defaultValue;
+        try (Cursor c = db.rawQuery(sql, args)) {
+            if (c != null && c.moveToFirst()) {
+                return c.getLong(0);
+            }
+        } catch (Throwable ignored) {}
+        return defaultValue;
+    }
+
+    private static String resolveFirstExistingColumn(SQLiteDatabase db, String table, String... candidates) {
+        for (String col : candidates) {
+            if (hasColumn(db, table, col)) return col;
+        }
+        return null;
+    }
+
+    private static String buildCaptionExpr(SQLiteDatabase db, String table) {
+        boolean hasCap = hasColumn(db, table, "caption");
+        boolean hasUserCap = hasColumn(db, table, "user_specified_caption");
+        if (hasCap && hasUserCap) {
+            return "COALESCE(NULLIF(user_specified_caption, ''), caption, '')";
+        }
+        if (hasUserCap) {
+            return "COALESCE(user_specified_caption, '')";
+        }
+        if (hasCap) {
+            return "COALESCE(caption, '')";
+        }
+        return "''";
+    }
+
+    private static String buildMediaKeyExpr(SQLiteDatabase db, String table) {
+        if (hasColumn(db, table, "remote_media_key")) {
+            return "COALESCE(NULLIF(remote_media_key, ''), media_key)";
+        }
+        return hasColumn(db, table, "media_key") ? "media_key" : "dedup_key";
+    }
+
+    /** Parameterized SQL {@code WHERE} predicate and bound arguments. */
+    public static final class SqlWhere {
+        public final String clause;
+        public final String[] args;
+
+        public SqlWhere(String clause, String[] args) {
+            this.clause = clause;
+            this.args = args;
+        }
+    }
+
+    /**
+     * Builds a parameterized {@code WHERE} clause matching a {@code remote_media} row by
+     * {@code dedup_key} and/or {@code media_key}/{@code remote_media_key}.
+     */
+    public static SqlWhere buildRemoteKeyWhere(String dedupKey, String mediaKey,
+                                               boolean hasMediaKeyCol, boolean hasRemoteMediaKeyCol) {
+        boolean hasDedup = dedupKey != null && !dedupKey.isEmpty();
+        boolean hasDistinctMedia = mediaKey != null && !mediaKey.isEmpty() && !mediaKey.equals(dedupKey);
+        if (hasDedup) {
+            if (hasDistinctMedia) {
+                if (hasRemoteMediaKeyCol && hasMediaKeyCol) {
+                    return new SqlWhere("(dedup_key = ? OR media_key = ? OR remote_media_key = ?)",
+                            new String[]{dedupKey, mediaKey, mediaKey});
+                }
+                if (hasRemoteMediaKeyCol) {
+                    return new SqlWhere("(dedup_key = ? OR remote_media_key = ?)",
+                            new String[]{dedupKey, mediaKey});
+                }
+                if (hasMediaKeyCol) {
+                    return new SqlWhere("(dedup_key = ? OR media_key = ?)",
+                            new String[]{dedupKey, mediaKey});
+                }
+            }
+            return new SqlWhere("dedup_key = ?", new String[]{dedupKey});
+        }
+        if (mediaKey != null && !mediaKey.isEmpty()) {
+            if (hasRemoteMediaKeyCol && hasMediaKeyCol) {
+                return new SqlWhere("(media_key = ? OR remote_media_key = ?)",
+                        new String[]{mediaKey, mediaKey});
+            }
+            if (hasRemoteMediaKeyCol) {
+                return new SqlWhere("remote_media_key = ?", new String[]{mediaKey});
+            }
+            return new SqlWhere("media_key = ?", new String[]{mediaKey});
+        }
+        return null;
+    }
+
+    /**
+     * Builds a parameterized {@code WHERE} clause matching a {@code media} table row by
+     * {@code dedup_key} and/or {@code canonical_media_key}.
+     */
+    public static SqlWhere buildMediaTableKeyWhere(String dedupKey, String mediaKey, boolean hasCanonicalCol) {
+        boolean hasDedup = dedupKey != null && !dedupKey.isEmpty();
+        boolean hasDistinctMedia = mediaKey != null && !mediaKey.isEmpty() && !mediaKey.equals(dedupKey);
+        if (hasDedup) {
+            if (hasCanonicalCol && hasDistinctMedia) {
+                return new SqlWhere("(dedup_key = ? OR canonical_media_key = ?)",
+                        new String[]{dedupKey, mediaKey});
+            }
+            return new SqlWhere("dedup_key = ?", new String[]{dedupKey});
+        }
+        if (hasCanonicalCol && mediaKey != null && !mediaKey.isEmpty()) {
+            return new SqlWhere("canonical_media_key = ?", new String[]{mediaKey});
+        }
+        return null;
+    }
+
+    /** Appends an {@code IN (?,?...)} clause and adds {@code values} to {@code args} when non-empty. */
+    public static void appendInClause(StringBuilder where, List<String> args,
+                                      String prefix, List<String> values, String suffix) {
+        if (where == null || args == null || values == null || values.isEmpty()) return;
+        where.append(prefix).append(buildPlaceholders(values.size())).append(suffix);
+        args.addAll(values);
+    }
+
+    /** Evaluates an in-memory include/exclude regex filter; returns {@code true} if the item passes. */
+    public static boolean matchesPatternFilter(Pattern pattern, String value, String matchType) {
+        if (pattern == null) return true;
+        boolean matches = pattern.matcher(value != null ? value : "").find();
+        if ("exclude".equals(matchType) && matches) return false;
+        if ("include".equals(matchType) && !matches) return false;
+        return true;
+    }
+
+    /** Splits a comma-delimited parameter string into trimmed, non-empty tokens without regex overhead. */
+    public static List<String> parseCommaDelimitedKeys(String param) {
+        if (param == null || param.isEmpty()) return Collections.emptyList();
+        List<String> keys = new ArrayList<>();
+        int start = 0;
+        int len = param.length();
+        while (start <= len) {
+            int comma = param.indexOf(',', start);
+            int end = comma >= 0 ? comma : len;
+            String token = param.substring(start, end).trim();
+            if (!token.isEmpty()) {
+                keys.add(token);
+            }
+            if (comma < 0) break;
+            start = comma + 1;
+        }
+        return keys;
+    }
+
+    /** Trims a media key candidate and rejects empty or {@code local:} identifiers. */
+    public static String sanitizeRemoteMediaKey(String rawKey) {
+        if (rawKey == null) return null;
+        String trimmed = rawKey.trim();
+        if (trimmed.isEmpty() || trimmed.startsWith("local:")) return null;
+        return trimmed;
+    }
+
     private static void tuneDatabasePerformance(SQLiteDatabase db) {
         if (db == null) return;
-        try (Cursor c = db.rawQuery("PRAGMA cache_size = -8000", null)) { if (c != null) c.moveToFirst(); } catch (Throwable ignored) {}
-        try (Cursor c = db.rawQuery("PRAGMA temp_store = MEMORY", null)) { if (c != null) c.moveToFirst(); } catch (Throwable ignored) {}
+        execPragmaQuietly(db, "PRAGMA cache_size = -8000");
+        execPragmaQuietly(db, "PRAGMA temp_store = MEMORY");
     }
 
     private static final java.util.Set<String> sArchiveCheckedAccounts = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
@@ -390,13 +613,9 @@ public class StorageScanner {
     public static void ensureArchiveSyncTriggers(SQLiteDatabase db) {
         if (db == null || !hasTable(db, "remote_media") || !hasTable(db, "media") || !hasTable(db, "collections")) return;
         try {
-            boolean hasTrigger = false;
-            try (Cursor c = db.rawQuery("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_main_library_sync' LIMIT 1", null)) {
-                if (c != null && c.moveToFirst()) {
-                    hasTrigger = true;
-                }
-            } catch (Throwable ignored) {}
-            if (hasTrigger) return;
+            if (queryExists(db, "SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_main_library_sync' LIMIT 1", null)) {
+                return;
+            }
 
             db.execSQL("DROP TRIGGER IF EXISTS trg_main_archive;");
             db.execSQL("DROP TRIGGER IF EXISTS trg_album_insert_archive;");
@@ -489,7 +708,7 @@ public class StorageScanner {
         new Thread(() -> {
             SQLiteDatabase db = null;
             try {
-                db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+                db = openDatabaseWal(dbFile.getAbsolutePath(), false);
                 ensureArchiveSyncTriggers(db);
                 if (hasTable(db, "remote_media") && hasTable(db, "media") && hasTable(db, "collections")) {
                     db.beginTransactionNonExclusive();
@@ -527,9 +746,7 @@ public class StorageScanner {
                 }
             } catch (Throwable ignored) {
             } finally {
-                if (db != null) {
-                    try { db.close(); } catch (Throwable ignored) {}
-                }
+                closeQuietly(db);
             }
         }, "morphe-archive-consistency").start();
     }
@@ -551,13 +768,13 @@ public class StorageScanner {
 
     public static StorageBreakdown getStorageSummary(AccountInfo account) {
         StorageBreakdown b = new StorageBreakdown();
-        if (account == null) return b;
+        if (account == null || account.dbPath == null) return b;
         File dbFile = new File(account.dbPath);
         if (!dbFile.exists()) return b;
 
         SQLiteDatabase db = null;
         try {
-            db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+            db = openDatabaseWal(dbFile.getAbsolutePath(), true);
             tuneDatabasePerformance(db);
             String table = hasTable(db, "remote_media") ? "remote_media" : "media";
             if (!hasTable(db, table)) return b;
@@ -596,22 +813,20 @@ public class StorageScanner {
         } catch (Throwable t) {
             SafeLog.e("morphe: StorageScanner", "getStorageSummary error: " + t.getMessage(), t);
         } finally {
-            if (db != null) {
-                try { db.close(); } catch (Throwable ignored) {}
-            }
+            closeQuietly(db);
         }
         return b;
     }
 
     public static List<AlbumInfo> getAvailableAlbums(AccountInfo account) {
         List<AlbumInfo> albums = new ArrayList<>();
-        if (account == null) return albums;
+        if (account == null || account.dbPath == null) return albums;
         File dbFile = new File(account.dbPath);
         if (!dbFile.exists()) return albums;
 
         SQLiteDatabase db = null;
         try {
-            db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+            db = openDatabaseWal(dbFile.getAbsolutePath(), true);
             tuneDatabasePerformance(db);
             Map<String, AlbumInfo> albumMap = new LinkedHashMap<>();
 
@@ -682,9 +897,7 @@ public class StorageScanner {
         } catch (Throwable t) {
             Logger.printException(() -> "Error fetching albums", t);
         } finally {
-            if (db != null) {
-                try { db.close(); } catch (Throwable ignored) {}
-            }
+            closeQuietly(db);
         }
         return albums;
     }
@@ -700,9 +913,33 @@ public class StorageScanner {
         }
     }
 
+    private static MediaItem readMediaItemFromCursor(Cursor c, String dedupKey, String filename,
+                                                     String remoteUrlOverride, String caption) {
+        return new MediaItem(
+                dedupKey,
+                c.getString(1),
+                filename,
+                c.getLong(3),
+                c.getLong(4),
+                c.getLong(5),
+                remoteUrlOverride != null ? remoteUrlOverride : c.getString(6),
+                c.getLong(7),
+                c.getInt(8),
+                c.getInt(9),
+                c.getLong(10),
+                c.getInt(11) == 1,
+                c.getInt(12) == 1,
+                c.getInt(13) == 1,
+                c.getString(14),
+                c.getDouble(15),
+                c.getDouble(16),
+                caption
+        );
+    }
+
     public static List<MediaItem> queryMedia(AccountInfo account, FilterCriteria crit) {
         List<MediaItem> items = new ArrayList<>();
-        if (account == null || crit == null) return items;
+        if (account == null || account.dbPath == null || crit == null) return items;
         File dbFile = new File(account.dbPath);
         if (!dbFile.exists()) return items;
 
@@ -715,7 +952,7 @@ public class StorageScanner {
 
         SQLiteDatabase db = null;
         try {
-            db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+            db = openDatabaseWal(dbFile.getAbsolutePath(), true);
             tuneDatabasePerformance(db);
             String targetTable = "remote_media";
             if (crit.source == SourceType.SHARED) {
@@ -782,13 +1019,7 @@ public class StorageScanner {
                         where.append(" AND (trash_timestamp IS NULL OR trash_timestamp = 0)");
                     }
                     if (!crit.albumsInclude.isEmpty()) {
-                        where.append(" AND collection_id IN (");
-                        for (int i = 0; i < crit.albumsInclude.size(); i++) {
-                            if (i > 0) where.append(",");
-                            where.append("?");
-                            args.add(crit.albumsInclude.get(i));
-                        }
-                        where.append(")");
+                        appendInClause(where, args, " AND collection_id IN (", crit.albumsInclude, ")");
                     } else {
                         // In Google Photos Toolkit, selecting Albums source requires picking album(s)
                         return items;
@@ -818,21 +1049,9 @@ public class StorageScanner {
 
             // Exclude albums
             if (!crit.albumsExclude.isEmpty()) {
-                where.append(" AND (collection_id IS NULL OR collection_id NOT IN (");
-                for (int i = 0; i < crit.albumsExclude.size(); i++) {
-                    if (i > 0) where.append(",");
-                    where.append("?");
-                    args.add(crit.albumsExclude.get(i));
-                }
-                where.append("))");
+                appendInClause(where, args, " AND (collection_id IS NULL OR collection_id NOT IN (", crit.albumsExclude, "))");
                 if ("remote_media".equals(targetTable) && hasTable(db, "shared_media")) {
-                    where.append(" AND dedup_key NOT IN (SELECT dedup_key FROM shared_media WHERE collection_id IN (");
-                    for (int i = 0; i < crit.albumsExclude.size(); i++) {
-                        if (i > 0) where.append(",");
-                        where.append("?");
-                        args.add(crit.albumsExclude.get(i));
-                    }
-                    where.append("))");
+                    appendInClause(where, args, " AND dedup_key NOT IN (SELECT dedup_key FROM shared_media WHERE collection_id IN (", crit.albumsExclude, "))");
                 }
             }
 
@@ -992,22 +1211,8 @@ public class StorageScanner {
 
             String latExpr = hasLat ? "latitude" : "0.0";
             String lonExpr = hasLon ? "longitude" : "0.0";
-            boolean hasCaption = hasColumn(db, targetTable, "caption");
-            boolean hasUserCaption = hasColumn(db, targetTable, "user_specified_caption");
-            String captionExpr;
-            if (hasCaption && hasUserCaption) {
-                captionExpr = "COALESCE(NULLIF(user_specified_caption, ''), caption, '')";
-            } else if (hasUserCaption) {
-                captionExpr = "COALESCE(user_specified_caption, '')";
-            } else if (hasCaption) {
-                captionExpr = "COALESCE(caption, '')";
-            } else {
-                captionExpr = "''";
-            }
-
-            String mediaKeyExpr = hasColumn(db, targetTable, "remote_media_key")
-                    ? "COALESCE(NULLIF(remote_media_key, ''), media_key)"
-                    : (hasColumn(db, targetTable, "media_key") ? "media_key" : "dedup_key");
+            String captionExpr = buildCaptionExpr(db, targetTable);
+            String mediaKeyExpr = buildMediaKeyExpr(db, targetTable);
             String remoteUrlExpr = hasColumn(db, targetTable, "remote_url")
                     ? "remote_url"
                     : (hasColumn(db, targetTable, "private_file_path") ? "private_file_path" : "''");
@@ -1035,74 +1240,27 @@ public class StorageScanner {
             Pattern fileNamePat = getCachedPattern(crit.fileNameRegex);
             Pattern descPat = getCachedPattern(crit.descriptionRegex);
 
+            boolean cloudTable = "remote_media".equals(targetTable)
+                    || "shared_media".equals(targetTable)
+                    || "remote_locked_media".equals(targetTable);
+            boolean localLockedTable = "account_local_locked_media".equals(targetTable);
+
             try (Cursor c = db.rawQuery(sql, args.toArray(new String[0]))) {
                 tuneScanCursorWindow(c);
                 if (c != null) {
-                    final int cDedupKey = 0;
-                    final int cMediaKey = 1;
-                    final int cFilename = 2;
-                    final int cSizeBytes = 3;
-                    final int cQuotaBytes = 4;
-                    final int cCaptureTimestamp = 5;
-                    final int cRemoteUrl = 6;
-                    final int cTrashTimestamp = 7;
-                    final int cWidth = 8;
-                    final int cHeight = 9;
-                    final int cDuration = 10;
-                    final int cIsArchived = 11;
-                    final int cIsFavorite = 12;
-                    final int cIsMicroVideo = 13;
-                    final int cMimeType = 14;
-                    final int cLatitude = 15;
-                    final int cLongitude = 16;
-                    final int cCaption = 17;
-
                     while (c.moveToNext()) {
-                        String filename = c.getString(cFilename);
-                        String caption = c.getString(cCaption);
+                        String filename = c.getString(2);
+                        String caption = c.getString(17);
 
-                        // In-memory Regex matching
-                        if (fileNamePat != null) {
-                            boolean matches = fileNamePat.matcher(filename != null ? filename : "").find();
-                            if ("exclude".equals(crit.fileNameMatchType) && matches) continue;
-                            if ("include".equals(crit.fileNameMatchType) && !matches) continue;
-                        }
-                        if (descPat != null) {
-                            boolean matches = descPat.matcher(caption != null ? caption : "").find();
-                            if ("exclude".equals(crit.descriptionMatchType) && matches) continue;
-                            if ("include".equals(crit.descriptionMatchType) && !matches) continue;
-                        }
+                        if (!matchesPatternFilter(fileNamePat, filename, crit.fileNameMatchType)) continue;
+                        if (!matchesPatternFilter(descPat, caption, crit.descriptionMatchType)) continue;
 
-                        MediaItem mi = new MediaItem(
-                                c.getString(cDedupKey),
-                                c.getString(cMediaKey),
-                                filename,
-                                c.getLong(cSizeBytes),
-                                c.getLong(cQuotaBytes),
-                                c.getLong(cCaptureTimestamp),
-                                c.getString(cRemoteUrl),
-                                c.getLong(cTrashTimestamp),
-                                c.getInt(cWidth),
-                                c.getInt(cHeight),
-                                c.getLong(cDuration),
-                                c.getInt(cIsArchived) == 1,
-                                c.getInt(cIsFavorite) == 1,
-                                c.getInt(cIsMicroVideo) == 1,
-                                c.getString(cMimeType),
-                                c.getDouble(cLatitude),
-                                c.getDouble(cLongitude),
-                                caption
-                        );
-                        if ("remote_media".equals(targetTable) || "shared_media".equals(targetTable) || "remote_locked_media".equals(targetTable)) {
+                        MediaItem mi = readMediaItemFromCursor(c, c.getString(0), filename, null, caption);
+                        if (cloudTable) {
                             mi.isCloudBackedUp = true;
-                        } else if ("account_local_locked_media".equals(targetTable)) {
-                            if (hasTable(db, "remote_locked_media") && mi.dedupKey != null && !mi.dedupKey.isEmpty()) {
-                                try (Cursor rc = db.rawQuery("SELECT 1 FROM remote_locked_media WHERE dedup_key = ? LIMIT 1", new String[]{mi.dedupKey})) {
-                                    if (rc != null && rc.moveToFirst()) {
-                                        mi.isCloudBackedUp = true;
-                                    }
-                                } catch (Throwable ignored) {}
-                            }
+                        } else if (localLockedTable && mi.dedupKey != null && !mi.dedupKey.isEmpty()
+                                && existsInTableByDedupKey(db, "remote_locked_media", mi.dedupKey)) {
+                            mi.isCloudBackedUp = true;
                         }
                         items.add(mi);
                     }
@@ -1112,30 +1270,14 @@ public class StorageScanner {
             // If Source is ALBUMS, also query shared_media in case items belong to a shared album
             if (crit.source == SourceType.ALBUMS && hasTable(db, "shared_media") && !crit.albumsInclude.isEmpty()) {
                 try {
-                    StringBuilder sharedWhere = new StringBuilder("collection_id IN (");
+                    StringBuilder sharedWhere = new StringBuilder();
                     List<String> sharedArgs = new ArrayList<>();
-                    for (int i = 0; i < crit.albumsInclude.size(); i++) {
-                        if (i > 0) sharedWhere.append(",");
-                        sharedWhere.append("?");
-                        sharedArgs.add(crit.albumsInclude.get(i));
-                    }
-                    sharedWhere.append(")");
+                    appendInClause(sharedWhere, sharedArgs, "collection_id IN (", crit.albumsInclude, ")");
 
-                    String sharedMediaKeyExpr = hasColumn(db, "shared_media", "remote_media_key") ? "COALESCE(NULLIF(remote_media_key, ''), media_key)" : "media_key";
+                    String sharedMediaKeyExpr = buildMediaKeyExpr(db, "shared_media");
                     String sharedLatExpr = hasColumn(db, "shared_media", "latitude") ? "latitude" : "0.0";
                     String sharedLonExpr = hasColumn(db, "shared_media", "longitude") ? "longitude" : "0.0";
-                    boolean hasSharedCap = hasColumn(db, "shared_media", "caption");
-                    boolean hasSharedUserCap = hasColumn(db, "shared_media", "user_specified_caption");
-                    String sharedCapExpr;
-                    if (hasSharedCap && hasSharedUserCap) {
-                        sharedCapExpr = "COALESCE(NULLIF(user_specified_caption, ''), caption, '')";
-                    } else if (hasSharedUserCap) {
-                        sharedCapExpr = "COALESCE(user_specified_caption, '')";
-                    } else if (hasSharedCap) {
-                        sharedCapExpr = "COALESCE(caption, '')";
-                    } else {
-                        sharedCapExpr = "''";
-                    }
+                    String sharedCapExpr = buildCaptionExpr(db, "shared_media");
 
                     String sharedSql = "SELECT dedup_key, " + sharedMediaKeyExpr + ", filename, size_bytes, quota_charged_bytes, capture_timestamp, remote_url, " +
                             "0, width, height, duration, 0, (is_favorite IS NOT NULL AND is_favorite = 1), (is_micro_video IS NOT NULL AND is_micro_video = 1), mime_type, " +
@@ -1144,67 +1286,20 @@ public class StorageScanner {
                     try (Cursor sc = db.rawQuery(sharedSql, sharedArgs.toArray(new String[0]))) {
                         tuneScanCursorWindow(sc);
                         if (sc != null) {
-                            final int scDedupKey = 0;
-                            final int scMediaKey = 1;
-                            final int scFilename = 2;
-                            final int scSizeBytes = 3;
-                            final int scQuotaBytes = 4;
-                            final int scCaptureTimestamp = 5;
-                            final int scRemoteUrl = 6;
-                            final int scTrashTimestamp = 7;
-                            final int scWidth = 8;
-                            final int scHeight = 9;
-                            final int scDuration = 10;
-                            final int scIsArchived = 11;
-                            final int scIsFavorite = 12;
-                            final int scIsMicroVideo = 13;
-                            final int scMimeType = 14;
-                            final int scLatitude = 15;
-                            final int scLongitude = 16;
-                            final int scCaption = 17;
-
                             HashSet<String> seen = new HashSet<>();
                             for (MediaItem it : items) seen.add(it.dedupKey);
 
                             while (sc.moveToNext()) {
-                                String dKey = sc.getString(scDedupKey);
+                                String dKey = sc.getString(0);
                                 if (dKey == null || seen.contains(dKey)) continue;
 
-                                String filename = sc.getString(scFilename);
-                                String caption = sc.getString(scCaption);
+                                String filename = sc.getString(2);
+                                String caption = sc.getString(17);
 
-                                // In-memory Regex matching
-                                if (fileNamePat != null) {
-                                    boolean matches = fileNamePat.matcher(filename != null ? filename : "").find();
-                                    if ("exclude".equals(crit.fileNameMatchType) && matches) continue;
-                                    if ("include".equals(crit.fileNameMatchType) && !matches) continue;
-                                }
-                                if (descPat != null) {
-                                    boolean matches = descPat.matcher(caption != null ? caption : "").find();
-                                    if ("exclude".equals(crit.descriptionMatchType) && matches) continue;
-                                    if ("include".equals(crit.descriptionMatchType) && !matches) continue;
-                                }
+                                if (!matchesPatternFilter(fileNamePat, filename, crit.fileNameMatchType)) continue;
+                                if (!matchesPatternFilter(descPat, caption, crit.descriptionMatchType)) continue;
 
-                                MediaItem smi = new MediaItem(
-                                        dKey,
-                                        sc.getString(scMediaKey),
-                                        filename,
-                                        sc.getLong(scSizeBytes),
-                                        sc.getLong(scQuotaBytes),
-                                        sc.getLong(scCaptureTimestamp),
-                                        sc.getString(scRemoteUrl),
-                                        sc.getLong(scTrashTimestamp),
-                                        sc.getInt(scWidth),
-                                        sc.getInt(scHeight),
-                                        sc.getLong(scDuration),
-                                        sc.getInt(scIsArchived) == 1,
-                                        sc.getInt(scIsFavorite) == 1,
-                                        sc.getInt(scIsMicroVideo) == 1,
-                                        sc.getString(scMimeType),
-                                        sc.getDouble(scLatitude),
-                                        sc.getDouble(scLongitude),
-                                        caption
-                                );
+                                MediaItem smi = readMediaItemFromCursor(sc, dKey, filename, null, caption);
                                 smi.isCloudBackedUp = true;
                                 items.add(smi);
                                 seen.add(dKey);
@@ -1230,41 +1325,14 @@ public class StorageScanner {
                             if (dKey == null || seen.contains(dKey)) continue;
 
                             String filename = lc.getString(2);
-                            if (fileNamePat != null) {
-                                boolean matches = fileNamePat.matcher(filename != null ? filename : "").find();
-                                if ("exclude".equals(crit.fileNameMatchType) && matches) continue;
-                                if ("include".equals(crit.fileNameMatchType) && !matches) continue;
-                            }
+                            if (!matchesPatternFilter(fileNamePat, filename, crit.fileNameMatchType)) continue;
 
                             String path = lc.getString(6);
                             String fileUri = (path != null && !path.isEmpty()) ? (path.startsWith("/") ? "file://" + path : path) : "";
 
-                            MediaItem lmi = new MediaItem(
-                                    dKey,
-                                    dKey,
-                                    filename,
-                                    lc.getLong(3),
-                                    lc.getLong(4),
-                                    lc.getLong(5),
-                                    fileUri,
-                                    0,
-                                    lc.getInt(8),
-                                    lc.getInt(9),
-                                    lc.getLong(10),
-                                    false,
-                                    false,
-                                    lc.getInt(13) == 1,
-                                    lc.getString(14),
-                                    lc.getDouble(15),
-                                    lc.getDouble(16),
-                                    ""
-                            );
-                            if (hasTable(db, "remote_locked_media") && dKey != null && !dKey.isEmpty()) {
-                                try (Cursor rc = db.rawQuery("SELECT 1 FROM remote_locked_media WHERE dedup_key = ? LIMIT 1", new String[]{dKey})) {
-                                    if (rc != null && rc.moveToFirst()) {
-                                        lmi.isCloudBackedUp = true;
-                                    }
-                                } catch (Throwable ignored) {}
+                            MediaItem lmi = readMediaItemFromCursor(lc, dKey, filename, fileUri, "");
+                            if (!dKey.isEmpty() && existsInTableByDedupKey(db, "remote_locked_media", dKey)) {
+                                lmi.isCloudBackedUp = true;
                             }
                             items.add(lmi);
                             seen.add(dKey);
@@ -1275,9 +1343,7 @@ public class StorageScanner {
         } catch (Throwable t) {
             Logger.printException(() -> "Error querying media items", t);
         } finally {
-            if (db != null) {
-                try { db.close(); } catch (Throwable ignored) {}
-            }
+            closeQuietly(db);
         }
         Logger.printInfo(() -> "queryMedia finished: " + items.size() + " items returned (mediaType=" + crit.mediaType + ", source=" + crit.source + ")");
         return items;
@@ -1325,6 +1391,78 @@ public class StorageScanner {
 
     private static volatile Class<?> sAddMediaToAlbumBuilderClass = null;
 
+    private static Class<?> findFirstClass(List<String> candidates) {
+        if (candidates == null) return null;
+        for (String name : candidates) {
+            Class<?> c = ReflectionCache.findClassOrNull(name);
+            if (c != null) return c;
+        }
+        return null;
+    }
+
+    private static Class<?> findDedupKeyFeatureClass() {
+        return findFirstClass(ToolkitBindings.candidates(
+                ToolkitBindings.getDedupKeyFeatureClass(),
+                ToolkitMappings.DEDUP_KEY_FEATURE_CLASSES));
+    }
+
+    private static Class<?> findRemoteMediaKeyFeatureClass() {
+        return findFirstClass(ToolkitBindings.candidates(
+                ToolkitBindings.getRemoteMediaKeyFeatureClass(),
+                ToolkitMappings.REMOTE_MEDIA_KEY_FEATURE_CLASSES));
+    }
+
+    private static Constructor<?> firstPublicConstructor(Class<?> clazz) throws NoSuchMethodException {
+        Constructor<?>[] ctors = ReflectionCache.getConstructors(clazz);
+        if (ctors.length == 0) {
+            throw new NoSuchMethodException(clazz != null ? clazz.getName() + ".<init>" : "<init>");
+        }
+        return ctors[0];
+    }
+
+    private static Field getPublicOrDeclaredField(Class<?> clazz, String name) throws NoSuchFieldException {
+        Field f = ReflectionCache.getFieldOrNull(clazz, name);
+        if (f != null) return f;
+        return ReflectionCache.getDeclaredField(clazz, name);
+    }
+
+    private static Object readFieldOrNull(Object target, String fieldName) {
+        if (target == null || fieldName == null) return null;
+        Field f = ReflectionCache.getFieldOrNull(target.getClass(), fieldName);
+        if (f == null) return null;
+        try {
+            return f.get(target);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static int readCollectionSizeField(Object obj, String fieldName) throws Exception {
+        Field f = ReflectionCache.getField(obj.getClass(), fieldName);
+        Object val = f.get(obj);
+        return (val instanceof Collection) ? ((Collection<?>) val).size() : 0;
+    }
+
+    private static int readIntFieldOrDefault(Object obj, String fieldName, int defaultValue) {
+        if (obj == null) return defaultValue;
+        try {
+            Field f = ReflectionCache.getFieldOrNull(obj.getClass(), fieldName);
+            if (f != null) {
+                return f.getInt(obj);
+            }
+        } catch (Throwable ignored) {}
+        return defaultValue;
+    }
+
+    private static Object unwrapTaskFromQdp(Object qdp) throws Exception {
+        if (qdp == null) return null;
+        Method bMethod = ReflectionCache.getMethod(qdp.getClass(), "b");
+        Object qdn = bMethod.invoke(qdp);
+        if (qdn == null) return null;
+        Method aMethod = ReflectionCache.getMethod(qdn.getClass(), "a");
+        return aMethod.invoke(qdn);
+    }
+
     private static Class<?> resolveAddMediaToAlbumBuilderClass() {
         if (sAddMediaToAlbumBuilderClass != null) {
             return sAddMediaToAlbumBuilderClass;
@@ -1339,7 +1477,7 @@ public class StorageScanner {
         }
         try {
             Class<?> taskClass = ReflectionCache.findClass("com.google.android.apps.photos.album.tasks.AddMediaToAlbumTask");
-            for (Constructor<?> c : taskClass.getDeclaredConstructors()) {
+            for (Constructor<?> c : ReflectionCache.getDeclaredConstructors(taskClass)) {
                 Class<?>[] p = c.getParameterTypes();
                 if (p.length == 1 && !p[0].equals(Object.class)) {
                     sAddMediaToAlbumBuilderClass = p[0];
@@ -1359,6 +1497,47 @@ public class StorageScanner {
         return null;
     }
 
+    private static Object buildAddMediaToAlbumTask(Class<?> builderClass, int accountId,
+                                                    String targetFieldName, String targetValue,
+                                                    List<String> mediaKeys) throws Exception {
+        Constructor<?>[] declaredCtors = ReflectionCache.getDeclaredConstructors(builderClass);
+        Constructor<?> mqwCtor = null;
+        for (Constructor<?> c : declaredCtors) {
+            Class<?>[] p = c.getParameterTypes();
+            if (p.length == 1 && (p[0] == int.class || p[0] == Integer.class || p[0] == Integer.TYPE)) {
+                mqwCtor = c;
+                break;
+            }
+        }
+        if (mqwCtor == null && declaredCtors.length > 0) {
+            mqwCtor = declaredCtors[0];
+        }
+        if (mqwCtor == null) {
+            throw new NoSuchMethodException("No constructor found for builder " + builderClass.getName());
+        }
+        Object builder = mqwCtor.newInstance(accountId);
+
+        Field targetField = getPublicOrDeclaredField(builderClass, targetFieldName);
+        targetField.set(builder, targetValue);
+
+        if (mediaKeys != null && !mediaKeys.isEmpty()) {
+            Field fD = getPublicOrDeclaredField(builderClass, "d");
+            fD.set(builder, mediaKeys);
+        }
+
+        Method aMethod = null;
+        for (Method m : ReflectionCache.getDeclaredMethods(builderClass)) {
+            if (m.getReturnType().getName().contains("AddMediaToAlbumTask") && m.getParameterTypes().length == 0) {
+                aMethod = m;
+                break;
+            }
+        }
+        if (aMethod == null) {
+            aMethod = ReflectionCache.getMethod(builderClass, "a");
+        }
+        return aMethod.invoke(builder);
+    }
+
     private static volatile Method sTaskRunnerSyncMethod = null;
     private static volatile Method sTaskRunnerAsyncMethod = null;
     private static volatile boolean sTaskRunnerResolved = false;
@@ -1367,16 +1546,16 @@ public class StorageScanner {
         if (clazz == null) return false;
         Method syncM = null;
         Method asyncM = null;
-        for (Method m : clazz.getMethods()) {
+        for (Method m : ReflectionCache.getMethods(clazz)) {
             if (java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
                 Class<?>[] p = m.getParameterTypes();
                 if (p.length == 2 && Context.class.isAssignableFrom(p[0]) &&
                     (taskBase == null || p[1].isAssignableFrom(taskBase) || taskBase.isAssignableFrom(p[1]))) {
                     if (m.getReturnType() != void.class && syncM == null) {
-                        m.setAccessible(true);
+                        try { m.setAccessible(true); } catch (RuntimeException ignored) {}
                         syncM = m;
                     } else if (m.getReturnType() == void.class && asyncM == null) {
-                        m.setAccessible(true);
+                        try { m.setAccessible(true); } catch (RuntimeException ignored) {}
                         asyncM = m;
                     }
                 }
@@ -1416,7 +1595,7 @@ public class StorageScanner {
             try {
                 Class<?> updateTask = ReflectionCache.findClassOrNull("com.google.android.apps.photos.folderstatus.mixin.UpdateFolderStatusTask");
                 if (updateTask != null) {
-                    for (Method m : updateTask.getDeclaredMethods()) {
+                    for (Method m : ReflectionCache.getDeclaredMethods(updateTask)) {
                         if (java.lang.reflect.Modifier.isStatic(m.getModifiers())) {
                             Class<?>[] p = m.getParameterTypes();
                             if (p.length >= 1 && tryBindTaskRunner(p[0], taskBase)) {
@@ -1434,7 +1613,7 @@ public class StorageScanner {
             try {
                 Class<?> albumAct = ReflectionCache.findClassOrNull("com.google.android.apps.photos.envelope.AlbumActivity");
                 if (albumAct != null) {
-                    for (Field f : albumAct.getDeclaredFields()) {
+                    for (Field f : ReflectionCache.getDeclaredFields(albumAct)) {
                         if (tryBindTaskRunner(f.getType(), taskBase)) {
                             Logger.printInfo(() -> "Dynamically resolved TaskRunner via AlbumActivity field " + f.getName() + ": " + f.getType().getName());
                             return;
@@ -1477,23 +1656,28 @@ public class StorageScanner {
     public static int getTaskStatusCode(Object result) {
         if (result == null) return -1;
         try {
-            Field f = result.getClass().getField("d");
-            return f.getInt(result);
-        } catch (Throwable t) {
-            try {
-                Method m = result.getClass().getMethod("e");
+            Field f = ReflectionCache.getFieldOrNull(result.getClass(), "d");
+            if (f != null) {
+                return f.getInt(result);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Method m = ReflectionCache.getMethodOrNull(result.getClass(), "e");
+            if (m != null) {
                 boolean ok = (Boolean) m.invoke(result);
                 return ok ? 200 : 500;
-            } catch (Throwable ignored) {}
-        }
+            }
+        } catch (Throwable ignored) {}
         return -1;
     }
 
     public static Bundle getTaskResultBundle(Object result) {
         if (result == null) return null;
         try {
-            Method m = result.getClass().getMethod("b");
-            return (Bundle) m.invoke(result);
+            Method m = ReflectionCache.getMethodOrNull(result.getClass(), "b");
+            if (m != null) {
+                return (Bundle) m.invoke(result);
+            }
         } catch (Throwable ignored) {}
         return null;
     }
@@ -1510,7 +1694,7 @@ public class StorageScanner {
             if (slClass == null) continue;
             for (String mName : slMethods) {
                 try {
-                    Method m = ReflectionCache.getMethod(slClass, mName, Context.class, Class.class);
+                    Method m = ReflectionCache.getMethodOrNull(slClass, mName, Context.class, Class.class);
                     if (m != null) {
                         Object res = m.invoke(null, context, serviceClass);
                         if (res != null) return res;
@@ -1529,15 +1713,29 @@ public class StorageScanner {
             try {
                 Class<?> flusherClass = ReflectionCache.findClassOrNull(flusherName);
                 if (flusherClass != null) {
-                    Constructor<?> ctor = flusherClass.getConstructor(int.class, long.class);
-                    Object inst = ctor.newInstance(accountId, actionId);
-                    Method m = flusherClass.getMethod("a", Context.class);
-                    m.invoke(inst, context);
-                    Logger.printInfo(() -> "ActionQueue flushed via " + flusherName + " for actionId=" + actionId);
-                    return;
+                    Constructor<?> ctor = ReflectionCache.getConstructorOrNull(flusherClass, int.class, long.class);
+                    Method m = ReflectionCache.getMethodOrNull(flusherClass, "a", Context.class);
+                    if (ctor != null && m != null) {
+                        Object inst = ctor.newInstance(accountId, actionId);
+                        m.invoke(inst, context);
+                        Logger.printInfo(() -> "ActionQueue flushed via " + flusherName + " for actionId=" + actionId);
+                        return;
+                    }
                 }
             } catch (Throwable ignored) {}
         }
+    }
+
+    private static Object instantiateMediaKeyFromClass(Class<?> clazz, String key) throws Exception {
+        if (clazz == null) return null;
+        Method aM = ReflectionCache.getMethodOrNull(clazz, "a", String.class);
+        if (aM != null) {
+            try {
+                return aM.invoke(null, key);
+            } catch (Throwable ignored) {}
+        }
+        Constructor<?> keyCtor = ReflectionCache.getConstructor(clazz, String.class);
+        return keyCtor.newInstance(key);
     }
 
     public static Object resolveMediaKey(String key) {
@@ -1547,29 +1745,16 @@ public class StorageScanner {
             Class<?> clazz = ReflectionCache.findClassOrNull(boundLocalId);
             if (clazz != null) {
                 try {
-                    Method aM = clazz.getMethod("a", String.class);
-                    return aM.invoke(null, key);
-                } catch (Throwable t) {
-                    try {
-                        Constructor<?> keyCtor = clazz.getConstructor(String.class);
-                        return keyCtor.newInstance(key);
-                    } catch (Throwable ignored) {}
-                }
+                    return instantiateMediaKeyFromClass(clazz, key);
+                } catch (Throwable ignored) {}
             }
         }
         try {
             Class<?> delTaskClass = ReflectionCache.findClass("com.google.android.apps.photos.album.removealbum.DeleteSharedCollectionTask");
-            for (Constructor<?> c : delTaskClass.getConstructors()) {
+            for (Constructor<?> c : ReflectionCache.getConstructors(delTaskClass)) {
                 Class<?>[] pt = c.getParameterTypes();
                 if (pt.length >= 2 && pt[0] == int.class) {
-                    Class<?> keyClass = pt[1];
-                    try {
-                        Method aM = keyClass.getMethod("a", String.class);
-                        return aM.invoke(null, key);
-                    } catch (Throwable t) {
-                        Constructor<?> keyCtor = keyClass.getConstructor(String.class);
-                        return keyCtor.newInstance(key);
-                    }
+                    return instantiateMediaKeyFromClass(pt[1], key);
                 }
             }
         } catch (Throwable t) {
@@ -1579,14 +1764,8 @@ public class StorageScanner {
             Class<?> clazz = ReflectionCache.findClassOrNull(cName);
             if (clazz != null) {
                 try {
-                    Method aM = clazz.getMethod("a", String.class);
-                    return aM.invoke(null, key);
-                } catch (Throwable t) {
-                    try {
-                        Constructor<?> keyCtor = clazz.getConstructor(String.class);
-                        return keyCtor.newInstance(key);
-                    } catch (Throwable ignored) {}
-                }
+                    return instantiateMediaKeyFromClass(clazz, key);
+                } catch (Throwable ignored) {}
             }
         }
         return null;
@@ -1609,55 +1788,7 @@ public class StorageScanner {
                 if (builderClass == null) {
                     throw new ClassNotFoundException("Could not find AddMediaToAlbumTask builder class");
                 }
-                Constructor<?> mqwCtor = null;
-                for (Constructor<?> c : builderClass.getDeclaredConstructors()) {
-                    Class<?>[] p = c.getParameterTypes();
-                    if (p.length == 1 && (p[0] == int.class || p[0] == Integer.class || p[0] == Integer.TYPE)) {
-                        mqwCtor = c;
-                        break;
-                    }
-                }
-                if (mqwCtor == null && builderClass.getDeclaredConstructors().length > 0) {
-                    mqwCtor = builderClass.getDeclaredConstructors()[0];
-                }
-                if (mqwCtor == null) {
-                    throw new NoSuchMethodException("No constructor found for builder " + builderClass.getName());
-                }
-                mqwCtor.setAccessible(true);
-                Object builder = mqwCtor.newInstance(accountId);
-
-                Field fC = null;
-                try {
-                    fC = builderClass.getField("c");
-                } catch (Throwable t) {
-                    fC = builderClass.getDeclaredField("c");
-                }
-                fC.setAccessible(true);
-                fC.set(builder, title);
-
-                if (mediaKeys != null && !mediaKeys.isEmpty()) {
-                    Field fD = null;
-                    try {
-                        fD = builderClass.getField("d");
-                    } catch (Throwable t) {
-                        fD = builderClass.getDeclaredField("d");
-                    }
-                    fD.setAccessible(true);
-                    fD.set(builder, mediaKeys);
-                }
-
-                Method aMethod = null;
-                for (Method m : builderClass.getDeclaredMethods()) {
-                    if (m.getReturnType().getName().contains("AddMediaToAlbumTask") && m.getParameterTypes().length == 0) {
-                        aMethod = m;
-                        break;
-                    }
-                }
-                if (aMethod == null) {
-                    aMethod = builderClass.getMethod("a");
-                }
-                aMethod.setAccessible(true);
-                Object task = aMethod.invoke(builder);
+                Object task = buildAddMediaToAlbumTask(builderClass, accountId, "c", title, mediaKeys);
 
                 if (task != null) {
                     Object result = runTaskSync(context, task);
@@ -1685,8 +1816,8 @@ public class StorageScanner {
                             }
                         } else {
                             try {
-                                Object exc = result.getClass().getField("e").get(result);
-                                String msg = (String) result.getClass().getField("f").get(result);
+                                Object exc = ReflectionCache.getField(result.getClass(), "e").get(result);
+                                String msg = (String) ReflectionCache.getField(result.getClass(), "f").get(result);
                                 Logger.printInfo(() -> "Method 1 AddMediaToAlbumTask error: status=" + statusCode + ", msg=" + msg + ", exc=" + exc);
                             } catch (Throwable ignored) {}
                         }
@@ -1707,57 +1838,54 @@ public class StorageScanner {
                 try {
                     Class<?> bemfClass = ReflectionCache.findClassOrNull("bemf");
                     if (bemfClass != null) {
-                        Constructor<?> bemfCtor = null;
-                        try {
-                            bemfCtor = bemfClass.getConstructor(long.class);
-                        } catch (Throwable ignored) {}
+                        Constructor<?> bemfCtor = ReflectionCache.getConstructorOrNull(bemfClass, long.class);
                         if (bemfCtor != null) {
                             Object builder = bemfCtor.newInstance(System.currentTimeMillis());
 
-                            Field fX = bemfClass.getField("x");
-                            fX.setInt(builder, 4); // 4 = ENVELOPE_TYPE_ALBUM_EMPTY (required by adwr.e)
+                            ReflectionCache.getField(bemfClass, "x").setInt(builder, 4); // 4 = ENVELOPE_TYPE_ALBUM_EMPTY (required by adwr.e)
+                            ReflectionCache.getField(bemfClass, "g").set(builder, title);
+                            Field fR = ReflectionCache.getFieldOrNull(bemfClass, "r");
+                            if (fR != null) {
+                                try {
+                                    fR.setBoolean(builder, title != null && !title.isEmpty());
+                                } catch (Throwable ignored) {}
+                            }
 
-                        Field fG = bemfClass.getField("g");
-                        fG.set(builder, title);
-                        try {
-                            Field fR = bemfClass.getField("r");
-                            fR.setBoolean(builder, title != null && !title.isEmpty());
-                        } catch (Throwable ignored) {}
+                            Class<?> bemgClass = ReflectionCache.findClass("bemg");
+                            Constructor<?> bemgCtor = ReflectionCache.getConstructor(bemgClass, bemfClass);
+                            Object bemgObj = bemgCtor.newInstance(builder);
 
-                        Class<?> bemgClass = Class.forName("bemg");
-                        Constructor<?> bemgCtor = bemgClass.getConstructor(bemfClass);
-                        Object bemgObj = bemgCtor.newInstance(builder);
+                            Class<?> ladwrClass = ReflectionCache.findClass("adwr");
+                            Method dMethod = ReflectionCache.getMethod(ladwrClass, "d", int.class, bemgClass);
+                            Object task = dMethod.invoke(null, accountId, bemgObj);
 
-                        Class<?> ladwrClass = Class.forName("adwr");
-                        Method dMethod = ladwrClass.getMethod("d", int.class, bemgClass);
-                        Object task = dMethod.invoke(null, accountId, bemgObj);
+                            if (task != null) {
+                                Object result = runTaskSync(context, task);
 
-                        if (task != null) {
-                            Object result = runTaskSync(context, task);
-
-                            if (result != null) {
-                                int statusCode = getTaskStatusCode(result);
-                                Logger.printInfo(() -> "Method B CreateEnvelopeTask status: " + statusCode);
-                                Bundle bundle = getTaskResultBundle(result);
-                                if (bundle != null) {
-                                    createdKey = bundle.getString("envelope_media_key");
-                                    if (createdKey == null || createdKey.isEmpty()) {
-                                        Parcelable shareDetails = bundle.getParcelable("envelope_share_details");
-                                        if (shareDetails != null) {
-                                            createdKey = (String) Class.forName("bemk").getField("a").get(shareDetails);
+                                if (result != null) {
+                                    int statusCode = getTaskStatusCode(result);
+                                    Logger.printInfo(() -> "Method B CreateEnvelopeTask status: " + statusCode);
+                                    Bundle bundle = getTaskResultBundle(result);
+                                    if (bundle != null) {
+                                        createdKey = bundle.getString("envelope_media_key");
+                                        if (createdKey == null || createdKey.isEmpty()) {
+                                            Parcelable shareDetails = bundle.getParcelable("envelope_share_details");
+                                            if (shareDetails != null) {
+                                                Class<?> bemkClass = ReflectionCache.findClass("bemk");
+                                                createdKey = (String) ReflectionCache.getField(bemkClass, "a").get(shareDetails);
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        if (createdKey != null && !createdKey.isEmpty()) {
-                            final String keyB = createdKey;
-                            Logger.printInfo(() -> "Method B created empty album. Key: " + keyB);
-                            if (mediaKeys != null && !mediaKeys.isEmpty()) {
-                                totalAdded = addMediaToCloudAlbum(context, accountId, createdKey, mediaKeys);
+                            if (createdKey != null && !createdKey.isEmpty()) {
+                                final String keyB = createdKey;
+                                Logger.printInfo(() -> "Method B created empty album. Key: " + keyB);
+                                if (mediaKeys != null && !mediaKeys.isEmpty()) {
+                                    totalAdded = addMediaToCloudAlbum(context, accountId, createdKey, mediaKeys);
+                                }
                             }
-                        }
                         }
                     }
                 } catch (Throwable tMethodB) {
@@ -1795,31 +1923,24 @@ public class StorageScanner {
             // 1. Online mutation via mbs (ChangeEnvTitleOptAction) + ActionWrapper
             // Note: mbw proto: c = collection_media_key, e = title, b = 7 (bitmask)
             try {
-                Class<?> mbwClass = Class.forName("mbw");
-                Constructor<?> mbwCtor = mbwClass.getDeclaredConstructor();
-                mbwCtor.setAccessible(true);
+                Class<?> mbwClass = ReflectionCache.findClass("mbw");
+                Constructor<?> mbwCtor = ReflectionCache.getDeclaredConstructor(mbwClass);
                 Object mbwObj = mbwCtor.newInstance();
 
-                Field fC = mbwClass.getField("c");
-                fC.set(mbwObj, envelopeMediaKey);
+                ReflectionCache.getField(mbwClass, "c").set(mbwObj, envelopeMediaKey);
+                ReflectionCache.getField(mbwClass, "e").set(mbwObj, title);
+                ReflectionCache.getField(mbwClass, "b").setInt(mbwObj, 7); // bitmask for title present
 
-                Field fE = mbwClass.getField("e");
-                fE.set(mbwObj, title);
-
-                Field fB = mbwClass.getField("b");
-                fB.setInt(mbwObj, 7); // bitmask for title present
-
-                Class<?> mbsClass = Class.forName("mbs");
-                Constructor<?> mbsCtor = mbsClass.getDeclaredConstructor(Context.class, int.class, mbwClass);
-                mbsCtor.setAccessible(true);
+                Class<?> mbsClass = ReflectionCache.findClass("mbs");
+                Constructor<?> mbsCtor = ReflectionCache.getDeclaredConstructor(mbsClass, Context.class, int.class, mbwClass);
                 Object mbsAction = mbsCtor.newInstance(context, accountId, mbwObj);
 
-                Class<?> wrapperClass = Class.forName("com.google.android.apps.photos.actionqueue.ActionWrapper");
+                Class<?> wrapperClass = ReflectionCache.findClass("com.google.android.apps.photos.actionqueue.ActionWrapper");
                 String actionIface = ToolkitBindings.getActionInterfaceClass();
                 Class<?> ltyClass = !actionIface.isEmpty() ? ReflectionCache.findClassOrNull(actionIface) : ReflectionCache.findClassOrNull("lty");
                 Constructor<?> wrapperCtor = ltyClass != null
-                        ? wrapperClass.getConstructor(int.class, ltyClass)
-                        : wrapperClass.getConstructors()[0];
+                        ? ReflectionCache.getConstructor(wrapperClass, int.class, ltyClass)
+                        : firstPublicConstructor(wrapperClass);
                 Object actionWrapper = wrapperCtor.newInstance(accountId, mbsAction);
 
                 Object res = runTaskSync(context, actionWrapper);
@@ -1838,19 +1959,19 @@ public class StorageScanner {
 
             // Direct online RPC via mms (EditEnvelope) for instant server persistence
             try {
-                Class<?> ahnvClass = Class.forName("ahnv");
-                Method aM = ahnvClass.getMethod("a", String.class);
+                Class<?> ahnvClass = ReflectionCache.findClass("ahnv");
+                Method aM = ReflectionCache.getMethod(ahnvClass, "a", String.class);
                 Object ahnvInst = aM.invoke(null, envelopeMediaKey);
 
-                Class<?> mmsClass = Class.forName("mms");
-                Constructor<?> mmsCtor = mmsClass.getConstructor(ahnvClass, String.class, int.class);
+                Class<?> mmsClass = ReflectionCache.findClass("mms");
+                Constructor<?> mmsCtor = ReflectionCache.getConstructor(mmsClass, ahnvClass, String.class, int.class);
                 Object mmsRpc = mmsCtor.newInstance(ahnvInst, title, 2);
 
-                Class<?> cetrClass = Class.forName("cetr");
+                Class<?> cetrClass = ReflectionCache.findClass("cetr");
                 Object cetrInst = getServiceLocator(context, cetrClass);
                 if (cetrInst != null) {
-                    Class<?> ceupClass = Class.forName("ceup");
-                    Method bMethod = cetrClass.getMethod("b", Integer.class, ceupClass);
+                    Class<?> ceupClass = ReflectionCache.findClass("ceup");
+                    Method bMethod = ReflectionCache.getMethod(cetrClass, "b", Integer.class, ceupClass);
                     bMethod.invoke(cetrInst, accountId, mmsRpc);
                     Logger.printInfo(() -> "Directly sent EditEnvelope (mms) RPC for title update!");
                     ok = true;
@@ -1861,9 +1982,8 @@ public class StorageScanner {
 
             // 2. Local SQLite write in WAL mode as immediate safety net
             try {
-                File f = context.getDatabasePath("gphotos" + accountId + ".db");
-                if (f != null && f.exists()) {
-                    try (SQLiteDatabase db = SQLiteDatabase.openDatabase(f.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)) {
+                try (SQLiteDatabase db = openAccountDb(context, accountId, false)) {
+                    if (db != null) {
                         ContentValues cv = new ContentValues();
                         cv.put("title", title);
                         if (hasTable(db, "envelopes")) {
@@ -1894,18 +2014,11 @@ public class StorageScanner {
 
         // 1. Check if target is a private personal album (collections table)
         boolean isPrivateCollection = false;
-        try {
-            File f = context.getDatabasePath("gphotos" + accountId + ".db");
-            if (f != null && f.exists()) {
-                try (SQLiteDatabase db = SQLiteDatabase.openDatabase(f.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)) {
-                    if (hasTable(db, "collections")) {
-                        try (Cursor c = db.rawQuery("SELECT 1 FROM collections WHERE collection_media_key = ? LIMIT 1", new String[]{envelopeMediaKey})) {
-                            if (c != null && c.moveToFirst()) {
-                                isPrivateCollection = true;
-                            }
-                        }
-                    }
-                }
+        try (SQLiteDatabase db = openAccountDb(context, accountId, true)) {
+            if (db != null && hasTable(db, "collections")) {
+                isPrivateCollection = queryExists(db,
+                        "SELECT 1 FROM collections WHERE collection_media_key = ? LIMIT 1",
+                        new String[]{envelopeMediaKey});
             }
         } catch (Throwable ignored) {}
 
@@ -1916,53 +2029,7 @@ public class StorageScanner {
                 if (builderClass == null) {
                     throw new ClassNotFoundException("Could not find AddMediaToAlbumTask builder class");
                 }
-                Constructor<?> mqwCtor = null;
-                for (Constructor<?> c : builderClass.getDeclaredConstructors()) {
-                    Class<?>[] p = c.getParameterTypes();
-                    if (p.length == 1 && (p[0] == int.class || p[0] == Integer.class || p[0] == Integer.TYPE)) {
-                        mqwCtor = c;
-                        break;
-                    }
-                }
-                if (mqwCtor == null && builderClass.getDeclaredConstructors().length > 0) {
-                    mqwCtor = builderClass.getDeclaredConstructors()[0];
-                }
-                if (mqwCtor == null) {
-                    throw new NoSuchMethodException("No constructor found for builder " + builderClass.getName());
-                }
-                mqwCtor.setAccessible(true);
-                Object builder = mqwCtor.newInstance(accountId);
-
-                Field fB = null;
-                try {
-                    fB = builderClass.getField("b");
-                } catch (Throwable t) {
-                    fB = builderClass.getDeclaredField("b");
-                }
-                fB.setAccessible(true);
-                fB.set(builder, envelopeMediaKey);
-
-                Field fD = null;
-                try {
-                    fD = builderClass.getField("d");
-                } catch (Throwable t) {
-                    fD = builderClass.getDeclaredField("d");
-                }
-                fD.setAccessible(true);
-                fD.set(builder, mediaKeys);
-
-                Method aMethod = null;
-                for (Method m : builderClass.getDeclaredMethods()) {
-                    if (m.getReturnType().getName().contains("AddMediaToAlbumTask") && m.getParameterTypes().length == 0) {
-                        aMethod = m;
-                        break;
-                    }
-                }
-                if (aMethod == null) {
-                    aMethod = builderClass.getMethod("a");
-                }
-                aMethod.setAccessible(true);
-                Object task = aMethod.invoke(builder);
+                Object task = buildAddMediaToAlbumTask(builderClass, accountId, "b", envelopeMediaKey, mediaKeys);
 
                 if (task != null) {
                     Object result = runTaskSync(context, task);
@@ -1990,44 +2057,36 @@ public class StorageScanner {
             try {
                 Logger.printInfo(() -> "Adding chunk of " + chunk.size() + " items to cloud album " + envelopeMediaKey + " for account " + accountId);
 
-                Class<?> lamwaClass = null;
-                for (String name : ToolkitBindings.candidates(
+                Class<?> lamwaClass = findFirstClass(ToolkitBindings.candidates(
                         ToolkitBindings.getAddMediaToEnvelopeBuilderClass(),
-                        ToolkitMappings.ADD_MEDIA_TO_ENVELOPE_BUILDER_CLASSES)) {
-                    lamwaClass = ReflectionCache.findClassOrNull(name);
-                    if (lamwaClass != null) break;
-                }
+                        ToolkitMappings.ADD_MEDIA_TO_ENVELOPE_BUILDER_CLASSES));
                 if (lamwaClass == null) {
                     throw new ClassNotFoundException("AddMediaToEnvelopeTask builder not found");
                 }
                 Constructor<?> lamwaCtor = null;
-                for (Constructor<?> c : lamwaClass.getDeclaredConstructors()) {
+                for (Constructor<?> c : ReflectionCache.getDeclaredConstructors(lamwaClass)) {
                     if (c.getParameterTypes().length == 1) {
                         lamwaCtor = c;
                         break;
                     }
                 }
                 if (lamwaCtor == null) {
-                    lamwaCtor = lamwaClass.getConstructor(byte[].class);
+                    lamwaCtor = ReflectionCache.getConstructor(lamwaClass, byte[].class);
                 }
-                lamwaCtor.setAccessible(true);
                 Object builder = lamwaCtor.newInstance(new Object[]{null});
 
-                Field fA = lamwaClass.getField("a");
-                fA.setInt(builder, accountId);
+                ReflectionCache.getField(lamwaClass, "a").setInt(builder, accountId);
+                ReflectionCache.getField(lamwaClass, "g").set(builder, envelopeMediaKey);
+                ReflectionCache.getField(lamwaClass, "h").set(builder, chunk);
 
-                Field fG = lamwaClass.getField("g");
-                fG.set(builder, envelopeMediaKey);
+                Field fD = ReflectionCache.getFieldOrNull(lamwaClass, "d");
+                if (fD != null) {
+                    try {
+                        fD.set(builder, Collections.emptyMap());
+                    } catch (Throwable ignored) {}
+                }
 
-                Field fH = lamwaClass.getField("h");
-                fH.set(builder, chunk);
-
-                try {
-                    Field fD = lamwaClass.getField("d");
-                    fD.set(builder, Collections.emptyMap());
-                } catch (Throwable ignored) {}
-
-                Method dMethod = lamwaClass.getMethod("d");
+                Method dMethod = ReflectionCache.getMethod(lamwaClass, "d");
                 Object task = dMethod.invoke(builder);
 
                 if (task != null) {
@@ -2042,8 +2101,8 @@ public class StorageScanner {
                             totalAdded += added;
                         } else {
                             try {
-                                Object exc = result.getClass().getField("e").get(result);
-                                String msg = (String) result.getClass().getField("f").get(result);
+                                Object exc = ReflectionCache.getField(result.getClass(), "e").get(result);
+                                String msg = (String) ReflectionCache.getField(result.getClass(), "f").get(result);
                                 Logger.printInfo(() -> "AddMediaToEnvelopeTask error status: " + statusCode + ", msg: " + msg + ", exc: " + exc);
                             } catch (Throwable ignored) {}
                             if (chunk.size() > 1) {
@@ -2074,10 +2133,8 @@ public class StorageScanner {
             // Determine whether album is a shared envelope (envelopes table) or private album (collections table)
             boolean isSharedEnvelope = false;
             boolean isOwner = true;
-            try {
-                File f = context.getDatabasePath("gphotos" + accountId + ".db");
-                if (f != null && f.exists()) {
-                    SQLiteDatabase checkDb = SQLiteDatabase.openDatabase(f.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+            try (SQLiteDatabase checkDb = openAccountDb(context, accountId, true)) {
+                if (checkDb != null) {
                     try (Cursor c = checkDb.rawQuery("SELECT owner_actor_id, viewer_actor_id FROM envelopes WHERE media_key = ? LIMIT 1", new String[]{albumMediaKey})) {
                         if (c != null && c.moveToFirst()) {
                             isSharedEnvelope = true;
@@ -2088,7 +2145,6 @@ public class StorageScanner {
                             }
                         }
                     } catch (Throwable ignored) {}
-                    try { checkDb.close(); } catch (Throwable ignored) {}
                 }
             } catch (Throwable ignored) {}
 
@@ -2099,8 +2155,8 @@ public class StorageScanner {
                 try {
                     boolean isLeave = !isOwner;
                     boolean isDelete = isOwner;
-                    Class<?> delTaskClass = Class.forName("com.google.android.apps.photos.album.removealbum.DeleteSharedCollectionTask");
-                    Constructor<?> delCtor = delTaskClass.getConstructors()[0];
+                    Class<?> delTaskClass = ReflectionCache.findClass("com.google.android.apps.photos.album.removealbum.DeleteSharedCollectionTask");
+                    Constructor<?> delCtor = firstPublicConstructor(delTaskClass);
                     Object delTask = delCtor.newInstance(accountId, optionalKey, isLeave, isDelete);
                     Object res = runTaskSync(context, delTask);
                     if (res != null) {
@@ -2116,8 +2172,8 @@ public class StorageScanner {
             } else {
                 // 2. Private Album: invoke RemoteOptimisticallyDeleteCollectionTask synchronously
                 try {
-                    Class<?> removeTaskClass = Class.forName("com.google.android.apps.photos.album.removealbum.RemoteOptimisticallyDeleteCollectionTask");
-                    Constructor<?> removeCtor = removeTaskClass.getConstructor(int.class, String.class);
+                    Class<?> removeTaskClass = ReflectionCache.findClass("com.google.android.apps.photos.album.removealbum.RemoteOptimisticallyDeleteCollectionTask");
+                    Constructor<?> removeCtor = ReflectionCache.getConstructor(removeTaskClass, int.class, String.class);
                     Object removeTask = removeCtor.newInstance(accountId, albumMediaKey);
                     Object res = runTaskSync(context, removeTask);
                     if (res != null) {
@@ -2131,21 +2187,15 @@ public class StorageScanner {
             }
 
             // 3. Local SQLite cleanup: purge local album records so the UI immediately drops the album
-            try {
-                File dbf = context.getDatabasePath("gphotos" + accountId + ".db");
-                if (dbf != null && dbf.exists()) {
-                    SQLiteDatabase localDb = SQLiteDatabase.openDatabase(dbf.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
-                    try {
-                        localDb.delete("collections", "collection_media_key = ?", new String[]{albumMediaKey});
-                        localDb.delete("envelopes", "media_key = ?", new String[]{albumMediaKey});
-                        ContentValues nullCv = new ContentValues();
-                        nullCv.putNull("collection_id");
-                        localDb.update("remote_media", nullCv, "collection_id = ?", new String[]{albumMediaKey});
-                        localDb.update("shared_media", nullCv, "collection_id = ?", new String[]{albumMediaKey});
-                        success = true;
-                    } finally {
-                        localDb.close();
-                    }
+            try (SQLiteDatabase localDb = openAccountDb(context, accountId, false)) {
+                if (localDb != null) {
+                    localDb.delete("collections", "collection_media_key = ?", new String[]{albumMediaKey});
+                    localDb.delete("envelopes", "media_key = ?", new String[]{albumMediaKey});
+                    ContentValues nullCv = new ContentValues();
+                    nullCv.putNull("collection_id");
+                    localDb.update("remote_media", nullCv, "collection_id = ?", new String[]{albumMediaKey});
+                    localDb.update("shared_media", nullCv, "collection_id = ?", new String[]{albumMediaKey});
+                    success = true;
                 }
             } catch (Throwable tDb) {
                 Logger.printException(() -> "Error cleaning up local album SQLite rows", tDb);
@@ -2170,8 +2220,7 @@ public class StorageScanner {
         }
         File dbf = new File(account.dbPath);
         if (!dbf.exists()) return verified;
-        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(
-                dbf.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)) {
+        try (SQLiteDatabase db = openDatabaseWal(dbf.getAbsolutePath(), true)) {
             if (!hasTable(db, "remote_media") || !hasTable(db, "local_media")) return verified;
             boolean hasQuotaCol = hasColumn(db, "remote_media", "quota_charged_bytes");
             boolean hasTrashCol = hasColumn(db, "remote_media", "trash_timestamp");
@@ -2183,25 +2232,18 @@ public class StorageScanner {
                 String publishedUri = pair.getValue();
                 if (origDedup == null || origDedup.isEmpty() || publishedUri == null || publishedUri.isEmpty()) continue;
 
-                String copyDedup = null;
-                try (Cursor lc = db.rawQuery(
+                String copyDedup = queryFirstString(db,
                         "SELECT dedup_key FROM local_media WHERE (content_uri = ? OR filepath = ?) LIMIT 1",
-                        new String[]{publishedUri, publishedUri})) {
-                    if (lc != null && lc.moveToFirst()) {
-                        copyDedup = lc.getString(0);
-                    }
-                } catch (Throwable ignored) {}
+                        new String[]{publishedUri, publishedUri});
 
                 if (copyDedup == null || copyDedup.isEmpty() || copyDedup.equals(origDedup)) continue;
 
-                try (Cursor rc = db.rawQuery(
+                if (queryExists(db,
                         "SELECT 1 FROM remote_media WHERE dedup_key = ? AND state = 0 "
                                 + trashFilter + quotaFilter + "LIMIT 1",
                         new String[]{copyDedup})) {
-                    if (rc != null && rc.moveToFirst()) {
-                        verified.add(origDedup);
-                    }
-                } catch (Throwable ignored) {}
+                    verified.add(origDedup);
+                }
             }
         } catch (Throwable t) {
             Logger.printException(() -> "Error verifying Safe Offload re-uploads", t);
@@ -2221,23 +2263,18 @@ public class StorageScanner {
         }
         File dbf = new File(account.dbPath);
         if (!dbf.exists()) return result;
-        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(
-                dbf.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)) {
+        try (SQLiteDatabase db = openDatabaseWal(dbf.getAbsolutePath(), true)) {
             if (!hasTable(db, "local_media")) return result;
             for (java.util.Map.Entry<String, String> pair : origDedupToPublishedUri.entrySet()) {
                 String origDedup = pair.getKey();
                 String publishedUri = pair.getValue();
                 if (origDedup == null || origDedup.isEmpty() || publishedUri == null || publishedUri.isEmpty()) continue;
-                try (Cursor lc = db.rawQuery(
+                String copyDedup = queryFirstString(db,
                         "SELECT dedup_key FROM local_media WHERE (content_uri = ? OR filepath = ?) LIMIT 1",
-                        new String[]{publishedUri, publishedUri})) {
-                    if (lc != null && lc.moveToFirst()) {
-                        String copyDedup = lc.getString(0);
-                        if (copyDedup != null && !copyDedup.isEmpty() && !copyDedup.equals(origDedup)) {
-                            result.put(origDedup, copyDedup);
-                        }
-                    }
-                } catch (Throwable ignored) {}
+                        new String[]{publishedUri, publishedUri});
+                if (copyDedup != null && !copyDedup.isEmpty() && !copyDedup.equals(origDedup)) {
+                    result.put(origDedup, copyDedup);
+                }
             }
         } catch (Throwable t) {
             Logger.printException(() -> "Error resolving exported copy dedup keys", t);
@@ -2267,12 +2304,9 @@ public class StorageScanner {
                 : ("morphe-offload:" + Long.toHexString(System.currentTimeMillis()));
 
         List<String> rescannedPaths = new ArrayList<>();
-        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(
-                dbf.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)) {
+        try (SQLiteDatabase db = openDatabaseWal(dbf.getAbsolutePath(), true)) {
             if (!hasTable(db, "remote_media")) return matched;
-            String mediaKeyExpr = hasColumn(db, "remote_media", "remote_media_key")
-                    ? "COALESCE(NULLIF(remote_media_key, ''), media_key)"
-                    : "media_key";
+            String mediaKeyExpr = buildMediaKeyExpr(db, "remote_media");
             String quotaExpr = hasColumn(db, "remote_media", "quota_charged_bytes") ? "quota_charged_bytes" : "0";
             String trashFilter = hasColumn(db, "remote_media", "trash_timestamp")
                     ? "AND (trash_timestamp IS NULL OR trash_timestamp = 0) " : "";
@@ -2348,103 +2382,80 @@ public class StorageScanner {
 
         SQLiteDatabase db = null;
         try {
-            File f = context != null ? context.getDatabasePath("gphotos" + accountId + ".db") : null;
-            if (f != null && f.exists()) {
-                db = SQLiteDatabase.openDatabase(f.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
-            }
+            db = openAccountDb(context, accountId, true);
         } catch (Throwable ignored) {}
 
-        for (MediaItem it : items) {
-            String remoteKey = null;
+        try {
+            boolean hasRemoteMedia = db != null && hasTable(db, "remote_media");
+            boolean hasCollections = db != null && hasTable(db, "collections");
+            boolean hasMediaCanonical = db != null && hasTable(db, "media") && hasColumn(db, "media", "canonical_media_key");
+            boolean hasSharedMedia = db != null && hasTable(db, "shared_media");
+            boolean hasRemoteLocked = db != null && hasTable(db, "remote_locked_media");
 
-            // 1. Look up remote_media table first by dedupKey (guaranteed backed-up cloud photos)
-            if (db != null && it.dedupKey != null && !it.dedupKey.trim().isEmpty() && hasTable(db, "remote_media")) {
-                String orderClause = hasTable(db, "collections")
-                        ? "ORDER BY (collection_id IN (SELECT collection_media_key FROM collections)) ASC, is_canonical DESC LIMIT 1"
-                        : "ORDER BY is_canonical DESC LIMIT 1";
-                try (Cursor c = db.rawQuery("SELECT COALESCE(NULLIF(remote_media_key, ''), media_key) FROM remote_media WHERE dedup_key = ? " + orderClause, new String[]{it.dedupKey})) {
-                    if (c != null && c.moveToFirst()) {
-                        String rk = c.getString(0);
-                        if (rk != null && !rk.trim().isEmpty() && !rk.startsWith("local:")) {
-                            remoteKey = rk.trim();
-                        }
-                    }
-                } catch (Throwable ignored) {}
-            }
+            for (MediaItem it : items) {
+                String remoteKey = null;
+                boolean hasDedup = it.dedupKey != null && !it.dedupKey.trim().isEmpty();
 
-            // 2. Look up media table for canonical_media_key if not found yet
-            if (remoteKey == null && db != null && it.dedupKey != null && !it.dedupKey.trim().isEmpty() && hasTable(db, "media") && hasColumn(db, "media", "canonical_media_key")) {
-                try (Cursor c = db.rawQuery("SELECT canonical_media_key FROM media WHERE dedup_key = ? AND canonical_media_key IS NOT NULL AND canonical_media_key != '' AND canonical_media_key NOT LIKE 'local:%' LIMIT 1", new String[]{it.dedupKey})) {
-                    if (c != null && c.moveToFirst()) {
-                        String rk = c.getString(0);
-                        if (rk != null && !rk.trim().isEmpty()) {
-                            remoteKey = rk.trim();
-                        }
-                    }
-                } catch (Throwable ignored) {}
-            }
+                // 1. Look up remote_media table first by dedupKey (guaranteed backed-up cloud photos)
+                if (hasRemoteMedia && hasDedup) {
+                    String orderClause = hasCollections
+                            ? "ORDER BY (collection_id IN (SELECT collection_media_key FROM collections)) ASC, is_canonical DESC LIMIT 1"
+                            : "ORDER BY is_canonical DESC LIMIT 1";
+                    remoteKey = sanitizeRemoteMediaKey(queryFirstString(db,
+                            "SELECT COALESCE(NULLIF(remote_media_key, ''), media_key) FROM remote_media WHERE dedup_key = ? " + orderClause,
+                            new String[]{it.dedupKey}));
+                }
 
-            // 3. Look up shared_media table if not found yet
-            if (remoteKey == null && db != null && it.dedupKey != null && !it.dedupKey.trim().isEmpty() && hasTable(db, "shared_media")) {
-                try (Cursor c = db.rawQuery("SELECT remote_media_key FROM shared_media WHERE dedup_key = ? AND remote_media_key IS NOT NULL AND remote_media_key != '' AND remote_media_key NOT LIKE 'local:%' LIMIT 1", new String[]{it.dedupKey})) {
-                    if (c != null && c.moveToFirst()) {
-                        String rk = c.getString(0);
-                        if (rk != null && !rk.trim().isEmpty()) {
-                            remoteKey = rk.trim();
-                        }
-                    }
-                } catch (Throwable ignored) {}
-            }
+                // 2. Look up media table for canonical_media_key if not found yet
+                if (remoteKey == null && hasMediaCanonical && hasDedup) {
+                    remoteKey = sanitizeRemoteMediaKey(queryFirstString(db,
+                            "SELECT canonical_media_key FROM media WHERE dedup_key = ? AND canonical_media_key IS NOT NULL AND canonical_media_key != '' AND canonical_media_key NOT LIKE 'local:%' LIMIT 1",
+                            new String[]{it.dedupKey}));
+                }
 
-            // 4. Look up remote_locked_media table if not found yet
-            if (remoteKey == null && db != null && it.dedupKey != null && !it.dedupKey.trim().isEmpty() && hasTable(db, "remote_locked_media")) {
-                try (Cursor c = db.rawQuery("SELECT COALESCE(NULLIF(remote_media_key, ''), media_key) FROM remote_locked_media WHERE dedup_key = ? LIMIT 1", new String[]{it.dedupKey})) {
-                    if (c != null && c.moveToFirst()) {
-                        String rk = c.getString(0);
-                        if (rk != null && !rk.trim().isEmpty() && !rk.startsWith("local:")) {
-                            remoteKey = rk.trim();
-                        }
-                    }
-                } catch (Throwable ignored) {}
-            }
+                // 3. Look up shared_media table if not found yet
+                if (remoteKey == null && hasSharedMedia && hasDedup) {
+                    remoteKey = sanitizeRemoteMediaKey(queryFirstString(db,
+                            "SELECT remote_media_key FROM shared_media WHERE dedup_key = ? AND remote_media_key IS NOT NULL AND remote_media_key != '' AND remote_media_key NOT LIKE 'local:%' LIMIT 1",
+                            new String[]{it.dedupKey}));
+                }
 
-            // 5. Fallback: only if item.mediaKey exists, is not local, AND is verified present in remote_media or remote_locked_media
-            if (remoteKey == null && it.mediaKey != null && !it.mediaKey.trim().isEmpty() && !it.mediaKey.startsWith("local:")) {
-                if (db != null) {
-                    try {
-                        String checkSql = (hasTable(db, "remote_media") && hasTable(db, "remote_locked_media"))
+                // 4. Look up remote_locked_media table if not found yet
+                if (remoteKey == null && hasRemoteLocked && hasDedup) {
+                    remoteKey = sanitizeRemoteMediaKey(queryFirstString(db,
+                            "SELECT COALESCE(NULLIF(remote_media_key, ''), media_key) FROM remote_locked_media WHERE dedup_key = ? LIMIT 1",
+                            new String[]{it.dedupKey}));
+                }
+
+                // 5. Fallback: only if item.mediaKey exists, is not local, AND is verified present in remote_media or remote_locked_media
+                if (remoteKey == null && sanitizeRemoteMediaKey(it.mediaKey) != null && !it.mediaKey.startsWith("local:")) {
+                    if (hasRemoteMedia || hasRemoteLocked) {
+                        String checkSql = (hasRemoteMedia && hasRemoteLocked)
                                 ? "SELECT 1 FROM remote_media WHERE media_key = ? OR remote_media_key = ? UNION SELECT 1 FROM remote_locked_media WHERE media_key = ? OR remote_media_key = ? LIMIT 1"
-                                : (hasTable(db, "remote_media") ? "SELECT 1 FROM remote_media WHERE media_key = ? OR remote_media_key = ? LIMIT 1" : "SELECT 1 FROM remote_locked_media WHERE media_key = ? OR remote_media_key = ? LIMIT 1");
-                        String[] checkArgs = (hasTable(db, "remote_media") && hasTable(db, "remote_locked_media"))
+                                : (hasRemoteMedia
+                                    ? "SELECT 1 FROM remote_media WHERE media_key = ? OR remote_media_key = ? LIMIT 1"
+                                    : "SELECT 1 FROM remote_locked_media WHERE media_key = ? OR remote_media_key = ? LIMIT 1");
+                        String[] checkArgs = (hasRemoteMedia && hasRemoteLocked)
                                 ? new String[]{it.mediaKey, it.mediaKey, it.mediaKey, it.mediaKey}
                                 : new String[]{it.mediaKey, it.mediaKey};
-                        try (Cursor c = db.rawQuery(checkSql, checkArgs)) {
-                            if (c != null && c.moveToFirst()) {
-                                remoteKey = it.mediaKey.trim();
-                            }
+                        if (queryExists(db, checkSql, checkArgs)) {
+                            remoteKey = it.mediaKey.trim();
                         }
-                    } catch (Throwable ignored) {}
+                    }
+                }
+
+                if (remoteKey != null && !remoteKey.isEmpty()) {
+                    mediaKeys.add(remoteKey);
                 }
             }
-
-            if (remoteKey != null && !remoteKey.isEmpty()) {
-                mediaKeys.add(remoteKey);
-            }
-        }
-
-        if (db != null) {
-            try { db.close(); } catch (Throwable ignored) {}
+        } finally {
+            closeQuietly(db);
         }
         return new ArrayList<>(mediaKeys);
     }
 
     private static boolean existsInTableByDedupKey(SQLiteDatabase db, String table, String dedupKey) {
-        if (!hasTable(db, table)) return false;
-        try (Cursor c = db.rawQuery("SELECT 1 FROM " + table + " WHERE dedup_key = ? LIMIT 1", new String[]{dedupKey})) {
-            return c != null && c.moveToFirst();
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return hasTable(db, table) && queryExists(db, "SELECT 1 FROM " + table + " WHERE dedup_key = ? LIMIT 1", new String[]{dedupKey});
     }
 
     /**
@@ -2455,9 +2466,7 @@ public class StorageScanner {
         if (dbPath == null || dbPath.isEmpty() || items == null || items.isEmpty()) return false;
         File dbFile = new File(dbPath);
         if (!dbFile.exists()) return false;
-        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(
-                dbFile.getAbsolutePath(), null,
-                SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)) {
+        try (SQLiteDatabase db = openDatabaseWal(dbFile.getAbsolutePath(), true)) {
             if (!hasTable(db, "shared_media")) return false;
             for (MediaItem it : items) {
                 if (it == null || it.dedupKey == null || it.dedupKey.trim().isEmpty()) continue;
@@ -2508,12 +2517,14 @@ public class StorageScanner {
             try {
                 Class<?> bClass = ReflectionCache.findClassOrNull(bName);
                 if (bClass != null) {
-                    Object builder = bClass.getConstructor().newInstance();
-                    bClass.getField("a").setInt(builder, accountId);
-                    bClass.getField("b").set(builder, mediaKeys);
-                    bClass.getField("d").setBoolean(builder, true);
-                    bClass.getField("e").setBoolean(builder, true);
-                    Method buildMethod = bClass.getMethod("a");
+                    Constructor<?> ctor = ReflectionCache.getConstructorOrNull(bClass);
+                    if (ctor == null) continue;
+                    Object builder = ctor.newInstance();
+                    ReflectionCache.getField(bClass, "a").setInt(builder, accountId);
+                    ReflectionCache.getField(bClass, "b").set(builder, mediaKeys);
+                    ReflectionCache.getField(bClass, "d").setBoolean(builder, true);
+                    ReflectionCache.getField(bClass, "e").setBoolean(builder, true);
+                    Method buildMethod = ReflectionCache.getMethod(bClass, "a");
                     return buildMethod.invoke(builder);
                 }
             } catch (Throwable ignored) {}
@@ -2527,12 +2538,13 @@ public class StorageScanner {
 
     private static boolean isValidCoreLoader(Class<?> c) {
         if (c == null) return false;
-        for (Method m : c.getMethods()) {
+        for (Method m : ReflectionCache.getMethods(c)) {
             if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) &&
-                List.class.isAssignableFrom(m.getReturnType()) &&
-                m.getParameterCount() >= 2 &&
-                m.getParameterTypes()[0] == Context.class) {
-                return true;
+                List.class.isAssignableFrom(m.getReturnType())) {
+                Class<?>[] pts = m.getParameterTypes();
+                if (pts.length >= 2 && pts[0] == Context.class) {
+                    return true;
+                }
             }
         }
         return false;
@@ -2552,21 +2564,24 @@ public class StorageScanner {
         }
 
         if (sCoreMediaLoaderClass != null) {
-            for (Method m : sCoreMediaLoaderClass.getMethods()) {
+            for (Method m : ReflectionCache.getMethods(sCoreMediaLoaderClass)) {
                 if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) &&
-                    List.class.isAssignableFrom(m.getReturnType()) &&
-                    m.getParameterCount() >= 3 &&
-                    m.getParameterTypes()[0] == Context.class) {
-                    Class<?> pClass = m.getParameterTypes()[2];
-                    try {
-                        Field f = pClass.getField("a");
-                        Object val = f.get(null);
-                        if (val != null) {
-                            sDefaultFeaturesRequest = val;
-                            Logger.printInfo(() -> "Resolved sDefaultFeaturesRequest via loader parameter: " + pClass.getName());
-                            break;
+                    List.class.isAssignableFrom(m.getReturnType())) {
+                    Class<?>[] pts = m.getParameterTypes();
+                    if (pts.length >= 3 && pts[0] == Context.class) {
+                        Class<?> pClass = pts[2];
+                        Field f = ReflectionCache.getFieldOrNull(pClass, "a");
+                        if (f != null) {
+                            try {
+                                Object val = f.get(null);
+                                if (val != null) {
+                                    sDefaultFeaturesRequest = val;
+                                    Logger.printInfo(() -> "Resolved sDefaultFeaturesRequest via loader parameter: " + pClass.getName());
+                                    break;
+                                }
+                            } catch (Throwable ignored) {}
                         }
-                    } catch (Throwable ignored) {}
+                    }
                 }
             }
         }
@@ -2577,15 +2592,17 @@ public class StorageScanner {
                     "zex", "yqf", "ytc", "yyr", "wqb", "yvp")) {
                 Class<?> c = ReflectionCache.findClassOrNull(name);
                 if (c != null && android.os.Parcelable.class.isAssignableFrom(c)) {
-                    try {
-                        Field f = c.getField("a");
-                        Object val = f.get(null);
-                        if (val != null) {
-                            sDefaultFeaturesRequest = val;
-                            Logger.printInfo(() -> "Resolved sDefaultFeaturesRequest via candidate: " + name);
-                            break;
-                        }
-                    } catch (Throwable ignored) {}
+                    Field f = ReflectionCache.getFieldOrNull(c, "a");
+                    if (f != null) {
+                        try {
+                            Object val = f.get(null);
+                            if (val != null) {
+                                sDefaultFeaturesRequest = val;
+                                Logger.printInfo(() -> "Resolved sDefaultFeaturesRequest via candidate: " + name);
+                                break;
+                            }
+                        } catch (Throwable ignored) {}
+                    }
                 }
             }
         }
@@ -2603,52 +2620,59 @@ public class StorageScanner {
         Object featuresRequest = featuresOverride != null ? featuresOverride : sDefaultFeaturesRequest;
 
         if (loaderClass != null) {
+            Method[] loaderMethods = ReflectionCache.getMethods(loaderClass);
             // 1. Try 3-arg static method: (Context, MediaCollection, FeaturesRequest) -> List
             if (featuresRequest != null) {
-                for (Method m : loaderClass.getMethods()) {
+                for (Method m : loaderMethods) {
                     if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) &&
-                        List.class.isAssignableFrom(m.getReturnType()) &&
-                        m.getParameterCount() == 3 &&
-                        m.getParameterTypes()[0] == Context.class &&
-                        m.getParameterTypes()[1].isAssignableFrom(mediaCollection.getClass()) &&
-                        m.getParameterTypes()[2].isAssignableFrom(featuresRequest.getClass())) {
-                        try {
-                            List<?> res = (List<?>) m.invoke(null, context, mediaCollection, featuresRequest);
-                            if (res != null) return res;
-                        } catch (Throwable t) {
-                            Throwable cause = t.getCause() != null ? t.getCause() : t;
-                            SafeLog.w("morphe: StorageScanner", "3-arg loader invocation error: " + cause, cause);
+                        List.class.isAssignableFrom(m.getReturnType())) {
+                        Class<?>[] pts = m.getParameterTypes();
+                        if (pts.length == 3 &&
+                            pts[0] == Context.class &&
+                            pts[1].isAssignableFrom(mediaCollection.getClass()) &&
+                            pts[2].isAssignableFrom(featuresRequest.getClass())) {
+                            try {
+                                List<?> res = (List<?>) m.invoke(null, context, mediaCollection, featuresRequest);
+                                if (res != null) return res;
+                            } catch (Throwable t) {
+                                Throwable cause = t.getCause() != null ? t.getCause() : t;
+                                SafeLog.w("morphe: StorageScanner", "3-arg loader invocation error: " + cause, cause);
+                            }
                         }
                     }
                 }
             }
             // 2. Try any static method on loader taking (Context, MediaCollection, ...)
-            for (Method m : loaderClass.getMethods()) {
+            for (Method m : loaderMethods) {
                 if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) &&
-                    List.class.isAssignableFrom(m.getReturnType()) &&
-                    m.getParameterCount() >= 2 &&
-                    m.getParameterTypes()[0] == Context.class &&
-                    m.getParameterTypes()[1].isAssignableFrom(mediaCollection.getClass())) {
-                    try {
-                        Object[] args = new Object[m.getParameterCount()];
-                        args[0] = context;
-                        args[1] = mediaCollection;
-                        for (int i = 2; i < args.length; i++) {
-                            Class<?> pClass = m.getParameterTypes()[i];
-                            if (featuresRequest != null && pClass.isAssignableFrom(featuresRequest.getClass())) {
-                                args[i] = featuresRequest;
-                            } else {
-                                try {
-                                    Field fa = pClass.getField("a");
-                                    args[i] = fa.get(null);
-                                } catch (Throwable ignored) {}
+                    List.class.isAssignableFrom(m.getReturnType())) {
+                    Class<?>[] pts = m.getParameterTypes();
+                    if (pts.length >= 2 &&
+                        pts[0] == Context.class &&
+                        pts[1].isAssignableFrom(mediaCollection.getClass())) {
+                        try {
+                            Object[] args = new Object[pts.length];
+                            args[0] = context;
+                            args[1] = mediaCollection;
+                            for (int i = 2; i < args.length; i++) {
+                                Class<?> pClass = pts[i];
+                                if (featuresRequest != null && pClass.isAssignableFrom(featuresRequest.getClass())) {
+                                    args[i] = featuresRequest;
+                                } else {
+                                    Field fa = ReflectionCache.getFieldOrNull(pClass, "a");
+                                    if (fa != null) {
+                                        try {
+                                            args[i] = fa.get(null);
+                                        } catch (Throwable ignored) {}
+                                    }
+                                }
                             }
+                            List<?> res = (List<?>) m.invoke(null, args);
+                            if (res != null) return res;
+                        } catch (Throwable t) {
+                            Throwable cause = t.getCause() != null ? t.getCause() : t;
+                            SafeLog.w("morphe: StorageScanner", "N-arg loader invocation error: " + cause, cause);
                         }
-                        List<?> res = (List<?>) m.invoke(null, args);
-                        if (res != null) return res;
-                    } catch (Throwable t) {
-                        Throwable cause = t.getCause() != null ? t.getCause() : t;
-                        SafeLog.w("morphe: StorageScanner", "N-arg loader invocation error: " + cause, cause);
                     }
                 }
             }
@@ -2675,30 +2699,20 @@ public class StorageScanner {
             if (wqaClass == null || wqbClass == null) {
                 return sDefaultFeaturesRequest;
             }
-            Constructor<?> wqaCtor = wqaClass.getConstructor(boolean.class);
+            Constructor<?> wqaCtor = ReflectionCache.getConstructor(wqaClass, boolean.class);
             Object builder = wqaCtor.newInstance(true);
-            Method dMethod = wqaClass.getMethod("d", wqbClass);
+            Method dMethod = ReflectionCache.getMethod(wqaClass, "d", wqbClass);
 
             // Add DedupKeyFeature and RemoteMediaKeyFeature directly to builder
             try {
-                Method bMethod = wqaClass.getMethod("b", Class.class);
-                for (String featName : ToolkitBindings.candidates(
-                        ToolkitBindings.getDedupKeyFeatureClass(),
-                        ToolkitMappings.DEDUP_KEY_FEATURE_CLASSES)) {
-                    Class<?> fc = ReflectionCache.findClassOrNull(featName);
-                    if (fc != null) {
-                        bMethod.invoke(builder, fc);
-                        break;
-                    }
+                Method bMethod = ReflectionCache.getMethod(wqaClass, "b", Class.class);
+                Class<?> dedupFeat = findDedupKeyFeatureClass();
+                if (dedupFeat != null) {
+                    bMethod.invoke(builder, dedupFeat);
                 }
-                for (String featName : ToolkitBindings.candidates(
-                        ToolkitBindings.getRemoteMediaKeyFeatureClass(),
-                        ToolkitMappings.REMOTE_MEDIA_KEY_FEATURE_CLASSES)) {
-                    Class<?> fc = ReflectionCache.findClassOrNull(featName);
-                    if (fc != null) {
-                        bMethod.invoke(builder, fc);
-                        break;
-                    }
+                Class<?> remoteKeyFeat = findRemoteMediaKeyFeatureClass();
+                if (remoteKeyFeat != null) {
+                    bMethod.invoke(builder, remoteKeyFeat);
                 }
             } catch (Throwable tFeat) {
                 Logger.printInfo(() -> "Could not add direct feature classes: " + tFeat.getMessage());
@@ -2706,8 +2720,8 @@ public class StorageScanner {
 
             // 1. Core Trash Features: neb.a (contains zon, bams, Axdq, Laflw)
             try {
-                Class<?> nebClass = Class.forName("neb");
-                Field f = nebClass.getField("a");
+                Class<?> nebClass = ReflectionCache.findClass("neb");
+                Field f = ReflectionCache.getField(nebClass, "a");
                 Object fVal = f.get(null);
                 if (fVal != null) dMethod.invoke(builder, fVal);
             } catch (Throwable t) {
@@ -2716,9 +2730,8 @@ public class StorageScanner {
 
             // 2. Favorites Features: FavoritesTask.c (contains bfwt, bfwu, Axdq, bams)
             try {
-                Class<?> favClass = Class.forName("com.google.android.apps.photos.favorites.FavoritesTask");
-                Field f = favClass.getDeclaredField("c");
-                f.setAccessible(true);
+                Class<?> favClass = ReflectionCache.findClass("com.google.android.apps.photos.favorites.FavoritesTask");
+                Field f = ReflectionCache.getDeclaredField(favClass, "c");
                 Object fVal = f.get(null);
                 if (fVal != null) dMethod.invoke(builder, fVal);
             } catch (Throwable t) {
@@ -2727,8 +2740,8 @@ public class StorageScanner {
 
             // 3. Restore Features: bjiq.a (contains bams, zon)
             try {
-                Class<?> bjiqClass = Class.forName("bjiq");
-                Field f = bjiqClass.getField("a");
+                Class<?> bjiqClass = ReflectionCache.findClass("bjiq");
+                Field f = ReflectionCache.getField(bjiqClass, "a");
                 Object fVal = f.get(null);
                 if (fVal != null) dMethod.invoke(builder, fVal);
             } catch (Throwable t) {
@@ -2738,8 +2751,8 @@ public class StorageScanner {
             // 4. Delete Label features: out.a(context)
             if (context != null) {
                 try {
-                    Class<?> outClass = Class.forName("out");
-                    Method aMethod = outClass.getMethod("a", Context.class);
+                    Class<?> outClass = ReflectionCache.findClass("out");
+                    Method aMethod = ReflectionCache.getMethod(outClass, "a", Context.class);
                     Object outVal = aMethod.invoke(null, context);
                     if (outVal != null) dMethod.invoke(builder, outVal);
                 } catch (Throwable t) {
@@ -2752,9 +2765,9 @@ public class StorageScanner {
                     ToolkitBindings.getArchiveServiceClass(),
                     ToolkitMappings.ARCHIVE_SERVICE_CLASSES)) {
                 try {
-                    Class<?> psuClass = Class.forName(psuCandidate);
-                    Field f = psuClass.getField("a");
-                    Object fVal = f.get(null);
+                    Class<?> psuClass = ReflectionCache.findClassOrNull(psuCandidate);
+                    Field f = ReflectionCache.getFieldOrNull(psuClass, "a");
+                    Object fVal = f != null ? f.get(null) : null;
                     if (fVal != null) {
                         dMethod.invoke(builder, fVal);
                         break;
@@ -2764,15 +2777,15 @@ public class StorageScanner {
 
             // 6. Core Mars Features: ajbk.b (contains bams, Lakka, Laflw, Lrkz, Lzon, Lankt)
             try {
-                Class<?> ajbkClass = Class.forName("ajbk");
-                Field f = ajbkClass.getField("b");
+                Class<?> ajbkClass = ReflectionCache.findClass("ajbk");
+                Field f = ReflectionCache.getField(ajbkClass, "b");
                 Object fVal = f.get(null);
                 if (fVal != null) dMethod.invoke(builder, fVal);
             } catch (Throwable t) {
                 Logger.printInfo(() -> "ajbk.b not resolved: " + t.getMessage());
             }
 
-            Method aMethod = wqaClass.getMethod("a");
+            Method aMethod = ReflectionCache.getMethod(wqaClass, "a");
             return aMethod.invoke(builder);
         } catch (Throwable t) {
             Logger.printException(() -> "Error constructing composite FeaturesRequest", t);
@@ -2783,22 +2796,18 @@ public class StorageScanner {
     private static Object createMediaCollectionForIds(int accountId, List<Long> mediaIds) {
         if (mediaIds == null || mediaIds.isEmpty()) return null;
         try {
-            Class<?> ahnjClass = null;
+            Constructor<?> ahnjCtor = null;
             for (String name : new String[]{"ahnj", "ahed", "ahdy"}) {
                 Class<?> c = ReflectionCache.findClassOrNull(name);
                 if (c != null) {
-                    try {
-                        c.getConstructor(long.class);
-                        ahnjClass = c;
-                        break;
-                    } catch (NoSuchMethodException ignored) {}
+                    ahnjCtor = ReflectionCache.getConstructorOrNull(c, long.class);
+                    if (ahnjCtor != null) break;
                 }
             }
             List<Object> idList = new ArrayList<>(mediaIds.size());
-            if (ahnjClass != null) {
-                Constructor<?> ctor = ahnjClass.getConstructor(long.class);
+            if (ahnjCtor != null) {
                 for (Long id : mediaIds) {
-                    idList.add(ctor.newInstance(id));
+                    idList.add(ahnjCtor.newInstance(id));
                 }
             } else {
                 idList.addAll(mediaIds);
@@ -2806,10 +2815,12 @@ public class StorageScanner {
             for (String name : new String[]{"pfr", "pda", "pgw", "nbw"}) {
                 Class<?> collClass = ReflectionCache.findClassOrNull(name);
                 if (collClass != null) {
-                    try {
-                        Constructor<?> ctor = collClass.getConstructor(int.class, List.class);
-                        return ctor.newInstance(accountId, idList);
-                    } catch (Throwable ignored) {}
+                    Constructor<?> ctor = ReflectionCache.getConstructorOrNull(collClass, int.class, List.class);
+                    if (ctor != null) {
+                        try {
+                            return ctor.newInstance(accountId, idList);
+                        } catch (Throwable ignored) {}
+                    }
                 }
             }
         } catch (Throwable t) {
@@ -2821,20 +2832,20 @@ public class StorageScanner {
     private static List<Long> resolveMediaIds(Context context, int accountId, List<MediaItem> items) {
         List<Long> ids = new ArrayList<>();
         if (items == null || items.isEmpty()) return ids;
-        File dbf = context != null ? context.getDatabasePath("gphotos" + accountId + ".db") : null;
-        if (dbf == null || !dbf.exists()) return ids;
-        try (SQLiteDatabase db = SQLiteDatabase.openDatabase(dbf.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)) {
+        try (SQLiteDatabase db = openAccountDb(context, accountId, true)) {
+            if (db == null) return ids;
             String[] candidateTables = new String[]{"media", "account_local_locked_media", "remote_locked_media"};
             for (MediaItem it : items) {
                 if (it.dedupKey == null || it.dedupKey.trim().isEmpty()) continue;
+                String trimmedKey = it.dedupKey.trim();
                 for (String tbl : candidateTables) {
                     if (!hasTable(db, tbl)) continue;
-                    try (Cursor c = db.rawQuery("SELECT _id FROM " + tbl + " WHERE dedup_key = ? LIMIT 1", new String[]{it.dedupKey.trim()})) {
-                        if (c != null && c.moveToFirst()) {
-                            ids.add(c.getLong(0));
-                            break;
-                        }
-                    } catch (Throwable ignored) {}
+                    long id = queryFirstLong(db, "SELECT _id FROM " + tbl + " WHERE dedup_key = ? LIMIT 1",
+                            new String[]{trimmedKey}, Long.MIN_VALUE);
+                    if (id != Long.MIN_VALUE) {
+                        ids.add(id);
+                        break;
+                    }
                 }
             }
         } catch (Throwable t) {
@@ -2847,9 +2858,10 @@ public class StorageScanner {
         resolveCoreLoader();
         for (String name : ToolkitMappings.TRASH_PROVIDER_CLASSES) {
             Class<?> c = ReflectionCache.findClassOrNull(name);
-            if (c != null) {
+            Field f = ReflectionCache.getFieldOrNull(c, "a");
+            if (f != null) {
                 try {
-                    Object fVal = c.getField("a").get(null);
+                    Object fVal = f.get(null);
                     if (fVal != null) return fVal;
                 } catch (Throwable ignored) {}
             }
@@ -2962,40 +2974,35 @@ public class StorageScanner {
                 if (dbf == null || !dbf.exists()) return;
 
                 // Self-healing: clear trash_timestamp on items marked as archived
-                try {
-                    SQLiteDatabase healDb = SQLiteDatabase.openDatabase(dbf.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
-                    try {
-                        healDb.execSQL("UPDATE remote_media SET trash_timestamp = 0 WHERE is_archived = 1 AND trash_timestamp > 0;");
+                try (SQLiteDatabase healDb = openDatabaseWal(dbf.getAbsolutePath(), false)) {
+                    healDb.execSQL("UPDATE remote_media SET trash_timestamp = 0 WHERE is_archived = 1 AND trash_timestamp > 0;");
+                    if (hasTable(healDb, "media")) {
+                        healDb.execSQL("UPDATE media SET trash_timestamp = 0, is_deleted = 0 WHERE is_archived = 1 AND trash_timestamp > 0;");
+                    }
+                    // Keep all rows sharing the same dedup_key consistent with archived state
+                    ensureArchiveSyncTriggers(healDb);
+                    if (hasTable(healDb, "collections")) {
+                        healDb.execSQL("UPDATE remote_media SET is_archived = 1 WHERE is_archived = 0 AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 1 AND collection_id NOT IN (SELECT collection_media_key FROM collections));");
                         if (hasTable(healDb, "media")) {
-                            healDb.execSQL("UPDATE media SET trash_timestamp = 0, is_deleted = 0 WHERE is_archived = 1 AND trash_timestamp > 0;");
+                            healDb.execSQL("UPDATE media SET is_archived = 1 WHERE (is_archived IS NULL OR is_archived = 0) AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 1 AND collection_id NOT IN (SELECT collection_media_key FROM collections));");
                         }
-                        // Keep all rows sharing the same dedup_key consistent with archived state
-                        ensureArchiveSyncTriggers(healDb);
-                        if (hasTable(healDb, "collections")) {
-                            healDb.execSQL("UPDATE remote_media SET is_archived = 1 WHERE is_archived = 0 AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 1 AND collection_id NOT IN (SELECT collection_media_key FROM collections));");
-                            if (hasTable(healDb, "media")) {
-                                healDb.execSQL("UPDATE media SET is_archived = 1 WHERE (is_archived IS NULL OR is_archived = 0) AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 1 AND collection_id NOT IN (SELECT collection_media_key FROM collections));");
-                            }
-                        } else {
-                            healDb.execSQL("UPDATE remote_media SET is_archived = 1 WHERE is_archived = 0 AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 1);");
-                            if (hasTable(healDb, "media")) {
-                                healDb.execSQL("UPDATE media SET is_archived = 1 WHERE (is_archived IS NULL OR is_archived = 0) AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 1);");
-                            }
+                    } else {
+                        healDb.execSQL("UPDATE remote_media SET is_archived = 1 WHERE is_archived = 0 AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 1);");
+                        if (hasTable(healDb, "media")) {
+                            healDb.execSQL("UPDATE media SET is_archived = 1 WHERE (is_archived IS NULL OR is_archived = 0) AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 1);");
                         }
-                        // Self-healing: purge ghost local media rows from media table where local file no longer exists in local_media
-                        if (hasTable(healDb, "media") && hasTable(healDb, "local_media")) {
-                            healDb.execSQL("DELETE FROM media WHERE has_local = 1 AND dedup_key NOT IN (SELECT dedup_key FROM local_media);");
-                            // Self-healing: resync in_camera_folder state from local_media to media table so non-camera items never linger in home feed
-                            healDb.execSQL("UPDATE media SET in_camera_folder = (SELECT l.in_camera_folder FROM local_media l WHERE l.dedup_key = media.dedup_key) WHERE has_local = 1 AND dedup_key IN (SELECT dedup_key FROM local_media) AND in_camera_folder != (SELECT l.in_camera_folder FROM local_media l WHERE l.dedup_key = media.dedup_key);");
-                        }
-                    } finally {
-                        healDb.close();
+                    }
+                    // Self-healing: purge ghost local media rows from media table where local file no longer exists in local_media
+                    if (hasTable(healDb, "media") && hasTable(healDb, "local_media")) {
+                        healDb.execSQL("DELETE FROM media WHERE has_local = 1 AND dedup_key NOT IN (SELECT dedup_key FROM local_media);");
+                        // Self-healing: resync in_camera_folder state from local_media to media table so non-camera items never linger in home feed
+                        healDb.execSQL("UPDATE media SET in_camera_folder = (SELECT l.in_camera_folder FROM local_media l WHERE l.dedup_key = media.dedup_key) WHERE has_local = 1 AND dedup_key IN (SELECT dedup_key FROM local_media) AND in_camera_folder != (SELECT l.in_camera_folder FROM local_media l WHERE l.dedup_key = media.dedup_key);");
                     }
                 } catch (Throwable tHeal) {
                     Logger.printInfo(() -> "Heal query skipped: " + tHeal.getMessage());
                 }
 
-                db = SQLiteDatabase.openDatabase(dbf.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+                db = openDatabaseWal(dbf.getAbsolutePath(), true);
                 if (!hasTable(db, "remote_media")) return;
 
                 List<MediaItem> pendingItems = new ArrayList<>();
@@ -3026,9 +3033,7 @@ public class StorageScanner {
             } catch (Throwable t) {
                 Logger.printException(() -> "Error in syncPendingLocalTrash", t);
             } finally {
-                if (db != null) {
-                    try { db.close(); } catch (Throwable ignored) {}
-                }
+                closeQuietly(db);
             }
         }).start();
     }
@@ -3055,7 +3060,7 @@ public class StorageScanner {
                 boundClass, "udm", "ttk", "trf", "two", "rom", "tpk", "trn")) {
             Class<?> helper = ReflectionCache.findClassOrNull(helperName);
             if (helper == null) continue;
-            for (Method m : helper.getMethods()) {
+            for (Method m : ReflectionCache.getMethods(helper)) {
                 if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) &&
                     m.getParameterTypes().length == 1 &&
                     Context.class.isAssignableFrom(m.getParameterTypes()[0]) &&
@@ -3070,9 +3075,12 @@ public class StorageScanner {
             }
         }
         if (sourceClass != null) {
-            try {
-                return sourceClass.getField("a").get(null);
-            } catch (Throwable ignored) {}
+            Field f = ReflectionCache.getFieldOrNull(sourceClass, "a");
+            if (f != null) {
+                try {
+                    return f.get(null);
+                } catch (Throwable ignored) {}
+            }
         }
         return null;
     }
@@ -3090,15 +3098,18 @@ public class StorageScanner {
     }
 
     private static Object wrapAction(int accountId, Object action) throws Exception {
-        Class<?> wrapperClass = Class.forName("com.google.android.apps.photos.actionqueue.ActionWrapper");
+        Class<?> wrapperClass = ReflectionCache.findClass("com.google.android.apps.photos.actionqueue.ActionWrapper");
         String boundIface = ToolkitBindings.getActionInterfaceClass();
         if (!boundIface.isEmpty()) {
             Class<?> ifaceClass = ReflectionCache.findClassOrNull(boundIface);
             if (ifaceClass != null && ifaceClass.isInstance(action)) {
-                return wrapperClass.getConstructor(int.class, ifaceClass).newInstance(accountId, action);
+                Constructor<?> ctor = ReflectionCache.getConstructorOrNull(wrapperClass, int.class, ifaceClass);
+                if (ctor != null) {
+                    return ctor.newInstance(accountId, action);
+                }
             }
         }
-        for (Constructor<?> ctor : wrapperClass.getConstructors()) {
+        for (Constructor<?> ctor : ReflectionCache.getConstructors(wrapperClass)) {
             Class<?>[] pts = ctor.getParameterTypes();
             if (pts.length == 2 && pts[0] == int.class && pts[1].isAssignableFrom(action.getClass())) {
                 return ctor.newInstance(accountId, action);
@@ -3153,17 +3164,21 @@ public class StorageScanner {
             try {
                 List<?> coreItems = loadCoreMediaItems(context, accountId, chunk, true);
                 if (!coreItems.isEmpty()) {
-                    Class<?> wrapperClass = Class.forName("com.google.android.apps.photos.trash.MoveToTrashActionWrapper");
-                    Constructor<?> wrapperCtor = wrapperClass.getConstructors()[0];
+                    Class<?> wrapperClass = ReflectionCache.findClass("com.google.android.apps.photos.trash.MoveToTrashActionWrapper");
+                    Constructor<?> wrapperCtor = firstPublicConstructor(wrapperClass);
                     Class<?>[] pTypes = wrapperCtor.getParameterTypes();
                     Class<?> mediaGroupClass = pTypes[1];
-                    Object mediaGroup = mediaGroupClass.getConstructor(Collection.class).newInstance(coreItems);
+                    Object mediaGroup = ReflectionCache.getConstructor(mediaGroupClass, Collection.class).newInstance(coreItems);
 
                     Class<?> targetModeClass = pTypes[2];
                     Object targetMode = null;
-                    try {
-                        targetMode = targetModeClass.getField("b").get(null);
-                    } catch (Throwable tMode) {
+                    Field modeField = ReflectionCache.getFieldOrNull(targetModeClass, "b");
+                    if (modeField != null) {
+                        try {
+                            targetMode = modeField.get(null);
+                        } catch (Throwable ignored) {}
+                    }
+                    if (targetMode == null) {
                         Object[] modes = targetModeClass.getEnumConstants();
                         if (modes != null && modes.length > 1) targetMode = modes[1];
                     }
@@ -3207,7 +3222,7 @@ public class StorageScanner {
                                 ToolkitMappings.MOVE_TO_TRASH_ACTION_CLASSES)) {
                             Class<?> c = ReflectionCache.findClassOrNull(cand);
                             if (c == null) continue;
-                            for (Method m : c.getMethods()) {
+                            for (Method m : ReflectionCache.getMethods(c)) {
                                 if (methodNames.contains(m.getName()) &&
                                     java.lang.reflect.Modifier.isStatic(m.getModifiers()) &&
                                     m.getParameterTypes().length == 6 &&
@@ -3240,9 +3255,12 @@ public class StorageScanner {
                         // 1. Try ActionWrapper execution (official ActionQueue mechanism in Google Photos)
                         try {
                             Object wrapper = wrapAction(accountId, bjirAction);
-                            try {
-                                wrapper.getClass().getMethod("c").invoke(wrapper);
-                            } catch (Throwable ignored) {}
+                            Method cMethod = ReflectionCache.getMethodOrNull(wrapper.getClass(), "c");
+                            if (cMethod != null) {
+                                try {
+                                    cMethod.invoke(wrapper);
+                                } catch (Throwable ignored) {}
+                            }
                             Object res = runTaskSync(context, wrapper);
                             if (res != null) {
                                 int status = getTaskStatusCode(res);
@@ -3258,12 +3276,14 @@ public class StorageScanner {
                         // 2. Fallback to direct RPC execution
                         if (!chunkSuccess) {
                             try {
-                                Method aMethod = bjirAction.getClass().getMethod("a", Context.class);
-                                aMethod.invoke(bjirAction, context);
+                                Method aMethod = ReflectionCache.getMethodOrNull(bjirAction.getClass(), "a", Context.class);
+                                if (aMethod != null) {
+                                    aMethod.invoke(bjirAction, context);
+                                }
                             } catch (Throwable ignored) {}
 
                             try {
-                                Method dMethod = bjirAction.getClass().getMethod("d", Context.class, int.class);
+                                Method dMethod = ReflectionCache.getMethod(bjirAction.getClass(), "d", Context.class, int.class);
                                 Object ltvRes = dMethod.invoke(bjirAction, context, 0);
                                 if (ltvRes != null && ltvRes.toString().contains("SUCCESS")) {
                                     chunkSuccess = true;
@@ -3373,8 +3393,8 @@ public class StorageScanner {
                 ToolkitMappings.TRASH_FACTORIES)) {
             try {
                 Class<?> fClass = ReflectionCache.findClassOrNull(pair[0]);
-                if (fClass != null) {
-                    Method m = fClass.getMethod(pair[1], int.class);
+                Method m = ReflectionCache.getMethodOrNull(fClass, pair[1], int.class);
+                if (m != null) {
                     Object coll = m.invoke(null, accountId);
                     if (coll != null) return coll;
                 }
@@ -3387,21 +3407,27 @@ public class StorageScanner {
             try {
                 Class<?> tClass = ReflectionCache.findClassOrNull(tName);
                 if (tClass != null) {
-                    try {
-                        Constructor<?> ctor = tClass.getConstructor(int.class);
-                        Object coll = ctor.newInstance(accountId);
-                        if (coll != null) return coll;
-                    } catch (Throwable ignored) {}
-                    try {
-                        Method m = tClass.getMethod("a", int.class);
-                        Object coll = m.invoke(null, accountId);
-                        if (coll != null) return coll;
-                    } catch (Throwable ignored) {}
-                    try {
-                        Method m = tClass.getMethod("b", int.class);
-                        Object coll = m.invoke(null, accountId);
-                        if (coll != null) return coll;
-                    } catch (Throwable ignored) {}
+                    Constructor<?> ctor = ReflectionCache.getConstructorOrNull(tClass, int.class);
+                    if (ctor != null) {
+                        try {
+                            Object coll = ctor.newInstance(accountId);
+                            if (coll != null) return coll;
+                        } catch (Throwable ignored) {}
+                    }
+                    Method mA = ReflectionCache.getMethodOrNull(tClass, "a", int.class);
+                    if (mA != null) {
+                        try {
+                            Object coll = mA.invoke(null, accountId);
+                            if (coll != null) return coll;
+                        } catch (Throwable ignored) {}
+                    }
+                    Method mB = ReflectionCache.getMethodOrNull(tClass, "b", int.class);
+                    if (mB != null) {
+                        try {
+                            Object coll = mB.invoke(null, accountId);
+                            if (coll != null) return coll;
+                        } catch (Throwable ignored) {}
+                    }
                 }
             } catch (Throwable ignored) {}
         }
@@ -3425,20 +3451,8 @@ public class StorageScanner {
 
             SafeLog.i("morphe: StorageScanner", "syncCloudTrashToLocalDb: Loaded " + allTrashMedia.size() + " items from trash collection");
 
-            Class<?> zonClass = null;
-            for (String zc : ToolkitBindings.candidates(
-                    ToolkitBindings.getDedupKeyFeatureClass(),
-                    ToolkitMappings.DEDUP_KEY_FEATURE_CLASSES)) {
-                zonClass = ReflectionCache.findClassOrNull(zc);
-                if (zonClass != null) break;
-            }
-            Class<?> bamsClass = null;
-            for (String bc : ToolkitBindings.candidates(
-                    ToolkitBindings.getRemoteMediaKeyFeatureClass(),
-                    ToolkitMappings.REMOTE_MEDIA_KEY_FEATURE_CLASSES)) {
-                bamsClass = ReflectionCache.findClassOrNull(bc);
-                if (bamsClass != null) break;
-            }
+            Class<?> zonClass = findDedupKeyFeatureClass();
+            Class<?> bamsClass = findRemoteMediaKeyFeatureClass();
 
             List<String> dedupKeys = new ArrayList<>();
             List<String> mediaKeys = new ArrayList<>();
@@ -3454,7 +3468,7 @@ public class StorageScanner {
             File dbf = new File(account.dbPath);
             if (!dbf.exists()) return;
 
-            SQLiteDatabase db = SQLiteDatabase.openDatabase(dbf.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+            SQLiteDatabase db = openDatabaseWal(dbf.getAbsolutePath(), false);
             try {
                 db.beginTransaction();
                 long now = System.currentTimeMillis();
@@ -3519,20 +3533,8 @@ public class StorageScanner {
                 }
             }
 
-            Class<?> zonClass = null;
-            for (String zc : ToolkitBindings.candidates(
-                    ToolkitBindings.getDedupKeyFeatureClass(),
-                    ToolkitMappings.DEDUP_KEY_FEATURE_CLASSES)) {
-                zonClass = ReflectionCache.findClassOrNull(zc);
-                if (zonClass != null) break;
-            }
-            Class<?> bamsClass = null;
-            for (String bc : ToolkitBindings.candidates(
-                    ToolkitBindings.getRemoteMediaKeyFeatureClass(),
-                    ToolkitMappings.REMOTE_MEDIA_KEY_FEATURE_CLASSES)) {
-                bamsClass = ReflectionCache.findClassOrNull(bc);
-                if (bamsClass != null) break;
-            }
+            Class<?> zonClass = findDedupKeyFeatureClass();
+            Class<?> bamsClass = findRemoteMediaKeyFeatureClass();
 
             for (Object media : allTrashMedia) {
                 if (media == null) continue;
@@ -3603,10 +3605,10 @@ public class StorageScanner {
                 }
 
                 if (!coreItems.isEmpty()) {
-                    Class<?> restoreClass = Class.forName("com.google.android.apps.photos.trash.restore.RestoreActionTask");
-                    Constructor<?> restoreCtor = restoreClass.getConstructors()[0];
+                    Class<?> restoreClass = ReflectionCache.findClass("com.google.android.apps.photos.trash.restore.RestoreActionTask");
+                    Constructor<?> restoreCtor = firstPublicConstructor(restoreClass);
                     Class<?> mediaGroupClass = restoreCtor.getParameterTypes()[1];
-                    Object mediaGroup = mediaGroupClass.getConstructor(Collection.class).newInstance(coreItems);
+                    Object mediaGroup = ReflectionCache.getConstructor(mediaGroupClass, Collection.class).newInstance(coreItems);
 
                     // Strategy 1: RestoreActionTask via runTaskSync
                     try {
@@ -3617,11 +3619,11 @@ public class StorageScanner {
                             if (statusCode == 200) {
                                 chunkSuccess = true;
                             } else {
-                                try {
-                                    Object exc = res.getClass().getField("e").get(res);
-                                    String msg = (String) res.getClass().getField("f").get(res);
-                                    SafeLog.w("morphe: StorageScanner", "RestoreActionTask returned status " + statusCode + ", msg: " + msg, (Throwable) exc);
-                                } catch (Throwable ignored) {}
+                                Object exc = readFieldOrNull(res, "e");
+                                Object msgObj = readFieldOrNull(res, "f");
+                                if (exc != null || msgObj != null) {
+                                    SafeLog.w("morphe: StorageScanner", "RestoreActionTask returned status " + statusCode + ", msg: " + msgObj, (Throwable) exc);
+                                }
                             }
                         }
                     } catch (Throwable tTask) {
@@ -3631,21 +3633,18 @@ public class StorageScanner {
                     // Strategy 2: Direct restore interface fallback
                     if (!chunkSuccess) {
                         try {
-                            Class<?> restoreInterface = null;
-                            for (String rName : ToolkitBindings.candidates(
-                                    ToolkitBindings.getRestoreServiceClass(), "bmpt", "bjim")) {
-                                restoreInterface = ReflectionCache.findClassOrNull(rName);
-                                if (restoreInterface != null) break;
-                            }
+                            Class<?> restoreInterface = findFirstClass(ToolkitBindings.candidates(
+                                    ToolkitBindings.getRestoreServiceClass(), "bmpt", "bjim"));
                             if (restoreInterface != null) {
                                 Object restoreImpl = getServiceLocator(context, restoreInterface);
                                 if (restoreImpl == null) {
                                     for (String implName : ToolkitBindings.candidates(
                                             ToolkitBindings.getRestoreImplClass(), "bmrk")) {
                                         Class<?> implClass = ReflectionCache.findClassOrNull(implName);
-                                        if (implClass != null) {
+                                        Constructor<?> implCtor = ReflectionCache.getConstructorOrNull(implClass, Context.class);
+                                        if (implCtor != null) {
                                             try {
-                                                restoreImpl = implClass.getConstructor(Context.class).newInstance(context);
+                                                restoreImpl = implCtor.newInstance(context);
                                                 if (restoreImpl != null) break;
                                             } catch (Throwable ignored) {}
                                         }
@@ -3654,7 +3653,7 @@ public class StorageScanner {
 
                                 if (restoreImpl != null) {
                                     Method aMethod = null;
-                                    for (Method m : restoreImpl.getClass().getMethods()) {
+                                    for (Method m : ReflectionCache.getMethods(restoreImpl.getClass())) {
                                         if (m.getName().equals("a") && m.getParameterTypes().length == 4 &&
                                             m.getParameterTypes()[0].equals(int.class) &&
                                             Collection.class.isAssignableFrom(m.getParameterTypes()[1]) &&
@@ -3668,7 +3667,7 @@ public class StorageScanner {
                                         if (source != null) {
                                             Object action = aMethod.invoke(restoreImpl, accountId, coreItems, false, source);
                                             if (action != null) {
-                                                Method execMethod = action.getClass().getMethod("a");
+                                                Method execMethod = ReflectionCache.getMethod(action.getClass(), "a");
                                                 Object execRes = execMethod.invoke(action);
                                                 SafeLog.i("morphe: StorageScanner", "Direct restore returned: " + execRes);
                                                 chunkSuccess = true;
@@ -3719,8 +3718,8 @@ public class StorageScanner {
                 // 1. Dispatch official TaskRunner MediaUndoActionTask (supports both archive & unarchive)
                 if (!coreItems.isEmpty()) {
                     try {
-                        Class<?> taskClass = Class.forName("com.google.android.apps.photos.undoaction.MediaUndoActionTask");
-                        Constructor<?> taskCtor = taskClass.getConstructors()[0];
+                        Class<?> taskClass = ReflectionCache.findClass("com.google.android.apps.photos.undoaction.MediaUndoActionTask");
+                        Constructor<?> taskCtor = firstPublicConstructor(taskClass);
                         Class<?> actionInterface = taskCtor.getParameterTypes()[1];
 
                         Constructor<?> archiveActionCtor = null;
@@ -3729,7 +3728,7 @@ public class StorageScanner {
                                 "shn", "rxq", "rvh", "rzl", "ptf")) {
                             Class<?> c = ReflectionCache.findClassOrNull(name);
                             if (c != null && actionInterface.isAssignableFrom(c)) {
-                                for (Constructor<?> ctor : c.getConstructors()) {
+                                for (Constructor<?> ctor : ReflectionCache.getConstructors(c)) {
                                     Class<?>[] pts = ctor.getParameterTypes();
                                     if (pts.length == 5 &&
                                         pts[0] == int.class &&
@@ -3745,7 +3744,7 @@ public class StorageScanner {
                         }
                         if (archiveActionCtor != null) {
                             Class<?> mediaGroupClass = archiveActionCtor.getParameterTypes()[3];
-                            Object mediaGroup = mediaGroupClass.getConstructor(Collection.class).newInstance(coreItems);
+                            Object mediaGroup = ReflectionCache.getConstructor(mediaGroupClass, Collection.class).newInstance(coreItems);
                             Object undoAction = archiveActionCtor.newInstance(accountId, archive, 2, mediaGroup, "UndoableActionManager-Act");
                             Object undoTask = taskCtor.newInstance("UndoableActionManager-Act", undoAction, false, true);
                             Object res = runTaskSync(context, undoTask);
@@ -3762,8 +3761,8 @@ public class StorageScanner {
                     if (!chunkSuccess && archive) {
                         try {
                             Class<?> archTaskClass = ReflectionCache.findClassOrNull("com.google.android.apps.photos.archive.ArchiveTask");
-                            if (archTaskClass != null) {
-                                Constructor<?> ctor = archTaskClass.getConstructor(int.class, Set.class, int.class);
+                            Constructor<?> ctor = ReflectionCache.getConstructorOrNull(archTaskClass, int.class, Set.class, int.class);
+                            if (ctor != null) {
                                 Object archTask = ctor.newInstance(accountId, new LinkedHashSet<>(coreItems), 2);
                                 Object res = runTaskSync(context, archTask);
                                 if (res != null && getTaskStatusCode(res) == 200) {
@@ -3788,9 +3787,12 @@ public class StorageScanner {
                                 if (svcClass == null) continue;
                                 Object svcInst = getServiceLocator(context, svcClass);
                                 if (svcInst == null) {
-                                    try {
-                                        svcInst = svcClass.getConstructor(Context.class).newInstance(context);
-                                    } catch (Throwable ignored) {}
+                                    Constructor<?> svcCtor = ReflectionCache.getConstructorOrNull(svcClass, Context.class);
+                                    if (svcCtor != null) {
+                                        try {
+                                            svcInst = svcCtor.newInstance(context);
+                                        } catch (Throwable ignored) {}
+                                    }
                                 }
                                 if (svcInst != null) {
                                     for (String mName : svcMethods) {
@@ -3802,10 +3804,12 @@ public class StorageScanner {
                                             if (res instanceof Future) {
                                                 ((Future<?>) res).get(15, TimeUnit.SECONDS);
                                             } else {
-                                                try {
-                                                    Method getRes = res.getClass().getMethod("a");
-                                                    getRes.invoke(res);
-                                                } catch (Throwable ignored) {}
+                                                Method getRes = ReflectionCache.getMethodOrNull(res.getClass(), "a");
+                                                if (getRes != null) {
+                                                    try {
+                                                        getRes.invoke(res);
+                                                    } catch (Throwable ignored) {}
+                                                }
                                             }
                                             chunkSuccess = true;
                                             SafeLog.i("morphe: StorageScanner", "Archive service " + svcCandidate + "." + mName + " succeeded for chunk " + chunkIndex);
@@ -3837,15 +3841,15 @@ public class StorageScanner {
                         if (builderClass == null) {
                             throw new ClassNotFoundException("Archive builder class not found");
                         }
-                        Object builder = builderClass.getConstructor().newInstance();
-                        builderClass.getMethod("d", int.class).invoke(builder, accountId);
-                        builderClass.getField("b").setBoolean(builder, archive);
-                        builderClass.getField("c").setInt(builder, 2);
+                        Object builder = ReflectionCache.getConstructor(builderClass).newInstance();
+                        ReflectionCache.getMethod(builderClass, "d", int.class).invoke(builder, accountId);
+                        ReflectionCache.getField(builderClass, "b").setBoolean(builder, archive);
+                        ReflectionCache.getField(builderClass, "c").setInt(builder, 2);
                         Method cMethod = ReflectionCache.getMethodOrNull(builderClass, "c", List.class);
                         if (cMethod != null) {
                             cMethod.invoke(builder, chunkRemoteKeys);
                         }
-                        Object actionInst = builderClass.getMethod("a").invoke(builder);
+                        Object actionInst = ReflectionCache.getMethod(builderClass, "a").invoke(builder);
 
                         // Enqueue via ActionWrapper & flush with flusher
                         try {
@@ -3869,7 +3873,7 @@ public class StorageScanner {
                         // Direct synchronous RPC fallback if ActionWrapper did not succeed
                         if (!chunkSuccess) {
                             try {
-                                Method hMethod = actionInst.getClass().getMethod("h", Context.class, int.class);
+                                Method hMethod = ReflectionCache.getMethod(actionInst.getClass(), "h", Context.class, int.class);
                                 Object future = hMethod.invoke(actionInst, context, 0);
                                 if (future instanceof Future) {
                                     ((Future<?>) future).get(15, TimeUnit.SECONDS);
@@ -3911,16 +3915,18 @@ public class StorageScanner {
             try {
                 List<?> coreItems = loadCoreMediaItems(context, accountId, chunk);
                 if (!coreItems.isEmpty()) {
-                    Class<?> favClass = Class.forName("com.google.android.apps.photos.favorites.FavoritesTask");
-                    Constructor<?> favCtor = favClass.getConstructors()[0];
+                    Class<?> favClass = ReflectionCache.findClass("com.google.android.apps.photos.favorites.FavoritesTask");
+                    Constructor<?> favCtor = firstPublicConstructor(favClass);
                     Class<?> reasonClass = favCtor.getParameterTypes()[3];
                     Object reason = null;
-                    try {
-                        reason = reasonClass.getField("a").get(null);
-                    } catch (Throwable t) {
-                        if (reasonClass.getEnumConstants() != null && reasonClass.getEnumConstants().length > 0) {
-                            reason = reasonClass.getEnumConstants()[0];
-                        }
+                    Field reasonField = ReflectionCache.getFieldOrNull(reasonClass, "a");
+                    if (reasonField != null) {
+                        try {
+                            reason = reasonField.get(null);
+                        } catch (Throwable ignored) {}
+                    }
+                    if (reason == null && reasonClass.getEnumConstants() != null && reasonClass.getEnumConstants().length > 0) {
+                        reason = reasonClass.getEnumConstants()[0];
                     }
 
                     Object task = favCtor.newInstance(accountId, coreItems, favorite, reason);
@@ -3950,14 +3956,12 @@ public class StorageScanner {
         try {
             String basePhotosPkg = "com.google." + "android.apps.photos";
             String taskName = basePhotosPkg + ".mars.actionhandler.impl.MarsMoveTask";
-            Class<?> taskClass;
-            try {
-                taskClass = context.getClassLoader().loadClass(taskName);
-            } catch (Throwable tCl) {
-                taskClass = Class.forName(taskName);
+            ClassLoader cl = context != null ? context.getClassLoader() : null;
+            Class<?> taskClass = ReflectionCache.loadClassOrNull(cl, taskName);
+            if (taskClass == null) {
+                taskClass = ReflectionCache.findClass(taskName);
             }
-            for (Constructor<?> ctor : taskClass.getDeclaredConstructors()) {
-                ctor.setAccessible(true);
+            for (Constructor<?> ctor : ReflectionCache.getDeclaredConstructors(taskClass)) {
                 Class<?>[] params = ctor.getParameterTypes();
                 if (params.length == 3 && params[0] == Context.class && params[1] == int.class && Collection.class.isAssignableFrom(params[2])) {
                     return ctor.newInstance(context, accountId, coreItems);
@@ -3967,8 +3971,7 @@ public class StorageScanner {
                 }
                 if (params.length == 1 && params[0] == String.class) {
                     Object task = ctor.newInstance("mars_move_result");
-                    for (Field f : taskClass.getDeclaredFields()) {
-                        f.setAccessible(true);
+                    for (Field f : ReflectionCache.getDeclaredFields(taskClass)) {
                         if (f.getType() == int.class && !java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
                             f.setInt(task, accountId);
                         } else if (Collection.class.isAssignableFrom(f.getType())) {
@@ -4016,22 +4019,10 @@ public class StorageScanner {
                                     bundle.setClassLoader(context.getClassLoader());
                                     Object moveResult = bundle.getParcelable("mars_move_result");
                                     if (moveResult != null) {
-                                        Field fieldA = moveResult.getClass().getField("a");
-                                        Object movedObj = fieldA.get(moveResult);
-                                        int moved = (movedObj instanceof Collection) ? ((Collection<?>) movedObj).size() : 0;
-
-                                        Field fieldB = moveResult.getClass().getField("b");
-                                        Object failedObj = fieldB.get(moveResult);
-                                        int failed = (failedObj instanceof Collection) ? ((Collection<?>) failedObj).size() : 0;
-
-                                        Field fieldC = moveResult.getClass().getField("c");
-                                        Object cancelledObj = fieldC.get(moveResult);
-                                        int cancelled = (cancelledObj instanceof Collection) ? ((Collection<?>) cancelledObj).size() : 0;
-
-                                        int rCode = 0;
-                                        try {
-                                            rCode = moveResult.getClass().getField("d").getInt(moveResult);
-                                        } catch (Throwable ignored) {}
+                                        int moved = readCollectionSizeField(moveResult, "a");
+                                        int failed = readCollectionSizeField(moveResult, "b");
+                                        int cancelled = readCollectionSizeField(moveResult, "c");
+                                        int rCode = readIntFieldOrDefault(moveResult, "d", 0);
 
                                         SafeLog.i("morphe: StorageScanner", "MarsMoveTask chunk " + chunkIndex + ": moved=" + moved + ", failed=" + failed + ", cancelled=" + cancelled + ", code=" + rCode);
                                         if (moved > 0) {
@@ -4044,12 +4035,10 @@ public class StorageScanner {
                                 SafeLog.w("morphe: StorageScanner", "Error reading mars_move_result bundle: " + tBundle.getMessage());
                             }
                             if (!chunkSuccess && totalMovedCount == 0) {
-                                try {
-                                    int statusCode = res.getClass().getField("d").getInt(res);
-                                    if (statusCode == 200) {
-                                        SafeLog.i("morphe: StorageScanner", "MarsMoveTask returned statusCode 200 (fallback check)");
-                                    }
-                                } catch (Throwable ignored) {}
+                                int statusCode = readIntFieldOrDefault(res, "d", -1);
+                                if (statusCode == 200) {
+                                    SafeLog.i("morphe: StorageScanner", "MarsMoveTask returned statusCode 200 (fallback check)");
+                                }
                             }
                         }
                     } else {
@@ -4113,6 +4102,36 @@ public class StorageScanner {
         }, 600);
     }
 
+    private static List<Object> filterLoadedMediaByItems(List<?> allLoaded, List<MediaItem> items,
+                                                         boolean returnAllWhenEmptyItems) {
+        List<Object> matched = new ArrayList<>();
+        if (allLoaded == null || allLoaded.isEmpty()) return matched;
+        if (items == null || items.isEmpty()) {
+            if (returnAllWhenEmptyItems) matched.addAll(allLoaded);
+            return matched;
+        }
+        if (items.size() == allLoaded.size()) {
+            matched.addAll(allLoaded);
+            return matched;
+        }
+        Set<String> targetKeys = new HashSet<>();
+        for (MediaItem mi : items) {
+            if (mi.dedupKey != null && !mi.dedupKey.isEmpty()) targetKeys.add(mi.dedupKey);
+            if (mi.mediaKey != null && !mi.mediaKey.isEmpty()) targetKeys.add(mi.mediaKey);
+        }
+        Class<?> zonClass = findDedupKeyFeatureClass();
+        for (Object media : allLoaded) {
+            String dKey = (zonClass != null) ? extractDedupKey(media, zonClass) : null;
+            if (dKey != null && targetKeys.contains(dKey)) {
+                matched.add(media);
+            }
+        }
+        if (matched.isEmpty()) {
+            matched.addAll(allLoaded);
+        }
+        return matched;
+    }
+
     private static List<?> loadDirectMarsMedia(Context context, int accountId, List<MediaItem> items) {
         List<Object> matched = new ArrayList<>();
         try {
@@ -4122,13 +4141,14 @@ public class StorageScanner {
             Object marsColl = null;
             for (String cn : marsCollClasses) {
                 try {
-                    Class<?> clazz = Class.forName(cn);
-                    Constructor<?> ctor = clazz.getConstructor(int.class);
-                    ctor.setAccessible(true);
-                    marsColl = ctor.newInstance(accountId);
-                    if (marsColl != null) {
-                        Logger.printInfo(() -> "Resolved MarsCollection via: " + cn);
-                        break;
+                    Class<?> clazz = ReflectionCache.findClassOrNull(cn);
+                    Constructor<?> ctor = ReflectionCache.getConstructorOrNull(clazz, int.class);
+                    if (ctor != null) {
+                        marsColl = ctor.newInstance(accountId);
+                        if (marsColl != null) {
+                            Logger.printInfo(() -> "Resolved MarsCollection via: " + cn);
+                            break;
+                        }
                     }
                 } catch (Throwable ignored) {}
             }
@@ -4137,37 +4157,56 @@ public class StorageScanner {
                 List<?> allLoaded = loadMediaCollection(context, marsColl);
                 if (allLoaded != null && !allLoaded.isEmpty()) {
                     Logger.printInfo(() -> "loadDirectMarsMedia: loaded " + allLoaded.size() + " items from MarsCollection");
-                    if (items == null || items.isEmpty() || items.size() == allLoaded.size()) {
-                        matched.addAll(allLoaded);
-                    } else {
-                        Set<String> targetKeys = new HashSet<>();
-                        for (MediaItem mi : items) {
-                            if (mi.dedupKey != null && !mi.dedupKey.isEmpty()) targetKeys.add(mi.dedupKey);
-                            if (mi.mediaKey != null && !mi.mediaKey.isEmpty()) targetKeys.add(mi.mediaKey);
-                        }
-                        Class<?> zonClass = null;
-                        for (String zc : ToolkitBindings.candidates(
-                                ToolkitBindings.getDedupKeyFeatureClass(),
-                                ToolkitMappings.DEDUP_KEY_FEATURE_CLASSES)) {
-                            zonClass = ReflectionCache.findClassOrNull(zc);
-                            if (zonClass != null) break;
-                        }
-                        for (Object media : allLoaded) {
-                            String dKey = (zonClass != null) ? extractDedupKey(media, zonClass) : null;
-                            if (dKey != null && targetKeys.contains(dKey)) {
-                                matched.add(media);
-                            }
-                        }
-                        if (matched.isEmpty()) {
-                            matched.addAll(allLoaded);
-                        }
-                    }
+                    matched.addAll(filterLoadedMediaByItems(allLoaded, items, true));
                 }
             }
         } catch (Throwable t) {
             Logger.printException(() -> "loadDirectMarsMedia error", t);
         }
         return matched;
+    }
+
+    private static Object buildMarsRemoveTaskFromConfig(String[] cfg, String taskName,
+                                                        int accountId, Object immutableList) {
+        if (cfg == null || cfg.length < 5) return null;
+        try {
+            Class<?> argClass = ReflectionCache.findClassOrNull(cfg[0]);
+            if (argClass == null) return null;
+            Constructor<?> argCtor = ReflectionCache.getConstructorOrNull(argClass, Object.class, int.class, int.class);
+            if (argCtor == null) {
+                for (Constructor<?> c : ReflectionCache.getDeclaredConstructors(argClass)) {
+                    if (c.getParameterTypes().length == 3) {
+                        argCtor = c;
+                        break;
+                    }
+                }
+            }
+            if (argCtor == null) return null;
+            Object argInstance = (argCtor.getParameterTypes()[0] == int.class)
+                    ? argCtor.newInstance(accountId, immutableList, 7)
+                    : argCtor.newInstance(immutableList, accountId, 7);
+
+            Class<?> enumClass = ReflectionCache.findClassOrNull(cfg[1]);
+            Field enumField = ReflectionCache.getFieldOrNull(enumClass, cfg[2]);
+            if (enumField == null) return null;
+            Object enumVal = enumField.get(null);
+
+            Class<?> builderClass = ReflectionCache.findClassOrNull(cfg[3]);
+            if (builderClass == null) return null;
+            Method builderMethod = null;
+            for (Method m : ReflectionCache.getMethods(builderClass)) {
+                if (m.getName().equals(cfg[4]) && m.getParameterTypes().length == 4) {
+                    builderMethod = m;
+                    break;
+                }
+            }
+            if (builderMethod == null) return null;
+            try { builderMethod.setAccessible(true); } catch (RuntimeException ignored) {}
+            Object qdp = builderMethod.invoke(null, taskName, enumVal, "mars_remove_result", argInstance);
+            return unwrapTaskFromQdp(qdp);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static boolean executeOnlineMarsRemoveTask(Context context, int accountId, List<MediaItem> items) {
@@ -4218,91 +4257,17 @@ public class StorageScanner {
                 Collections.addAll(configs, ToolkitMappings.MARS_REMOVE_CONFIGS);
 
                 for (String[] cfg : configs) {
-                    try {
-                        Class<?> argClass = Class.forName(cfg[0]);
-                        Constructor<?> argCtor = null;
-                        try {
-                            argCtor = argClass.getConstructor(Object.class, int.class, int.class);
-                        } catch (Throwable t1) {
-                            for (Constructor<?> c : argClass.getDeclaredConstructors()) {
-                                if (c.getParameterTypes().length == 3) {
-                                    argCtor = c;
-                                    break;
-                                }
-                            }
-                        }
-                        if (argCtor == null) continue;
-                        argCtor.setAccessible(true);
-                        Object argInstance = null;
-                        Class<?>[] ctorParams = argCtor.getParameterTypes();
-                        if (ctorParams[0] == int.class) {
-                            argInstance = argCtor.newInstance(accountId, immutableList, 7);
-                        } else {
-                            argInstance = argCtor.newInstance(immutableList, accountId, 7);
-                        }
-
-                        Class<?> enumClass = Class.forName(cfg[1]);
-                        Object enumVal = enumClass.getField(cfg[2]).get(null);
-
-                        Class<?> builderClass = Class.forName(cfg[3]);
-                        Method builderMethod = null;
-                        for (Method m : builderClass.getMethods()) {
-                            if (m.getName().equals(cfg[4]) && m.getParameterTypes().length == 4) {
-                                builderMethod = m;
-                                break;
-                            }
-                        }
-                        if (builderMethod == null) continue;
-                        builderMethod.setAccessible(true);
-                        Object qdp = builderMethod.invoke(null, taskName, enumVal, "mars_remove_result", argInstance);
-                        if (qdp != null) {
-                            Object qdn = qdp.getClass().getMethod("b").invoke(qdp);
-                            task = qdn.getClass().getMethod("a").invoke(qdn);
-                            if (task != null) {
-                                Logger.printInfo(() -> "Created MarsRemoveTask via: " + cfg[0] + " / " + cfg[3]);
-                                break;
-                            }
-                        }
-                    } catch (Throwable ignored) {}
+                    task = buildMarsRemoveTaskFromConfig(cfg, taskName, accountId, immutableList);
+                    if (task != null) {
+                        Logger.printInfo(() -> "Created MarsRemoveTask via: " + cfg[0] + " / " + cfg[3]);
+                        break;
+                    }
                 }
 
                 if (task == null) {
                     String[] dynCfg = StructuralSymbolResolver.resolveMarsRemoveConfig(context);
                     if (dynCfg != null) {
-                        try {
-                            Class<?> argClass = Class.forName(dynCfg[0]);
-                            Constructor<?> argCtor = null;
-                            for (Constructor<?> c : argClass.getDeclaredConstructors()) {
-                                if (c.getParameterTypes().length == 3) {
-                                    argCtor = c;
-                                    break;
-                                }
-                            }
-                            if (argCtor != null) {
-                                argCtor.setAccessible(true);
-                                Object argInstance = (argCtor.getParameterTypes()[0] == int.class)
-                                    ? argCtor.newInstance(accountId, immutableList, 7)
-                                    : argCtor.newInstance(immutableList, accountId, 7);
-                                Class<?> enumClass = Class.forName(dynCfg[1]);
-                                Object enumVal = enumClass.getField(dynCfg[2]).get(null);
-                                Class<?> builderClass = Class.forName(dynCfg[3]);
-                                Method builderMethod = null;
-                                for (Method m : builderClass.getMethods()) {
-                                    if (m.getName().equals(dynCfg[4]) && m.getParameterTypes().length == 4) {
-                                        builderMethod = m;
-                                        break;
-                                    }
-                                }
-                                if (builderMethod != null) {
-                                    builderMethod.setAccessible(true);
-                                    Object qdp = builderMethod.invoke(null, taskName, enumVal, "mars_remove_result", argInstance);
-                                    if (qdp != null) {
-                                        Object qdn = qdp.getClass().getMethod("b").invoke(qdp);
-                                        task = qdn.getClass().getMethod("a").invoke(qdn);
-                                    }
-                                }
-                            }
-                        } catch (Throwable ignored) {}
+                        task = buildMarsRemoveTaskFromConfig(dynCfg, taskName, accountId, immutableList);
                     }
                 }
 
@@ -4316,9 +4281,7 @@ public class StorageScanner {
                                 bundle.setClassLoader(context.getClassLoader());
                                 Object removeResult = bundle.getParcelable("mars_remove_result");
                                 if (removeResult != null) {
-                                    Field fieldA = removeResult.getClass().getField("a");
-                                    Object removedObj = fieldA.get(removeResult);
-                                    int removed = (removedObj instanceof Collection) ? ((Collection<?>) removedObj).size() : 0;
+                                    int removed = readCollectionSizeField(removeResult, "a");
                                     SafeLog.i("morphe: StorageScanner", "MarsRemoveTask chunk " + chunkIndex + ": removed=" + removed);
                                     if (removed > 0) {
                                         chunkSuccess = true;
@@ -4330,14 +4293,12 @@ public class StorageScanner {
                             SafeLog.w("morphe: StorageScanner", "Error reading mars_remove_result bundle: " + tBundle.getMessage());
                         }
                         if (!chunkSuccess) {
-                            try {
-                                int statusCode = res.getClass().getField("d").getInt(res);
-                                if (statusCode == 200) {
-                                    SafeLog.i("morphe: StorageScanner", "MarsRemoveTask returned statusCode 200 for chunk " + chunkIndex);
-                                    chunkSuccess = true;
-                                    totalRemovedCount += chunkCore.size();
-                                }
-                            } catch (Throwable ignored) {}
+                            int statusCode = readIntFieldOrDefault(res, "d", -1);
+                            if (statusCode == 200) {
+                                SafeLog.i("morphe: StorageScanner", "MarsRemoveTask returned statusCode 200 for chunk " + chunkIndex);
+                                chunkSuccess = true;
+                                totalRemovedCount += chunkCore.size();
+                            }
                         }
                     }
                 }
@@ -4345,10 +4306,10 @@ public class StorageScanner {
                 // Fallback to direct ajac.a if rga.l did not complete
                 if (!chunkSuccess) {
                     try {
-                        Class<?> ajacClass = Class.forName("ajac");
+                        Class<?> ajacClass = ReflectionCache.findClass("ajac");
                         Object ajac = getServiceLocator(context, ajacClass);
                         if (ajac != null) {
-                            Method aMethod = ajacClass.getMethod("a", int.class, Collection.class, java.util.concurrent.Executor.class);
+                            Method aMethod = ReflectionCache.getMethod(ajacClass, "a", int.class, Collection.class, java.util.concurrent.Executor.class);
                             java.util.concurrent.Executor directExecutor = Runnable::run;
                             Object future = aMethod.invoke(ajac, accountId, immutableList, directExecutor);
                             if (future instanceof java.util.concurrent.Future) {
@@ -4370,9 +4331,8 @@ public class StorageScanner {
 
             if (chunkSuccess) {
                 successCount++;
-                File dbf = context != null ? context.getDatabasePath("gphotos" + accountId + ".db") : null;
-                if (dbf != null && dbf.exists()) {
-                    try (SQLiteDatabase db = SQLiteDatabase.openDatabase(dbf.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)) {
+                try (SQLiteDatabase db = openAccountDb(context, accountId, false)) {
+                    if (db != null) {
                         db.beginTransaction();
                         try {
                             for (MediaItem it : chunkItems) {
@@ -4502,9 +4462,9 @@ public class StorageScanner {
                         } finally {
                             db.endTransaction();
                         }
-                    } catch (Throwable tDb) {
-                        SafeLog.w("morphe: StorageScanner", "Error syncing local locked media DB tables", tDb);
                     }
+                } catch (Throwable tDb) {
+                    SafeLog.w("morphe: StorageScanner", "Error syncing local locked media DB tables", tDb);
                 }
             }
         }
@@ -4551,15 +4511,10 @@ public class StorageScanner {
 
         // Fallback: Check if remote_locked_media has records in gphotos<accountId>.db
         if (accountId >= 0) {
-            try {
-                File dbf = context.getDatabasePath("gphotos" + accountId + ".db");
-                if (dbf != null && dbf.exists()) {
-                    try (SQLiteDatabase db = SQLiteDatabase.openDatabase(dbf.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)) {
-                        if (hasTable(db, "remote_locked_media")) {
-                            long count = DatabaseUtils.queryNumEntries(db, "remote_locked_media");
-                            if (count > 0) return true;
-                        }
-                    }
+            try (SQLiteDatabase db = openAccountDb(context, accountId, true)) {
+                if (db != null && hasTable(db, "remote_locked_media")) {
+                    long count = DatabaseUtils.queryNumEntries(db, "remote_locked_media");
+                    if (count > 0) return true;
                 }
             } catch (Throwable ignored) {}
         }
@@ -4573,11 +4528,10 @@ public class StorageScanner {
             // Use split literal to prevent GmsCoreSupport bytecode renamer from rewriting official class paths
             String basePhotosPkg = "com.google." + "android.apps.photos";
             ClassLoader cl = context.getClassLoader();
-            Class<?> marsGridClass;
-            try {
-                marsGridClass = cl.loadClass(basePhotosPkg + ".mars.grid.MarsGridActivity");
-            } catch (Throwable t) {
-                marsGridClass = Class.forName(basePhotosPkg + ".mars.grid.MarsGridActivity");
+            String marsGridName = basePhotosPkg + ".mars.grid.MarsGridActivity";
+            Class<?> marsGridClass = ReflectionCache.loadClassOrNull(cl, marsGridName);
+            if (marsGridClass == null) {
+                marsGridClass = ReflectionCache.findClass(marsGridName);
             }
 
             Intent gridIntent = new Intent(context, marsGridClass);
@@ -4589,11 +4543,10 @@ public class StorageScanner {
 
             Intent targetIntent;
             try {
-                Class<?> reauthClass;
-                try {
-                    reauthClass = cl.loadClass(basePhotosPkg + ".mars.auth.MarsReauthActivity");
-                } catch (Throwable t) {
-                    reauthClass = Class.forName(basePhotosPkg + ".mars.auth.MarsReauthActivity");
+                String reauthName = basePhotosPkg + ".mars.auth.MarsReauthActivity";
+                Class<?> reauthClass = ReflectionCache.loadClassOrNull(cl, reauthName);
+                if (reauthClass == null) {
+                    reauthClass = ReflectionCache.findClass(reauthName);
                 }
                 Intent reauthIntent = new Intent(context, reauthClass);
                 reauthIntent.putExtra("account_id", accountId);
@@ -4633,10 +4586,12 @@ public class StorageScanner {
         for (String cName : ToolkitBindings.candidates(
                 ToolkitBindings.getLocalIdClass(), "ajzv", "ahnr", "ahnl", "aijl")) {
             try {
-                Class<?> clazz = Class.forName(cName);
-                Method m = clazz.getMethod("a", String.class);
-                Object res = m.invoke(null, key);
-                if (res != null) return res;
+                Class<?> clazz = ReflectionCache.findClassOrNull(cName);
+                Method m = ReflectionCache.getMethodOrNull(clazz, "a", String.class);
+                if (m != null) {
+                    Object res = m.invoke(null, key);
+                    if (res != null) return res;
+                }
             } catch (Throwable ignored) {}
         }
         return null;
@@ -4646,10 +4601,12 @@ public class StorageScanner {
         String[] candidates = new String[]{"yxd", "wrr"};
         for (String cName : candidates) {
             try {
-                Class<?> clazz = Class.forName(cName);
-                Field f = clazz.getField("a");
-                Object res = f.get(null);
-                if (res != null) return res;
+                Class<?> clazz = ReflectionCache.findClassOrNull(cName);
+                Field f = ReflectionCache.getFieldOrNull(clazz, "a");
+                if (f != null) {
+                    Object res = f.get(null);
+                    if (res != null) return res;
+                }
             } catch (Throwable ignored) {}
         }
         return null;
@@ -4659,29 +4616,18 @@ public class StorageScanner {
         if (albumMediaKey == null || albumMediaKey.isEmpty()) return null;
         long envelopeId = 0L;
         long collectionId = 0L;
-        if (context != null) {
-            try {
-                File dbf = context.getDatabasePath("gphotos" + accountId + ".db");
-                if (dbf != null && dbf.exists()) {
-                    try (SQLiteDatabase db = SQLiteDatabase.openDatabase(dbf.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)) {
-                        if (hasTable(db, "envelopes")) {
-                            try (Cursor c = db.rawQuery("SELECT _id FROM envelopes WHERE media_key = ? LIMIT 1", new String[]{albumMediaKey})) {
-                                if (c != null && c.moveToFirst()) {
-                                    envelopeId = c.getLong(0);
-                                }
-                            }
-                        }
-                        if (hasTable(db, "collections")) {
-                            try (Cursor c = db.rawQuery("SELECT _id FROM collections WHERE collection_media_key = ? LIMIT 1", new String[]{albumMediaKey})) {
-                                if (c != null && c.moveToFirst()) {
-                                    collectionId = c.getLong(0);
-                                }
-                            }
-                        }
-                    }
+        try (SQLiteDatabase db = openAccountDb(context, accountId, true)) {
+            if (db != null) {
+                if (hasTable(db, "envelopes")) {
+                    envelopeId = queryFirstLong(db, "SELECT _id FROM envelopes WHERE media_key = ? LIMIT 1",
+                            new String[]{albumMediaKey}, 0L);
                 }
-            } catch (Throwable ignored) {}
-        }
+                if (hasTable(db, "collections")) {
+                    collectionId = queryFirstLong(db, "SELECT _id FROM collections WHERE collection_media_key = ? LIMIT 1",
+                            new String[]{albumMediaKey}, 0L);
+                }
+            }
+        } catch (Throwable ignored) {}
 
         Object localId = createLocalId(albumMediaKey);
         Object emptyFeatures = getEmptyFeatureSet();
@@ -4689,50 +4635,61 @@ public class StorageScanner {
         // 1. Try qcs(int accountId, LocalId localId, FeatureSet features) [Google Photos 7.97]
         if (localId != null && emptyFeatures != null) {
             try {
-                Class<?> qcsClass = Class.forName("qcs");
-                Constructor<?> ctor = qcsClass.getConstructor(int.class, localId.getClass(), emptyFeatures.getClass());
-                ctor.setAccessible(true);
-                Object res = ctor.newInstance(accountId, localId, emptyFeatures);
-                if (res != null) return res;
+                Class<?> qcsClass = ReflectionCache.findClassOrNull("qcs");
+                Constructor<?> ctor = ReflectionCache.getConstructorOrNull(
+                        qcsClass, int.class, localId.getClass(), emptyFeatures.getClass());
+                if (ctor != null) {
+                    Object res = ctor.newInstance(accountId, localId, emptyFeatures);
+                    if (res != null) return res;
+                }
             } catch (Throwable ignored) {}
         }
 
         // 2. Try bjld(int accountId, long albumId, LocalId localId, FeatureSet features) [Google Photos 7.97 collections]
         if (localId != null && emptyFeatures != null && collectionId != 0L) {
             try {
-                Class<?> bjldClass = Class.forName("bjld");
-                Constructor<?> ctor = bjldClass.getConstructor(int.class, long.class, localId.getClass(), emptyFeatures.getClass());
-                ctor.setAccessible(true);
-                Object res = ctor.newInstance(accountId, collectionId, localId, emptyFeatures);
-                if (res != null) return res;
+                Class<?> bjldClass = ReflectionCache.findClassOrNull("bjld");
+                Constructor<?> ctor = ReflectionCache.getConstructorOrNull(
+                        bjldClass, int.class, long.class, localId.getClass(), emptyFeatures.getClass());
+                if (ctor != null) {
+                    Object res = ctor.newInstance(accountId, collectionId, localId, emptyFeatures);
+                    if (res != null) return res;
+                }
             } catch (Throwable ignored) {}
         }
 
         // 3. Shared album via bfqo(int, long, LocalId, FeatureSet) [Google Photos 7.96]
         if (envelopeId != 0L && localId != null && emptyFeatures != null) {
             try {
-                Class<?> bfqoClass = Class.forName("bfqo");
-                Constructor<?> ctor = bfqoClass.getConstructor(int.class, long.class, localId.getClass(), emptyFeatures.getClass());
-                ctor.setAccessible(true);
-                Object res = ctor.newInstance(accountId, envelopeId, localId, emptyFeatures);
-                if (res != null) return res;
+                Class<?> bfqoClass = ReflectionCache.findClassOrNull("bfqo");
+                Constructor<?> ctor = ReflectionCache.getConstructorOrNull(
+                        bfqoClass, int.class, long.class, localId.getClass(), emptyFeatures.getClass());
+                if (ctor != null) {
+                    Object res = ctor.newInstance(accountId, envelopeId, localId, emptyFeatures);
+                    if (res != null) return res;
+                }
             } catch (Throwable ignored) {}
         }
 
         // 4. Try dyu.x / dyu.w
-        try {
-            Class<?> dyuClass = Class.forName("dyu");
-            Method xMethod = dyuClass.getMethod("x", int.class, String.class);
-            Object res = xMethod.invoke(null, accountId, albumMediaKey);
-            if (res != null) return res;
-        } catch (Throwable ignored) {}
+        Class<?> dyuClass = ReflectionCache.findClassOrNull("dyu");
+        if (dyuClass != null) {
+            try {
+                Method xMethod = ReflectionCache.getMethodOrNull(dyuClass, "x", int.class, String.class);
+                if (xMethod != null) {
+                    Object res = xMethod.invoke(null, accountId, albumMediaKey);
+                    if (res != null) return res;
+                }
+            } catch (Throwable ignored) {}
 
-        try {
-            Class<?> dyuClass = Class.forName("dyu");
-            Method wMethod = dyuClass.getMethod("w", int.class, String.class);
-            Object res = wMethod.invoke(null, accountId, albumMediaKey);
-            if (res != null) return res;
-        } catch (Throwable ignored) {}
+            try {
+                Method wMethod = ReflectionCache.getMethodOrNull(dyuClass, "w", int.class, String.class);
+                if (wMethod != null) {
+                    Object res = wMethod.invoke(null, accountId, albumMediaKey);
+                    if (res != null) return res;
+                }
+            } catch (Throwable ignored) {}
+        }
 
         return null;
     }
@@ -4744,33 +4701,7 @@ public class StorageScanner {
             Object collection = createAlbumCollection(context, accountId, albumMediaKey);
             if (collection != null) {
                 List<?> allLoaded = loadMediaCollection(context, collection);
-                if (allLoaded != null && !allLoaded.isEmpty()) {
-                    if (items.size() == allLoaded.size()) {
-                        matched.addAll(allLoaded);
-                    } else {
-                        Set<String> targetKeys = new HashSet<>();
-                        for (MediaItem mi : items) {
-                            if (mi.dedupKey != null && !mi.dedupKey.isEmpty()) targetKeys.add(mi.dedupKey);
-                            if (mi.mediaKey != null && !mi.mediaKey.isEmpty()) targetKeys.add(mi.mediaKey);
-                        }
-                        Class<?> zonClass = null;
-                        for (String zc : ToolkitBindings.candidates(
-                                ToolkitBindings.getDedupKeyFeatureClass(),
-                                ToolkitMappings.DEDUP_KEY_FEATURE_CLASSES)) {
-                            zonClass = ReflectionCache.findClassOrNull(zc);
-                            if (zonClass != null) break;
-                        }
-                        for (Object media : allLoaded) {
-                            String dKey = (zonClass != null) ? extractDedupKey(media, zonClass) : null;
-                            if (dKey != null && targetKeys.contains(dKey)) {
-                                matched.add(media);
-                            }
-                        }
-                        if (matched.isEmpty()) {
-                            matched.addAll(allLoaded);
-                        }
-                    }
-                }
+                matched.addAll(filterLoadedMediaByItems(allLoaded, items, false));
             }
         } catch (Throwable t) {
             SafeLog.w("morphe: StorageScanner", "loadAlbumMediaItems error: " + t.getMessage());
@@ -4808,7 +4739,7 @@ public class StorageScanner {
                             try {
                                 Class<?> rClazz = ReflectionCache.findClassOrNull(rClassCandidate);
                                 if (rClazz != null) {
-                                    for (Method m : rClazz.getMethods()) {
+                                    for (Method m : ReflectionCache.getMethods(rClazz)) {
                                         if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) &&
                                             m.getParameterTypes().length == 3 &&
                                             m.getParameterTypes()[0] == int.class &&
@@ -4834,30 +4765,32 @@ public class StorageScanner {
                         String[] workerCandidates = new String[]{"orj", "mom"};
                         for (String wName : workerCandidates) {
                             try {
-                                Class<?> wClass = Class.forName(wName);
-                                Constructor<?> wCtor = wClass.getConstructor(int.class, Object.class, Object.class, int.class);
-                                wCtor.setAccessible(true);
+                                Class<?> wClass = ReflectionCache.findClassOrNull(wName);
+                                Constructor<?> wCtor = ReflectionCache.getConstructorOrNull(
+                                        wClass, int.class, Object.class, Object.class, int.class);
+                                if (wCtor == null) continue;
                                 Object worker = (localId != null)
                                         ? wCtor.newInstance(accountId, localId, coreItems, 1)
                                         : (collection != null ? wCtor.newInstance(accountId, collection, coreItems, 0) : null);
                                 if (worker != null) {
-                                    Class<?> rgaClass = Class.forName("rga");
+                                    Class<?> rgaClass = ReflectionCache.findClassOrNull("rga");
+                                    if (rgaClass == null) continue;
                                     Object priority = null;
                                     String[] enumCandidates = new String[]{"bdft", "azlk"};
                                     for (String eName : enumCandidates) {
-                                        try {
-                                            Class<?> eClass = Class.forName(eName);
-                                            priority = eClass.getField("yK").get(null);
-                                            if (priority != null) break;
-                                        } catch (Throwable ignored) {}
+                                        Class<?> eClass = ReflectionCache.findClassOrNull(eName);
+                                        Field ykField = ReflectionCache.getFieldOrNull(eClass, "yK");
+                                        if (ykField != null) {
+                                            try {
+                                                priority = ykField.get(null);
+                                                if (priority != null) break;
+                                            } catch (Throwable ignored) {}
+                                        }
                                     }
-                                    for (Method m : rgaClass.getMethods()) {
+                                    for (Method m : ReflectionCache.getMethods(rgaClass)) {
                                         if ("h".equals(m.getName()) && m.getParameterTypes().length == 3) {
                                             Object qdpInst = m.invoke(null, "RemoveMediaFromPrivateAlbumTask", priority, worker);
-                                            Method bMethod = qdpInst.getClass().getMethod("b");
-                                            Object qdnInst = bMethod.invoke(qdpInst);
-                                            Method aMethod = qdnInst.getClass().getMethod("a");
-                                            task = aMethod.invoke(qdnInst);
+                                            task = unwrapTaskFromQdp(qdpInst);
                                             SafeLog.i("morphe: StorageScanner", "Created RemoveMediaFromPrivateAlbumTask via " + wName + ": " + task);
                                             break;
                                         }
@@ -4871,13 +4804,10 @@ public class StorageScanner {
                     // Try 4: RemoveFromCollectionTask (Shared collections)
                     if (task == null && collection != null) {
                         try {
-                            Class<?> taskClass = Class.forName("com.google.android.apps.photos.album.removefromalbum.RemoveFromCollectionTask");
-                            Class<?> colClass = null;
-                            for (String cName : new String[]{"camh", "bwpg"}) {
-                                try { colClass = Class.forName(cName); break; } catch (Throwable ignored) {}
-                            }
+                            Class<?> taskClass = ReflectionCache.findClass("com.google.android.apps.photos.album.removefromalbum.RemoveFromCollectionTask");
+                            Class<?> colClass = findFirstClass(java.util.Arrays.asList("camh", "bwpg"));
                             if (colClass != null) {
-                                Constructor<?> ctor = taskClass.getConstructor(int.class, Collection.class, colClass);
+                                Constructor<?> ctor = ReflectionCache.getConstructor(taskClass, int.class, Collection.class, colClass);
                                 task = ctor.newInstance(accountId, coreItems, collection);
                                 SafeLog.i("morphe: StorageScanner", "Created RemoveFromCollectionTask: " + task);
                             }
@@ -4895,10 +4825,10 @@ public class StorageScanner {
                                 if (statusCode == 200) {
                                     chunkSuccess = true;
                                 } else {
-                                    try {
-                                        Object exc = res.getClass().getField("e").get(res);
+                                    Object exc = readFieldOrNull(res, "e");
+                                    if (exc != null) {
                                         SafeLog.w("morphe: StorageScanner", "Remove task returned error status " + statusCode, (Throwable) exc);
-                                    } catch (Throwable ignored) {}
+                                    }
                                 }
                             } catch (Throwable ignored) {
                                 chunkSuccess = true;
@@ -4917,29 +4847,26 @@ public class StorageScanner {
 
         // Optimistic purge in local tables (remote_media, shared_media, item_collection_data) with WAL enabled
         int localDeletedRows = 0;
-        try {
-            File dbf = context.getDatabasePath("gphotos" + accountId + ".db");
-            if (dbf != null && dbf.exists()) {
-                try (SQLiteDatabase db = SQLiteDatabase.openDatabase(dbf.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)) {
-                    for (MediaItem it : items) {
-                        String mKey = it.mediaKey != null && !it.mediaKey.isEmpty() ? it.mediaKey : it.dedupKey;
-                        if (hasTable(db, "remote_media")) {
-                            localDeletedRows += db.delete("remote_media", "(dedup_key = ? OR media_key = ?) AND collection_id = ?", new String[]{it.dedupKey, mKey, albumMediaKey});
-                        }
-                        if (hasTable(db, "shared_media")) {
-                            localDeletedRows += db.delete("shared_media", "(dedup_key = ? OR media_key = ?) AND collection_id = ?", new String[]{it.dedupKey, mKey, albumMediaKey});
-                        }
-                        if (hasTable(db, "item_collection_data")) {
-                            localDeletedRows += db.delete("item_collection_data", "(canonical_id = ? OR canonical_id = ? OR icd_id LIKE ? OR icd_id LIKE ?) AND collection_id = ?",
-                                    new String[]{mKey, it.dedupKey, "%" + mKey + "%", "%" + it.dedupKey + "%", albumMediaKey});
-                        }
+        try (SQLiteDatabase db = openAccountDb(context, accountId, false)) {
+            if (db != null) {
+                for (MediaItem it : items) {
+                    String mKey = it.mediaKey != null && !it.mediaKey.isEmpty() ? it.mediaKey : it.dedupKey;
+                    if (hasTable(db, "remote_media")) {
+                        localDeletedRows += db.delete("remote_media", "(dedup_key = ? OR media_key = ?) AND collection_id = ?", new String[]{it.dedupKey, mKey, albumMediaKey});
                     }
-                    if (hasTable(db, "collections")) {
-                        db.execSQL("UPDATE collections SET total_items = MAX(0, total_items - " + items.size() + ") WHERE collection_media_key = ?", new Object[]{albumMediaKey});
+                    if (hasTable(db, "shared_media")) {
+                        localDeletedRows += db.delete("shared_media", "(dedup_key = ? OR media_key = ?) AND collection_id = ?", new String[]{it.dedupKey, mKey, albumMediaKey});
                     }
-                    if (hasTable(db, "envelopes")) {
-                        db.execSQL("UPDATE envelopes SET total_items = MAX(0, total_items - " + items.size() + ") WHERE media_key = ?", new Object[]{albumMediaKey});
+                    if (hasTable(db, "item_collection_data")) {
+                        localDeletedRows += db.delete("item_collection_data", "(canonical_id = ? OR canonical_id = ? OR icd_id LIKE ? OR icd_id LIKE ?) AND collection_id = ?",
+                                new String[]{mKey, it.dedupKey, "%" + mKey + "%", "%" + it.dedupKey + "%", albumMediaKey});
                     }
+                }
+                if (hasTable(db, "collections")) {
+                    db.execSQL("UPDATE collections SET total_items = MAX(0, total_items - " + items.size() + ") WHERE collection_media_key = ?", new Object[]{albumMediaKey});
+                }
+                if (hasTable(db, "envelopes")) {
+                    db.execSQL("UPDATE envelopes SET total_items = MAX(0, total_items - " + items.size() + ") WHERE media_key = ?", new Object[]{albumMediaKey});
                 }
             }
         } catch (Throwable ignored) {}
@@ -5036,7 +4963,7 @@ public class StorageScanner {
         SQLiteDatabase db = null;
         try {
             if (dbFile.exists()) {
-                db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+                db = openDatabaseWal(dbFile.getAbsolutePath(), false);
                 db.beginTransaction();
             }
 
@@ -5078,9 +5005,8 @@ public class StorageScanner {
                         Object immutableList = copyOfMethod.invoke(null, coreItems);
                         Object ajwaInstance = ajwaCtor.newInstance(account.accountId, immutableList, oldBwze, newBwze, 1);
                         Object qdp = gMethod.invoke(null, "com.google.android.photos.mediadetails.datetime.EditDateTimeTask", azlkMu, ajwaInstance);
-                        if (qdp != null) {
-                            Object qdn = ReflectionCache.getMethod(qdp.getClass(), "b").invoke(qdp);
-                            Object task = ReflectionCache.getMethod(qdn.getClass(), "a").invoke(qdn);
+                        Object task = unwrapTaskFromQdp(qdp);
+                        if (task != null) {
                             runTaskSync(context, task);
                         }
                     }
@@ -5113,7 +5039,7 @@ public class StorageScanner {
         } finally {
             if (db != null) {
                 try { db.endTransaction(); } catch (Throwable ignored) {}
-                try { db.close(); } catch (Throwable ignored) {}
+                closeQuietly(db);
             }
         }
 
@@ -5129,8 +5055,8 @@ public class StorageScanner {
     private static void triggerOnlineSync(Context context, int accountId) {
         if (context == null) return;
         try {
-            Class<?> syncTaskClass = Class.forName("com.google.android.apps.photos.metasync.actionqueue.block.SyncActionQueueBlock$SyncBackgroundTask");
-            Constructor<?> syncCtor = syncTaskClass.getConstructor(int.class);
+            Class<?> syncTaskClass = ReflectionCache.findClass("com.google.android.apps.photos.metasync.actionqueue.block.SyncActionQueueBlock$SyncBackgroundTask");
+            Constructor<?> syncCtor = ReflectionCache.getConstructor(syncTaskClass, int.class);
             Object syncTask = syncCtor.newInstance(accountId);
             try {
                 runTaskSync(context, syncTask);
@@ -5144,15 +5070,15 @@ public class StorageScanner {
         }
 
         try {
-            Class<?> userMediaSyncTaskClass = Class.forName("com.google.android.apps.photos.assistant.remote.provider.PerformSyncUserMediaBackgroundTask");
-            Constructor<?> userMediaCtor = userMediaSyncTaskClass.getConstructor(int.class);
+            Class<?> userMediaSyncTaskClass = ReflectionCache.findClass("com.google.android.apps.photos.assistant.remote.provider.PerformSyncUserMediaBackgroundTask");
+            Constructor<?> userMediaCtor = ReflectionCache.getConstructor(userMediaSyncTaskClass, int.class);
             Object userMediaTask = userMediaCtor.newInstance(accountId);
             runTaskAsync(context, userMediaTask);
             Logger.printInfo(() -> "Scheduled PerformSyncUserMediaBackgroundTask for account " + accountId);
         } catch (Throwable t) {
             try {
-                Class<?> deltaSyncClass = Class.forName("com.google.android.apps.photos.metasync.fetcher.PerformDeltaSyncBackgroundTask");
-                Constructor<?> deltaCtor = deltaSyncClass.getConstructor(int.class);
+                Class<?> deltaSyncClass = ReflectionCache.findClass("com.google.android.apps.photos.metasync.fetcher.PerformDeltaSyncBackgroundTask");
+                Constructor<?> deltaCtor = ReflectionCache.getConstructor(deltaSyncClass, int.class);
                 Object deltaTask = deltaCtor.newInstance(accountId);
                 runTaskAsync(context, deltaTask);
                 Logger.printInfo(() -> "Scheduled PerformDeltaSyncBackgroundTask for account " + accountId);
@@ -5163,11 +5089,11 @@ public class StorageScanner {
     private static void notifyUiChanges(Context context, int accountId) {
         if (context == null) return;
         try {
-            Class<?> bbphClass = Class.forName("bbph");
-            Constructor<?> ctor = bbphClass.getConstructor(Context.class);
+            Class<?> bbphClass = ReflectionCache.findClass("bbph");
+            Constructor<?> ctor = ReflectionCache.getConstructor(bbphClass, Context.class);
             Object monitor = ctor.newInstance(context);
-            bbphClass.getMethod("c", int.class).invoke(monitor, accountId);
-            bbphClass.getMethod("d", int.class).invoke(monitor, accountId);
+            ReflectionCache.getMethod(bbphClass, "c", int.class).invoke(monitor, accountId);
+            ReflectionCache.getMethod(bbphClass, "d", int.class).invoke(monitor, accountId);
             SafeLog.i("morphe: StorageScanner", "Notified bbph UI monitor for account " + accountId);
         } catch (Throwable t) {
             SafeLog.w("morphe: StorageScanner", "Error in bbph UI notification: " + t.getMessage());
@@ -5175,10 +5101,10 @@ public class StorageScanner {
 
         // Notify Google Photos native MediaMonitor to reload photo feeds and archive screens
         try {
-            Class<?> bybjClass = Class.forName("bybj");
-            Constructor<?> bybjCtor = bybjClass.getConstructor(Context.class);
+            Class<?> bybjClass = ReflectionCache.findClass("bybj");
+            Constructor<?> bybjCtor = ReflectionCache.getConstructor(bybjClass, Context.class);
             Object bybjInst = bybjCtor.newInstance(context);
-            bybjClass.getMethod("a").invoke(bybjInst);
+            ReflectionCache.getMethod(bybjClass, "a").invoke(bybjInst);
             SafeLog.i("morphe: StorageScanner", "Notified bybj MediaMonitor for account " + accountId);
         } catch (Throwable t) {
             SafeLog.w("morphe: StorageScanner", "Error in bybj MediaMonitor: " + t.getMessage());
@@ -5216,6 +5142,104 @@ public class StorageScanner {
         try {
             app.morphe.extension.shared.patches.PhotosTimelineFilter.clearGridCache(context);
         } catch (Throwable ignored) {}
+    }
+
+    private static boolean hasAnyLocalFilePath(AccountInfo account, List<MediaItem> items) {
+        if (account == null || items == null) return false;
+        for (MediaItem it : items) {
+            if (it != null && resolveLocalFilePath(account, it.dedupKey) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void applyLocalArchiveState(SQLiteDatabase db, List<MediaItem> items, boolean archive) {
+        int archVal = archive ? 1 : 0;
+        boolean hasRemoteArchiveOrigin = hasColumn(db, "remote_media", "last_archive_origin");
+        boolean hasMediaTable = hasTable(db, "media");
+        boolean hasMediaArchiveOrigin = hasMediaTable && hasColumn(db, "media", "last_archive_origin");
+        boolean hasLocalTable = hasTable(db, "local_media");
+        boolean hasLocalArchiveOrigin = hasLocalTable && hasColumn(db, "local_media", "last_archive_origin");
+        boolean hasRemoteMediaKey = hasColumn(db, "remote_media", "media_key");
+        boolean hasRemoteRemoteMediaKey = hasColumn(db, "remote_media", "remote_media_key");
+        boolean hasRemoteState = hasColumn(db, "remote_media", "state");
+        boolean hasMediaCanonical = hasMediaTable && hasColumn(db, "media", "canonical_media_key");
+        boolean hasLocalState = hasLocalTable && hasColumn(db, "local_media", "state");
+        boolean hasLocalDesiredState = hasLocalTable && hasColumn(db, "local_media", "desired_state");
+
+        for (MediaItem it : items) {
+            SqlWhere remoteWhere = buildRemoteKeyWhere(it.dedupKey, it.mediaKey, hasRemoteMediaKey, hasRemoteRemoteMediaKey);
+            if (remoteWhere == null) continue;
+
+            ContentValues cv = new ContentValues();
+            cv.put("is_archived", archVal);
+            cv.put("trash_timestamp", 0);
+            if (hasRemoteArchiveOrigin) cv.put("last_archive_origin", archVal);
+            if (hasRemoteState) cv.put("state", 0);
+            db.update("remote_media", cv, remoteWhere.clause, remoteWhere.args);
+
+            if (hasMediaTable) {
+                ContentValues mCv = new ContentValues();
+                mCv.put("is_archived", archVal);
+                mCv.put("trash_timestamp", 0);
+                mCv.put("is_deleted", 0);
+                if (hasMediaArchiveOrigin) mCv.put("last_archive_origin", archVal);
+                SqlWhere mediaWhere = buildMediaTableKeyWhere(it.dedupKey, it.mediaKey, hasMediaCanonical);
+                if (mediaWhere != null) {
+                    db.update("media", mCv, mediaWhere.clause, mediaWhere.args);
+                }
+            }
+            if (hasLocalTable && it.dedupKey != null && !it.dedupKey.isEmpty()) {
+                ContentValues lCv = new ContentValues();
+                lCv.put("is_archived", archVal);
+                lCv.put("trash_timestamp", 0);
+                if (hasLocalArchiveOrigin) lCv.put("last_archive_origin", archVal);
+                if (hasLocalState) lCv.put("state", 0);
+                if (hasLocalDesiredState) lCv.put("desired_state", 0);
+                db.update("local_media", lCv, "dedup_key = ?", new String[]{it.dedupKey});
+            }
+        }
+
+        ensureArchiveSyncTriggers(db);
+        if (hasTable(db, "remote_media") && hasMediaTable && hasTable(db, "collections")) {
+            if (archive) {
+                db.execSQL("UPDATE remote_media SET is_archived = 1 WHERE is_archived = 0 AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 1 AND collection_id NOT IN (SELECT collection_media_key FROM collections));");
+                db.execSQL("UPDATE media SET is_archived = 1 WHERE (is_archived IS NULL OR is_archived = 0) AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 1 AND collection_id NOT IN (SELECT collection_media_key FROM collections));");
+            } else {
+                db.execSQL("UPDATE remote_media SET is_archived = 0 WHERE is_archived = 1 AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 0 AND collection_id NOT IN (SELECT collection_media_key FROM collections));");
+                db.execSQL("UPDATE media SET is_archived = 0 WHERE is_archived = 1 AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 0 AND collection_id NOT IN (SELECT collection_media_key FROM collections));");
+            }
+        }
+    }
+
+    private static void applyLocalFavoriteState(SQLiteDatabase db, List<MediaItem> items, boolean favorite) {
+        int favVal = favorite ? 1 : 0;
+        boolean hasRemoteMediaKey = hasColumn(db, "remote_media", "media_key");
+        boolean hasRemoteRemoteMediaKey = hasColumn(db, "remote_media", "remote_media_key");
+        boolean hasMediaTable = hasTable(db, "media");
+        boolean hasMediaCanonical = hasMediaTable && hasColumn(db, "media", "canonical_media_key");
+        boolean hasLocalTable = hasTable(db, "local_media");
+
+        for (MediaItem it : items) {
+            ContentValues cv = new ContentValues();
+            cv.put("is_favorite", favVal);
+
+            SqlWhere remoteWhere = buildRemoteKeyWhere(it.dedupKey, it.mediaKey, hasRemoteMediaKey, hasRemoteRemoteMediaKey);
+            if (remoteWhere != null) {
+                db.update("remote_media", cv, remoteWhere.clause, remoteWhere.args);
+            }
+
+            if (hasMediaTable) {
+                SqlWhere mediaWhere = buildMediaTableKeyWhere(it.dedupKey, it.mediaKey, hasMediaCanonical);
+                if (mediaWhere != null) {
+                    db.update("media", cv, mediaWhere.clause, mediaWhere.args);
+                }
+            }
+            if (hasLocalTable && it.dedupKey != null && !it.dedupKey.isEmpty()) {
+                db.update("local_media", cv, "dedup_key = ?", new String[]{it.dedupKey});
+            }
+        }
     }
 
     public static ActionResult executeDatabaseAction(Context context, AccountInfo account, String actionId, List<MediaItem> items, String param) {
@@ -5258,7 +5282,7 @@ public class StorageScanner {
 
         if ("lock".equals(actionId)) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()
-                    && items.stream().anyMatch(it -> resolveLocalFilePath(account, it.dedupKey) != null)) {
+                    && hasAnyLocalFilePath(account, items)) {
                 try {
                     Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
                     intent.setData(Uri.parse("package:" + context.getPackageName()));
@@ -5299,18 +5323,14 @@ public class StorageScanner {
         }
 
         if ("removeFromAlbum".equals(actionId)) {
-            String albumKeyParam = param != null && !param.trim().isEmpty() ? param.trim() : null;
-            if (albumKeyParam == null) {
+            List<String> albumKeys = parseCommaDelimitedKeys(param);
+            if (albumKeys.isEmpty()) {
                 return new ActionResult(false, 0, "No album specified to remove items from");
             }
             boolean dispatched = false;
-            String[] albumKeys = albumKeyParam.split(",");
             for (String key : albumKeys) {
-                String k = key.trim();
-                if (!k.isEmpty()) {
-                    if (executeOnlineRemoveFromAlbumTask(context, account.accountId, k, items)) {
-                        dispatched = true;
-                    }
+                if (executeOnlineRemoveFromAlbumTask(context, account.accountId, key, items)) {
+                    dispatched = true;
                 }
             }
             final boolean finalDispatched = dispatched;
@@ -5347,15 +5367,10 @@ public class StorageScanner {
 
             // 2. Invoke official Google Photos DeleteSharedCollectionTask / mne synchronously SECOND while envelopes/collections are intact
             int deletedAlbums = 0;
-            if (param != null && !param.trim().isEmpty()) {
-                String[] albumKeys = param.split(",");
-                for (String albKey : albumKeys) {
-                    String key = albKey.trim();
-                    if (key.isEmpty()) continue;
-                    boolean albSuccess = deleteCloudAlbum(context, account.accountId, key);
-                    Logger.printInfo(() -> "deleteCloudAlbum(" + key + ") result: " + albSuccess);
-                    deletedAlbums++;
-                }
+            for (String key : parseCommaDelimitedKeys(param)) {
+                boolean albSuccess = deleteCloudAlbum(context, account.accountId, key);
+                Logger.printInfo(() -> "deleteCloudAlbum(" + key + ") result: " + albSuccess);
+                deletedAlbums++;
             }
 
             // 3. Optimistic local database update on media, remote_media, local_media
@@ -5364,7 +5379,7 @@ public class StorageScanner {
                 if (dbFile.exists()) {
                     SQLiteDatabase localDb = null;
                     try {
-                        localDb = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+                        localDb = openDatabaseWal(dbFile.getAbsolutePath(), false);
                         localDb.beginTransaction();
                         long now = System.currentTimeMillis();
                         for (MediaItem it : items) {
@@ -5388,9 +5403,7 @@ public class StorageScanner {
                     } catch (Throwable tLocal) {
                         Logger.printException(() -> "Error in local trash update", tLocal);
                     } finally {
-                        if (localDb != null) {
-                            try { localDb.close(); } catch (Throwable ignored) {}
-                        }
+                        closeQuietly(localDb);
                     }
                 }
             }
@@ -5455,9 +5468,10 @@ public class StorageScanner {
 
         SQLiteDatabase db = null;
         try {
-            db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+            db = openDatabaseWal(dbFile.getAbsolutePath(), false);
             db.beginTransaction();
 
+            String successMessage;
             switch (actionId) {
                 case "restoreTrash":
                     for (MediaItem it : items) {
@@ -5479,341 +5493,28 @@ public class StorageScanner {
                             db.update("local_media", lCv, "dedup_key = ?", new String[]{it.dedupKey});
                         }
                     }
-
-                    db.setTransactionSuccessful();
-                    db.endTransaction();
-                    try { db.close(); db = null; } catch (Throwable ignored) {}
-
-                    triggerOnlineSync(context, account.accountId);
-                    notifyUiChanges(context, account.accountId);
-
-                    return new ActionResult(true, count, "Successfully restored " + count + " items from Trash");
+                    successMessage = "Successfully restored " + count + " items from Trash";
+                    break;
 
                 case "toArchive":
-                    boolean hasRemoteArchiveOrigin = hasColumn(db, "remote_media", "last_archive_origin");
-                    boolean hasMediaArchiveOrigin = hasTable(db, "media") && hasColumn(db, "media", "last_archive_origin");
-                    boolean hasLocalArchiveOrigin = hasTable(db, "local_media") && hasColumn(db, "local_media", "last_archive_origin");
-                    boolean hasRemoteMediaKey = hasColumn(db, "remote_media", "media_key");
-                    boolean hasRemoteRemoteMediaKey = hasColumn(db, "remote_media", "remote_media_key");
-                    boolean hasMediaCanonical = hasTable(db, "media") && hasColumn(db, "media", "canonical_media_key");
-
-                    for (MediaItem it : items) {
-                        ContentValues cv = new ContentValues();
-                        cv.put("is_archived", 1);
-                        cv.put("trash_timestamp", 0);
-                        if (hasRemoteArchiveOrigin) cv.put("last_archive_origin", 1);
-                        if (hasColumn(db, "remote_media", "state")) cv.put("state", 0);
-
-                        String whereRemote;
-                        List<String> argsRemote = new ArrayList<>();
-                        if (it.dedupKey != null && !it.dedupKey.isEmpty()) {
-                            if (it.mediaKey != null && !it.mediaKey.isEmpty() && !it.mediaKey.equals(it.dedupKey)) {
-                                if (hasRemoteRemoteMediaKey && hasRemoteMediaKey) {
-                                    whereRemote = "(dedup_key = ? OR media_key = ? OR remote_media_key = ?)";
-                                    argsRemote.add(it.dedupKey);
-                                    argsRemote.add(it.mediaKey);
-                                    argsRemote.add(it.mediaKey);
-                                } else if (hasRemoteRemoteMediaKey) {
-                                    whereRemote = "(dedup_key = ? OR remote_media_key = ?)";
-                                    argsRemote.add(it.dedupKey);
-                                    argsRemote.add(it.mediaKey);
-                                } else if (hasRemoteMediaKey) {
-                                    whereRemote = "(dedup_key = ? OR media_key = ?)";
-                                    argsRemote.add(it.dedupKey);
-                                    argsRemote.add(it.mediaKey);
-                                } else {
-                                    whereRemote = "dedup_key = ?";
-                                    argsRemote.add(it.dedupKey);
-                                }
-                            } else {
-                                whereRemote = "dedup_key = ?";
-                                argsRemote.add(it.dedupKey);
-                            }
-                        } else if (it.mediaKey != null && !it.mediaKey.isEmpty()) {
-                            if (hasRemoteRemoteMediaKey && hasRemoteMediaKey) {
-                                whereRemote = "(media_key = ? OR remote_media_key = ?)";
-                                argsRemote.add(it.mediaKey);
-                                argsRemote.add(it.mediaKey);
-                            } else if (hasRemoteRemoteMediaKey) {
-                                whereRemote = "remote_media_key = ?";
-                                argsRemote.add(it.mediaKey);
-                            } else {
-                                whereRemote = "media_key = ?";
-                                argsRemote.add(it.mediaKey);
-                            }
-                        } else {
-                            continue;
-                        }
-
-                        db.update("remote_media", cv, whereRemote, argsRemote.toArray(new String[0]));
-
-                        if (hasTable(db, "media")) {
-                            ContentValues mCv = new ContentValues();
-                            mCv.put("is_archived", 1);
-                            mCv.put("trash_timestamp", 0);
-                            mCv.put("is_deleted", 0);
-                            if (hasMediaArchiveOrigin) mCv.put("last_archive_origin", 1);
-
-                            String whereMedia;
-                            List<String> argsMedia = new ArrayList<>();
-                            if (it.dedupKey != null && !it.dedupKey.isEmpty()) {
-                                if (hasMediaCanonical && it.mediaKey != null && !it.mediaKey.isEmpty() && !it.mediaKey.equals(it.dedupKey)) {
-                                    whereMedia = "(dedup_key = ? OR canonical_media_key = ?)";
-                                    argsMedia.add(it.dedupKey);
-                                    argsMedia.add(it.mediaKey);
-                                } else {
-                                    whereMedia = "dedup_key = ?";
-                                    argsMedia.add(it.dedupKey);
-                                }
-                            } else if (hasMediaCanonical && it.mediaKey != null && !it.mediaKey.isEmpty()) {
-                                whereMedia = "canonical_media_key = ?";
-                                argsMedia.add(it.mediaKey);
-                            } else {
-                                whereMedia = null;
-                            }
-                            if (whereMedia != null) {
-                                db.update("media", mCv, whereMedia, argsMedia.toArray(new String[0]));
-                            }
-                        }
-                        if (hasTable(db, "local_media") && it.dedupKey != null && !it.dedupKey.isEmpty()) {
-                            ContentValues lCv = new ContentValues();
-                            lCv.put("is_archived", 1);
-                            lCv.put("trash_timestamp", 0);
-                            if (hasLocalArchiveOrigin) lCv.put("last_archive_origin", 1);
-                            if (hasColumn(db, "local_media", "state")) lCv.put("state", 0);
-                            if (hasColumn(db, "local_media", "desired_state")) lCv.put("desired_state", 0);
-                            db.update("local_media", lCv, "dedup_key = ?", new String[]{it.dedupKey});
-                        }
-                    }
-
-                    ensureArchiveSyncTriggers(db);
-                    if (hasTable(db, "remote_media") && hasTable(db, "media") && hasTable(db, "collections")) {
-                        db.execSQL("UPDATE remote_media SET is_archived = 1 WHERE is_archived = 0 AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 1 AND collection_id NOT IN (SELECT collection_media_key FROM collections));");
-                        db.execSQL("UPDATE media SET is_archived = 1 WHERE (is_archived IS NULL OR is_archived = 0) AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 1 AND collection_id NOT IN (SELECT collection_media_key FROM collections));");
-                    }
-
-                    db.setTransactionSuccessful();
-                    db.endTransaction();
-                    try { db.close(); db = null; } catch (Throwable ignored) {}
-
-                    triggerOnlineSync(context, account.accountId);
-                    notifyUiChanges(context, account.accountId);
-
-                    return new ActionResult(true, count, "Successfully archived " + count + " items");
+                    applyLocalArchiveState(db, items, true);
+                    successMessage = "Successfully archived " + count + " items";
+                    break;
 
                 case "unArchive":
-                    boolean hasRemoteUnarchiveOrigin = hasColumn(db, "remote_media", "last_archive_origin");
-                    boolean hasMediaUnarchiveOrigin = hasTable(db, "media") && hasColumn(db, "media", "last_archive_origin");
-                    boolean hasLocalUnarchiveOrigin = hasTable(db, "local_media") && hasColumn(db, "local_media", "last_archive_origin");
-                    boolean hasRemoteUnarchiveMediaKey = hasColumn(db, "remote_media", "media_key");
-                    boolean hasRemoteUnarchiveRemoteMediaKey = hasColumn(db, "remote_media", "remote_media_key");
-                    boolean hasMediaUnarchiveCanonical = hasTable(db, "media") && hasColumn(db, "media", "canonical_media_key");
-
-                    for (MediaItem it : items) {
-                        ContentValues cv = new ContentValues();
-                        cv.put("is_archived", 0);
-                        cv.put("trash_timestamp", 0);
-                        if (hasRemoteUnarchiveOrigin) cv.put("last_archive_origin", 0);
-                        if (hasColumn(db, "remote_media", "state")) cv.put("state", 0);
-
-                        String whereRemote;
-                        List<String> argsRemote = new ArrayList<>();
-                        if (it.dedupKey != null && !it.dedupKey.isEmpty()) {
-                            if (it.mediaKey != null && !it.mediaKey.isEmpty() && !it.mediaKey.equals(it.dedupKey)) {
-                                if (hasRemoteUnarchiveRemoteMediaKey && hasRemoteUnarchiveMediaKey) {
-                                    whereRemote = "(dedup_key = ? OR media_key = ? OR remote_media_key = ?)";
-                                    argsRemote.add(it.dedupKey);
-                                    argsRemote.add(it.mediaKey);
-                                    argsRemote.add(it.mediaKey);
-                                } else if (hasRemoteUnarchiveRemoteMediaKey) {
-                                    whereRemote = "(dedup_key = ? OR remote_media_key = ?)";
-                                    argsRemote.add(it.dedupKey);
-                                    argsRemote.add(it.mediaKey);
-                                } else if (hasRemoteUnarchiveMediaKey) {
-                                    whereRemote = "(dedup_key = ? OR media_key = ?)";
-                                    argsRemote.add(it.dedupKey);
-                                    argsRemote.add(it.mediaKey);
-                                } else {
-                                    whereRemote = "dedup_key = ?";
-                                    argsRemote.add(it.dedupKey);
-                                }
-                            } else {
-                                whereRemote = "dedup_key = ?";
-                                argsRemote.add(it.dedupKey);
-                            }
-                        } else if (it.mediaKey != null && !it.mediaKey.isEmpty()) {
-                            if (hasRemoteUnarchiveRemoteMediaKey && hasRemoteUnarchiveMediaKey) {
-                                whereRemote = "(media_key = ? OR remote_media_key = ?)";
-                                argsRemote.add(it.mediaKey);
-                                argsRemote.add(it.mediaKey);
-                            } else if (hasRemoteUnarchiveRemoteMediaKey) {
-                                whereRemote = "remote_media_key = ?";
-                                argsRemote.add(it.mediaKey);
-                            } else {
-                                whereRemote = "media_key = ?";
-                                argsRemote.add(it.mediaKey);
-                            }
-                        } else {
-                            continue;
-                        }
-
-                        db.update("remote_media", cv, whereRemote, argsRemote.toArray(new String[0]));
-
-                        if (hasTable(db, "media")) {
-                            ContentValues mCv = new ContentValues();
-                            mCv.put("is_archived", 0);
-                            mCv.put("trash_timestamp", 0);
-                            mCv.put("is_deleted", 0);
-                            if (hasMediaUnarchiveOrigin) mCv.put("last_archive_origin", 0);
-
-                            String whereMedia;
-                            List<String> argsMedia = new ArrayList<>();
-                            if (it.dedupKey != null && !it.dedupKey.isEmpty()) {
-                                if (hasMediaUnarchiveCanonical && it.mediaKey != null && !it.mediaKey.isEmpty() && !it.mediaKey.equals(it.dedupKey)) {
-                                    whereMedia = "(dedup_key = ? OR canonical_media_key = ?)";
-                                    argsMedia.add(it.dedupKey);
-                                    argsMedia.add(it.mediaKey);
-                                } else {
-                                    whereMedia = "dedup_key = ?";
-                                    argsMedia.add(it.dedupKey);
-                                }
-                            } else if (hasMediaUnarchiveCanonical && it.mediaKey != null && !it.mediaKey.isEmpty()) {
-                                whereMedia = "canonical_media_key = ?";
-                                argsMedia.add(it.mediaKey);
-                            } else {
-                                whereMedia = null;
-                            }
-                            if (whereMedia != null) {
-                                db.update("media", mCv, whereMedia, argsMedia.toArray(new String[0]));
-                            }
-                        }
-                        if (hasTable(db, "local_media") && it.dedupKey != null && !it.dedupKey.isEmpty()) {
-                            ContentValues lCv = new ContentValues();
-                            lCv.put("is_archived", 0);
-                            lCv.put("trash_timestamp", 0);
-                            if (hasLocalUnarchiveOrigin) lCv.put("last_archive_origin", 0);
-                            if (hasColumn(db, "local_media", "state")) lCv.put("state", 0);
-                            if (hasColumn(db, "local_media", "desired_state")) lCv.put("desired_state", 0);
-                            db.update("local_media", lCv, "dedup_key = ?", new String[]{it.dedupKey});
-                        }
-                    }
-
-                    ensureArchiveSyncTriggers(db);
-                    if (hasTable(db, "remote_media") && hasTable(db, "media") && hasTable(db, "collections")) {
-                        db.execSQL("UPDATE remote_media SET is_archived = 0 WHERE is_archived = 1 AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 0 AND collection_id NOT IN (SELECT collection_media_key FROM collections));");
-                        db.execSQL("UPDATE media SET is_archived = 0 WHERE is_archived = 1 AND dedup_key IN (SELECT dedup_key FROM remote_media WHERE is_archived = 0 AND collection_id NOT IN (SELECT collection_media_key FROM collections));");
-                    }
-
-                    db.setTransactionSuccessful();
-                    db.endTransaction();
-                    try { db.close(); db = null; } catch (Throwable ignored) {}
-
-                    triggerOnlineSync(context, account.accountId);
-                    notifyUiChanges(context, account.accountId);
-
-                    return new ActionResult(true, count, "Successfully un-archived " + count + " items");
+                    applyLocalArchiveState(db, items, false);
+                    successMessage = "Successfully un-archived " + count + " items";
+                    break;
 
                 case "toFavorite":
-                    boolean hasRemoteFavMediaKey = hasColumn(db, "remote_media", "media_key");
-                    boolean hasRemoteFavRemoteMediaKey = hasColumn(db, "remote_media", "remote_media_key");
-                    boolean hasMediaFavCanonical = hasTable(db, "media") && hasColumn(db, "media", "canonical_media_key");
-
-                    for (MediaItem it : items) {
-                        ContentValues cv = new ContentValues();
-                        cv.put("is_favorite", 1);
-
-                        String whereRemote = "dedup_key = ?";
-                        List<String> argsRemote = new ArrayList<>();
-                        argsRemote.add(it.dedupKey);
-                        if (it.mediaKey != null && !it.mediaKey.isEmpty() && !it.mediaKey.equals(it.dedupKey)) {
-                            if (hasRemoteFavRemoteMediaKey && hasRemoteFavMediaKey) {
-                                whereRemote = "(dedup_key = ? OR media_key = ? OR remote_media_key = ?)";
-                                argsRemote.add(it.mediaKey);
-                                argsRemote.add(it.mediaKey);
-                            } else if (hasRemoteFavRemoteMediaKey) {
-                                whereRemote = "(dedup_key = ? OR remote_media_key = ?)";
-                                argsRemote.add(it.mediaKey);
-                            } else if (hasRemoteFavMediaKey) {
-                                whereRemote = "(dedup_key = ? OR media_key = ?)";
-                                argsRemote.add(it.mediaKey);
-                            }
-                        }
-                        db.update("remote_media", cv, whereRemote, argsRemote.toArray(new String[0]));
-
-                        if (hasTable(db, "media")) {
-                            String whereMedia = "dedup_key = ?";
-                            List<String> argsMedia = new ArrayList<>();
-                            argsMedia.add(it.dedupKey);
-                            if (hasMediaFavCanonical && it.mediaKey != null && !it.mediaKey.isEmpty() && !it.mediaKey.equals(it.dedupKey)) {
-                                whereMedia = "(dedup_key = ? OR canonical_media_key = ?)";
-                                argsMedia.add(it.mediaKey);
-                            }
-                            db.update("media", cv, whereMedia, argsMedia.toArray(new String[0]));
-                        }
-                        if (hasTable(db, "local_media") && it.dedupKey != null && !it.dedupKey.isEmpty()) {
-                            db.update("local_media", cv, "dedup_key = ?", new String[]{it.dedupKey});
-                        }
-                    }
-
-                    db.setTransactionSuccessful();
-                    db.endTransaction();
-                    try { db.close(); db = null; } catch (Throwable ignored) {}
-
-                    triggerOnlineSync(context, account.accountId);
-                    notifyUiChanges(context, account.accountId);
-
-                    return new ActionResult(true, count, "Successfully added " + count + " items to favorites");
+                    applyLocalFavoriteState(db, items, true);
+                    successMessage = "Successfully added " + count + " items to favorites";
+                    break;
 
                 case "unFavorite":
-                    boolean hasRemoteUnfavMediaKey = hasColumn(db, "remote_media", "media_key");
-                    boolean hasRemoteUnfavRemoteMediaKey = hasColumn(db, "remote_media", "remote_media_key");
-                    boolean hasMediaUnfavCanonical = hasTable(db, "media") && hasColumn(db, "media", "canonical_media_key");
-
-                    for (MediaItem it : items) {
-                        ContentValues cv = new ContentValues();
-                        cv.put("is_favorite", 0);
-
-                        String whereRemote = "dedup_key = ?";
-                        List<String> argsRemote = new ArrayList<>();
-                        argsRemote.add(it.dedupKey);
-                        if (it.mediaKey != null && !it.mediaKey.isEmpty() && !it.mediaKey.equals(it.dedupKey)) {
-                            if (hasRemoteUnfavRemoteMediaKey && hasRemoteUnfavMediaKey) {
-                                whereRemote = "(dedup_key = ? OR media_key = ? OR remote_media_key = ?)";
-                                argsRemote.add(it.mediaKey);
-                                argsRemote.add(it.mediaKey);
-                            } else if (hasRemoteUnfavRemoteMediaKey) {
-                                whereRemote = "(dedup_key = ? OR remote_media_key = ?)";
-                                argsRemote.add(it.mediaKey);
-                            } else if (hasRemoteUnfavMediaKey) {
-                                whereRemote = "(dedup_key = ? OR media_key = ?)";
-                                argsRemote.add(it.mediaKey);
-                            }
-                        }
-                        db.update("remote_media", cv, whereRemote, argsRemote.toArray(new String[0]));
-
-                        if (hasTable(db, "media")) {
-                            String whereMedia = "dedup_key = ?";
-                            List<String> argsMedia = new ArrayList<>();
-                            argsMedia.add(it.dedupKey);
-                            if (hasMediaUnfavCanonical && it.mediaKey != null && !it.mediaKey.isEmpty() && !it.mediaKey.equals(it.dedupKey)) {
-                                whereMedia = "(dedup_key = ? OR canonical_media_key = ?)";
-                                argsMedia.add(it.mediaKey);
-                            }
-                            db.update("media", cv, whereMedia, argsMedia.toArray(new String[0]));
-                        }
-                        if (hasTable(db, "local_media") && it.dedupKey != null && !it.dedupKey.isEmpty()) {
-                            db.update("local_media", cv, "dedup_key = ?", new String[]{it.dedupKey});
-                        }
-                    }
-
-                    db.setTransactionSuccessful();
-                    db.endTransaction();
-                    try { db.close(); db = null; } catch (Throwable ignored) {}
-
-                    triggerOnlineSync(context, account.accountId);
-                    notifyUiChanges(context, account.accountId);
-
-                    return new ActionResult(true, count, "Successfully removed " + count + " items from favorites");
+                    applyLocalFavoriteState(db, items, false);
+                    successMessage = "Successfully removed " + count + " items from favorites";
+                    break;
 
                 case "copyDescFromOther":
                     db.endTransaction();
@@ -5823,6 +5524,16 @@ public class StorageScanner {
                     db.endTransaction();
                     return new ActionResult(false, 0, "Action " + actionId + " not supported directly");
             }
+
+            db.setTransactionSuccessful();
+            db.endTransaction();
+            closeQuietly(db);
+            db = null;
+
+            triggerOnlineSync(context, account.accountId);
+            notifyUiChanges(context, account.accountId);
+
+            return new ActionResult(true, count, successMessage);
         } catch (Throwable t) {
             Logger.printException(() -> "Error executing database action " + actionId, t);
             if (db != null && db.inTransaction()) {
@@ -5830,9 +5541,7 @@ public class StorageScanner {
             }
             return new ActionResult(false, 0, "Error: " + t.getMessage());
         } finally {
-            if (db != null) {
-                try { db.close(); } catch (Throwable ignored) {}
-            }
+            closeQuietly(db);
         }
     }
 
@@ -5936,12 +5645,7 @@ public class StorageScanner {
     }
 
     private static int getTableRowCount(SQLiteDatabase db, String tableName) {
-        try (Cursor c = db.rawQuery("SELECT count(*) FROM " + tableName, null)) {
-            if (c != null && c.moveToFirst()) {
-                return c.getInt(0);
-            }
-        } catch (Throwable ignored) {}
-        return 0;
+        return queryFirstInt(db, "SELECT count(*) FROM " + tableName, null, 0);
     }
 
     private static boolean hasColumn(SQLiteDatabase db, String table, String col) {
@@ -6020,39 +5724,28 @@ public class StorageScanner {
     }
 
     public static String resolveLocalFilePath(AccountInfo account, String dedupKey) {
-        if (account == null || dedupKey == null || dedupKey.isEmpty()) return null;
+        if (account == null || account.dbPath == null || dedupKey == null || dedupKey.isEmpty()) return null;
         File dbFile = new File(account.dbPath);
         if (!dbFile.exists()) return null;
         SQLiteDatabase db = null;
         try {
-            db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+            db = openDatabaseWal(dbFile.getAbsolutePath(), true);
             if (hasTable(db, "local_media")) {
-                String pathCol = null;
-                if (hasColumn(db, "local_media", "content_uri")) pathCol = "content_uri";
-                else if (hasColumn(db, "local_media", "filepath")) pathCol = "filepath";
-                else if (hasColumn(db, "local_media", "_data")) pathCol = "_data";
-                else if (hasColumn(db, "local_media", "file_path")) pathCol = "file_path";
-
+                String pathCol = resolveFirstExistingColumn(db, "local_media", "content_uri", "filepath", "_data", "file_path");
                 if (pathCol != null) {
-                    try (Cursor c = db.rawQuery("SELECT " + pathCol + " FROM local_media WHERE dedup_key = ? LIMIT 1", new String[]{dedupKey})) {
-                        if (c != null && c.moveToFirst()) {
-                            String p = c.getString(0);
-                            if (p != null && !p.isEmpty()) return p;
-                        }
-                    }
+                    String p = queryFirstString(db, "SELECT " + pathCol + " FROM local_media WHERE dedup_key = ? LIMIT 1",
+                            new String[]{dedupKey});
+                    if (p != null && !p.isEmpty()) return p;
                 }
             }
             if (hasTable(db, "synced_folder_media_metadata")) {
-                try (Cursor c = db.rawQuery("SELECT file_path FROM synced_folder_media_metadata WHERE dedup_key = ? LIMIT 1", new String[]{dedupKey})) {
-                    if (c != null && c.moveToFirst()) {
-                        String p = c.getString(0);
-                        if (p != null && !p.isEmpty()) return p;
-                    }
-                }
+                String p = queryFirstString(db, "SELECT file_path FROM synced_folder_media_metadata WHERE dedup_key = ? LIMIT 1",
+                        new String[]{dedupKey});
+                if (p != null && !p.isEmpty()) return p;
             }
         } catch (Throwable ignored) {
         } finally {
-            if (db != null) try { db.close(); } catch (Throwable ignored) {}
+            closeQuietly(db);
         }
         return null;
     }
@@ -6081,16 +5774,10 @@ public class StorageScanner {
             if (dbFile.exists()) {
                 SQLiteDatabase db = null;
                 try {
-                    db = SQLiteDatabase.openDatabase(
-                            dbFile.getAbsolutePath(), null,
-                            SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+                    db = openDatabaseWal(dbFile.getAbsolutePath(), true);
                     if (hasTable(db, "local_media")) {
-                        String pathCol = hasColumn(db, "local_media", "content_uri") ? "content_uri"
-                                : hasColumn(db, "local_media", "filepath") ? "filepath"
-                                : hasColumn(db, "local_media", "_data") ? "_data"
-                                : hasColumn(db, "local_media", "file_path") ? "file_path" : null;
-                        String tsCol = hasColumn(db, "local_media", "capture_timestamp") ? "capture_timestamp"
-                                : hasColumn(db, "local_media", "utc_timestamp") ? "utc_timestamp" : null;
+                        String pathCol = resolveFirstExistingColumn(db, "local_media", "content_uri", "filepath", "_data", "file_path");
+                        String tsCol = resolveFirstExistingColumn(db, "local_media", "capture_timestamp", "utc_timestamp");
                         if (pathCol != null && tsCol != null) {
                             String sizeExpr = hasColumn(db, "local_media", "size_bytes") ? "size_bytes" : "0";
                             String wExpr = hasColumn(db, "local_media", "width") ? "width" : "0";
@@ -6129,7 +5816,7 @@ public class StorageScanner {
                     }
                 } catch (Throwable ignored) {
                 } finally {
-                    if (db != null) try { db.close(); } catch (Throwable ignored) {}
+                    closeQuietly(db);
                 }
             }
         }
@@ -6221,18 +5908,15 @@ public class StorageScanner {
         if (context == null || dedupKey == null || dedupKey.isEmpty()) {
             return new LibraryCarry.MetadataSnapshot(dedupKey, false, false, Collections.emptyList());
         }
-        File dbFile = context.getDatabasePath("gphotos" + accountId + ".db");
-        if (dbFile == null || !dbFile.exists()) {
-            return new LibraryCarry.MetadataSnapshot(dedupKey, false, false, Collections.emptyList());
-        }
         boolean isFav = false;
         boolean isArch = false;
         Set<String> albumKeys = new LinkedHashSet<>();
         SQLiteDatabase db = null;
         try {
-            db = SQLiteDatabase.openDatabase(
-                    dbFile.getAbsolutePath(), null,
-                    SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
+            db = openAccountDb(context, accountId, true);
+            if (db == null) {
+                return new LibraryCarry.MetadataSnapshot(dedupKey, false, false, Collections.emptyList());
+            }
             if (hasTable(db, "remote_media")) {
                 String favCol = hasColumn(db, "remote_media", "is_favorite") ? "MAX(is_favorite)" : "0";
                 String archCol = hasColumn(db, "remote_media", "is_archived") ? "MAX(is_archived)" : "0";
@@ -6290,7 +5974,7 @@ public class StorageScanner {
         } catch (Throwable t) {
             Logger.printException(() -> "readItemMetadataSnapshot failed", t);
         } finally {
-            if (db != null) try { db.close(); } catch (Throwable ignored) {}
+            closeQuietly(db);
         }
         return new LibraryCarry.MetadataSnapshot(dedupKey, isFav, isArch, new ArrayList<>(albumKeys));
     }
@@ -6365,29 +6049,19 @@ public class StorageScanner {
 
         SQLiteDatabase db = null;
         try {
-            db = SQLiteDatabase.openDatabase(
-                    dbFile.getAbsolutePath(),
-                    null,
-                    SQLiteDatabase.OPEN_READONLY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING
-            );
-            try (Cursor pr = db.rawQuery("PRAGMA busy_timeout = 3000", null)) {
-                if (pr != null) pr.moveToFirst();
-            } catch (Throwable ignored) {}
+            db = openDatabaseWal(dbFile.getAbsolutePath(), true);
+            execPragmaQuietly(db, "PRAGMA busy_timeout = 3000");
 
             if (hasTable(db, "remote_media")) {
-                try (Cursor tc = db.rawQuery(
-                        "SELECT COUNT(*) FROM remote_media WHERE state = 2 OR trash_timestamp > 0", null)) {
-                    if (tc != null && tc.moveToFirst()) cloudTrashCount = tc.getInt(0);
-                } catch (Throwable ignored) {}
+                cloudTrashCount = queryFirstInt(db,
+                        "SELECT COUNT(*) FROM remote_media WHERE state = 2 OR trash_timestamp > 0", null, 0);
             }
 
             Map<String, String> uriToDedup = new LinkedHashMap<>();
             Map<String, String> pathToDedup = new LinkedHashMap<>();
             if (hasTable(db, "local_media")) {
                 boolean hasUriCol = hasColumn(db, "local_media", "content_uri");
-                String pathCol = hasColumn(db, "local_media", "filepath") ? "filepath"
-                        : (hasColumn(db, "local_media", "file_path") ? "file_path"
-                        : (hasColumn(db, "local_media", "_data") ? "_data" : null));
+                String pathCol = resolveFirstExistingColumn(db, "local_media", "filepath", "file_path", "_data");
                 String uriExpr = hasUriCol ? "content_uri" : "''";
                 String pathExpr = pathCol != null ? pathCol : "''";
 
@@ -6538,7 +6212,7 @@ public class StorageScanner {
             return new LocalCleanScanResult(safe, blocked, safeBytes, blockedBytes, cloudTrashCount,
                     t.getMessage() != null ? t.getMessage() : "Scan failed");
         } finally {
-            if (db != null) try { db.close(); } catch (Throwable ignored) {}
+            closeQuietly(db);
         }
         return new LocalCleanScanResult(safe, blocked, safeBytes, blockedBytes, cloudTrashCount, "");
     }
@@ -6676,8 +6350,10 @@ public class StorageScanner {
         return new ActionResult(deleted > 0 || skipped == 0, deleted, msg);
     }
 
-    private static String buildPlaceholders(int count) {
-        StringBuilder ph = new StringBuilder(Math.max(1, count * 2));
+    /** Returns a comma-separated placeholder list ({@code "?, ?, ..."}) of length {@code count}. */
+    public static String buildPlaceholders(int count) {
+        if (count <= 0) return "";
+        StringBuilder ph = new StringBuilder(count * 2 - 1);
         for (int i = 0; i < count; i++) {
             if (i > 0) ph.append(',');
             ph.append('?');

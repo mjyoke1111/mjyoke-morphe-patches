@@ -38,7 +38,9 @@
  */
 package app.morphe.patches.all.misc.resources
 
-import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceFile
 import app.morphe.patches.all.misc.resources.StringResourceSanitizer.sanitizeAndroidResourceString
 import app.morphe.util.forEachChildElement
 import app.morphe.util.getNode
@@ -189,7 +191,7 @@ internal fun addAppResources(appId: String) {
     appsToInclude.add(appId)
 }
 
-internal val addResourcesPatch = resourcePatch(
+internal val addResourcesPatch = patch(
     description = "Add resources such as strings or arrays to the app."
 ) {
 
@@ -223,7 +225,7 @@ internal val addResourcesPatch = resourcePatch(
             }
 
             srcStream.use {
-                val destFile = this@finalize[destSubPath]
+                val destFile = resourceFile(destSubPath)
                 if (!destFile.exists()) {
                     when (missingDestinationAction(locale)) {
                         MissingResourceAction.FAIL -> throw IllegalStateException(

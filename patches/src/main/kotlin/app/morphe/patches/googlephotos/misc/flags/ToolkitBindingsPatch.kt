@@ -1,7 +1,9 @@
 package app.morphe.patches.googlephotos.misc.flags
 
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.classDefForEach
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import app.morphe.patches.googlephotos.misc.flags.settingsPatch
 import app.morphe.patches.shared.compat.AppCompatibilities
 import app.morphe.patcher.util.returnEarly
@@ -48,7 +50,7 @@ private fun Method.fieldRefs(): Sequence<FieldReference> =
  * against the exact APK being patched and binds them into [ToolkitBindings].
  */
 @Suppress("unused")
-val toolkitBindingsPatch = bytecodePatch(
+val toolkitBindingsPatch = patch(
     name = "Google Photos toolkit",
     description = "Enables the Native Media Toolkit, Safe Offload, Storage Cleaner, and resumable Batch Export Queue " +
         "inside Morphe Settings.",

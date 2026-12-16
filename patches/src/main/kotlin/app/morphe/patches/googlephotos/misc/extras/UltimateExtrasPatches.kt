@@ -1,6 +1,6 @@
 package app.morphe.patches.googlephotos.misc.extras
 
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.patch
 import app.morphe.patches.googlephotos.misc.extension.sharedExtensionPatch
 import app.morphe.patches.googlephotos.misc.flags.settingsPatch
 import app.morphe.patches.shared.compat.AppCompatibilities
@@ -14,7 +14,7 @@ import app.morphe.util.setExtensionIsPatchIncluded
  * runtime toggle inside it defaults to OFF.
  */
 @Suppress("unused")
-val fullSpeedNetworkPatch = bytecodePatch(
+val fullSpeedNetworkPatch = patch(
     name = "Full-Speed Background Network",
     description = "Keeps Google Photos at foreground-service priority with optional high-performance Wi-Fi " +
         "and partial wake locks so uploads and downloads keep full throughput while unfocused. " +
@@ -32,7 +32,7 @@ val fullSpeedNetworkPatch = bytecodePatch(
 }
 
 @Suppress("unused")
-val backupHealthPatch = bytecodePatch(
+val backupHealthPatch = patch(
     name = "Backup Health & Pipeline Ledger",
     description = "Adds a read-only Backup Health console for failed uploads plus a local pipeline & storage " +
         "ledger self-check (spoofed profile, GmsCore binding, local/cloud counts, Doze status).",
@@ -49,7 +49,7 @@ val backupHealthPatch = bytecodePatch(
 }
 
 @Suppress("unused")
-val storageRescuePatch = bytecodePatch(
+val storageRescuePatch = patch(
     name = "Storage Rescue Planner",
     description = "Dry-run quota and verified free-space audit of on-device photos with keep-recent-days, " +
         "RAW/HEIC and video skip rules. Never deletes anything without explicit confirmation.",
@@ -66,7 +66,7 @@ val storageRescuePatch = bytecodePatch(
 }
 
 @Suppress("unused")
-val libraryPowerPatch = bytecodePatch(
+val libraryPowerPatch = patch(
     name = "Library Power",
     description = "Smart Views, date-drift audit and a versioned local library manifest export for the " +
         "on-device photo library.",
@@ -83,7 +83,7 @@ val libraryPowerPatch = bytecodePatch(
 }
 
 @Suppress("unused")
-val comfortCleanupPatch = bytecodePatch(
+val comfortCleanupPatch = patch(
     name = "Comfort & Cleanup",
     description = "Quiet Google Photos: per-card declutter toggles for Explore/Memories promos, photo puzzles, " +
         "hero banners, suggestion chips, and Google One upsell rings.",
@@ -100,7 +100,7 @@ val comfortCleanupPatch = bytecodePatch(
 }
 
 @Suppress("unused")
-val flagSnapshotsPatch = bytecodePatch(
+val flagSnapshotsPatch = patch(
     name = "Flag Snapshots & Diff",
     description = "Save, diff with risk labels, import/export JSON, and roll back Phenotype flag experiments " +
         "in one tap. Keeps up to 15 local snapshots.",

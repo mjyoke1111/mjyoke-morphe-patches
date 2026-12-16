@@ -12,7 +12,9 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLa
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.classDefForEach
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.smali.ExternalLabel
@@ -23,6 +25,7 @@ import app.morphe.util.findMutableMethodOf
 import app.morphe.patcher.util.getReference
 import app.morphe.patcher.util.returnEarly
 import app.morphe.util.setExtensionIsPatchIncluded
+import app.morphe.util.stringConstantOrNull
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -53,7 +56,7 @@ private val SYSTEM_PROPERTY_OVERRIDES = mapOf(
 )
 
 @Suppress("unused")
-val spoofFeaturesPatch = bytecodePatch(
+val spoofFeaturesPatch = patch(
     name = "Spoof features",
     description = "Spoofs a Pixel XL / Pixel 5 device identity for unlimited Google Photos backup, " +
         "includes Exynos video encoder compatibility fixes, and works standalone with Auto profile selection.",
@@ -136,14 +139,57 @@ val spoofFeaturesPatch = bytecodePatch(
 
             classDef.methods.forEach classLoop@{ method ->
                 val implementation = method.implementation ?: return@classLoop
+
+                var hasTelephonyString = false
+                var isXorCandidate = false
+                var hasQualityLiteral = false
+                var hasStringHook = false
+                var hasSystemPropCall = false
+                var prevIsIgetBoolean = false
+                for (instr in implementation.instructions) {
+                    val op = instr.opcode
+                    if (op == Opcode.XOR_INT_LIT8 && prevIsIgetBoolean) {
+                        isXorCandidate = true
+                    }
+                    prevIsIgetBoolean = op == Opcode.IGET_BOOLEAN
+
+                    if (op == Opcode.CONST_STRING || op == Opcode.CONST_STRING_JUMBO) {
+                        val str = instr.stringConstantOrNull()
+                        if (str != null) {
+                            if (str == "android.hardware.telephony") hasTelephonyString = true
+                            if (str == "ConfirmReuploadDialogFragment" || isPixelFeatureString(str)) hasStringHook = true
+                        }
+                    } else if (instr is WideLiteralInstruction) {
+                        val lit = instr.wideLiteral
+                        if (lit == idOq || lit == idSaver || lit == idExpress) {
+                            hasQualityLiteral = true
+                        }
+                    } else if (op == Opcode.INVOKE_STATIC || op == Opcode.INVOKE_STATIC_RANGE) {
+                        val ref = (instr as? ReferenceInstruction)?.reference as? MethodReference
+                        if (ref != null && ref.isSystemPropertiesStringGetter()) {
+                            hasSystemPropCall = true
+                        }
+                    }
+                }
+
+                val isLegacySettingsCtor = method.name == "<init>" &&
+                    method.parameterTypes.size == 7 &&
+                    method.returnType == "V" &&
+                    method.parameterTypes.all { it == "Z" }
+                val needs1a = hasTelephonyString && isXorCandidate
+                if (!needs1a && !isLegacySettingsCtor && !hasQualityLiteral && !hasStringHook && !hasSystemPropCall) {
+                    return@classLoop
+                }
+
                 val mutableMethod by lazy { mutableClass.findMutableMethodOf(method) }
-                val instructionList = implementation.instructions.toList()
+                val instructionList = if (needs1a || isLegacySettingsCtor || hasQualityLiteral || hasStringHook) {
+                    implementation.instructions.toList()
+                } else {
+                    emptyList()
+                }
 
                 // 1a. Hook Backup Quality row visibility in Compose Settings (Google Photos v7.x / v8.x+)
-                val hasTelephonyString = instructionList.any { instr ->
-                    ((instr as? ReferenceInstruction)?.reference as? StringReference)?.string == "android.hardware.telephony"
-                }
-                if (hasTelephonyString) {
+                if (needs1a) {
                     for (index in instructionList.indices.reversed()) {
                         val instr = instructionList[index]
                         if (instr.opcode == Opcode.XOR_INT_LIT8) {
@@ -164,11 +210,7 @@ val spoofFeaturesPatch = bytecodePatch(
                 }
 
                 // 1b. Legacy hook for older Google Photos settings (e.g. v6.x UI state <init>(ZZZZZZZ)V)
-                if (method.name == "<init>" &&
-                    method.parameterTypes.size == 7 &&
-                    method.parameterTypes.all { it == "Z" } &&
-                    method.returnType == "V"
-                ) {
+                if (isLegacySettingsCtor) {
                     val iputIndex = instructionList.indexOfFirst { it.opcode == Opcode.IPUT_BOOLEAN }
                     if (iputIndex != -1) {
                         val iputInstr = instructionList[iputIndex] as OneRegisterInstruction
@@ -185,107 +227,106 @@ val spoofFeaturesPatch = bytecodePatch(
                 }
 
                 // 2. Hook Backup Quality option cards (device indicators & option disablement)
-                val qualityOptionCalls = mutableListOf<Triple<Int, Int, Int>>() // invokeIndex, qualityType, descReg
-                var currentQualityType: Int? = null
-                var lastQualityIndex = -100
+                if (hasQualityLiteral) {
+                    val qualityOptionCalls = mutableListOf<Triple<Int, Int, Int>>() // invokeIndex, qualityType, descReg
+                    var currentQualityType: Int? = null
+                    var lastQualityIndex = -100
 
-                for (index in instructionList.indices) {
-                    val instr = instructionList[index]
-                    val literal = (instr as? WideLiteralInstruction)?.wideLiteral
-                    if (literal != null) {
-                        when (literal) {
-                            idOq -> { currentQualityType = 0; lastQualityIndex = index }
-                            idSaver -> { currentQualityType = 1; lastQualityIndex = index }
-                            idExpress -> { currentQualityType = 2; lastQualityIndex = index }
+                    for (index in instructionList.indices) {
+                        val instr = instructionList[index]
+                        val literal = (instr as? WideLiteralInstruction)?.wideLiteral
+                        if (literal != null) {
+                            when (literal) {
+                                idOq -> { currentQualityType = 0; lastQualityIndex = index }
+                                idSaver -> { currentQualityType = 1; lastQualityIndex = index }
+                                idExpress -> { currentQualityType = 2; lastQualityIndex = index }
+                            }
+                        }
+
+                        if (currentQualityType != null && (index - lastQualityIndex) in 1..25) {
+                            if (instr.opcode == Opcode.INVOKE_STATIC || instr.opcode == Opcode.INVOKE_STATIC_RANGE) {
+                                val methodRef = (instr as? ReferenceInstruction)?.reference as? MethodReference
+                                if (methodRef != null &&
+                                    methodRef.parameterTypes.size == 6 &&
+                                    methodRef.parameterTypes[0] == "Ljava/lang/String;" &&
+                                    methodRef.parameterTypes[1] == "Z" &&
+                                    methodRef.parameterTypes[3] == "Ljava/util/List;" &&
+                                    methodRef.parameterTypes[5] == "I" &&
+                                    methodRef.returnType == "V"
+                                ) {
+                                    val descReg = when (instr) {
+                                        is Instruction35c -> instr.registerF
+                                        is Instruction3rc -> instr.startRegister + 3
+                                        else -> null
+                                    }
+                                    if (descReg != null) {
+                                        qualityOptionCalls.add(Triple(index, currentQualityType, descReg))
+                                        currentQualityType = null
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    if (currentQualityType != null && (index - lastQualityIndex) in 1..25) {
-                        if (instr.opcode == Opcode.INVOKE_STATIC || instr.opcode == Opcode.INVOKE_STATIC_RANGE) {
-                            val methodRef = (instr as? ReferenceInstruction)?.reference as? MethodReference
-                            if (methodRef != null &&
-                                methodRef.parameterTypes.size == 6 &&
-                                methodRef.parameterTypes[0] == "Ljava/lang/String;" &&
-                                methodRef.parameterTypes[1] == "Z" &&
-                                methodRef.parameterTypes[3] == "Ljava/util/List;" &&
-                                methodRef.parameterTypes[5] == "I" &&
-                                methodRef.returnType == "V"
-                            ) {
-                                val descReg = when (instr) {
-                                    is Instruction35c -> instr.registerF
-                                    is Instruction3rc -> instr.startRegister + 3
-                                    else -> null
-                                }
-                                if (descReg != null) {
-                                    qualityOptionCalls.add(Triple(index, currentQualityType, descReg))
-                                    currentQualityType = null
-                                }
+                    if (qualityOptionCalls.isNotEmpty()) {
+                        for ((invokeIndex, qType, descReg) in qualityOptionCalls.reversed()) {
+                            val nextInstruction = mutableMethod.getInstruction(invokeIndex + 1)
+                            mutableMethod.addInstructionsWithLabels(
+                                invokeIndex,
+                                """
+                                    const/4 v0, $qType
+                                    invoke-static { v0 }, Lapp/morphe/extension/shared/patches/DeviceSpoofHelper;->isQualityOptionEnabled(I)Z
+                                    move-result v0
+                                    if-eqz v0, :skip_opt_$invokeIndex
+                                    move-object/from16 v1, v$descReg
+                                    const/4 v0, $qType
+                                    invoke-static { v0, v1 }, Lapp/morphe/extension/shared/patches/DeviceSpoofHelper;->getEnhancedQualityDescriptions(ILjava/util/List;)Ljava/util/List;
+                                    move-result-object v1
+                                    move-object/from16 v$descReg, v1
+                                """.trimIndent(),
+                                ExternalLabel("skip_opt_$invokeIndex", nextInstruction),
+                            )
+                        }
+                    }
+                }
+
+                // 3. String features & reupload dialog suppression
+                if (hasStringHook) {
+                    for (index in instructionList.indices.reversed()) {
+                        val instruction = instructionList[index]
+                        val string = instruction.stringConstantOrNull() ?: continue
+
+                        if (isPixelFeatureString(string)) {
+                            val reg = (instruction as OneRegisterInstruction).registerA
+                            val isAiCaller = !classDef.type.contains("/backup/") &&
+                                !classDef.type.contains("/upload/") &&
+                                !classDef.type.contains("/quota/") &&
+                                listOf("/photoeditor", "/editing/", "/eraser/", "/sky/", "/fondue/", "/udon/", "/nixie/")
+                                    .any { classDef.type.contains(it) }
+                            val targetHelper = if (isAiCaller) "resolveAiSystemFeature" else "resolveSystemFeature"
+                            val invoke = invokeStaticSingle(
+                                reg,
+                                "Lapp/morphe/extension/shared/patches/DeviceSpoofHelper;->$targetHelper(Ljava/lang/String;)Ljava/lang/String;",
+                            )
+                            mutableMethod.addInstructions(
+                                index + 1,
+                                "$invoke\n" +
+                                "move-result-object v$reg",
+                            )
+                        }
+
+                        // Suppress "Upgrade existing backups?" popup when switching backup quality
+                        if (string == "ConfirmReuploadDialogFragment") {
+                            val nextIndex = index + 1
+                            val nextInstr = instructionList.getOrNull(nextIndex)
+                            if (nextInstr != null && (nextInstr.opcode == Opcode.INVOKE_VIRTUAL || nextInstr.opcode == Opcode.INVOKE_VIRTUAL_RANGE)) {
+                                mutableMethod.replaceInstruction(nextIndex, "nop")
                             }
                         }
                     }
                 }
 
-                if (qualityOptionCalls.isNotEmpty()) {
-                    for ((invokeIndex, qType, descReg) in qualityOptionCalls.reversed()) {
-                        val nextInstruction = mutableMethod.getInstruction(invokeIndex + 1)
-                        mutableMethod.addInstructionsWithLabels(
-                            invokeIndex,
-                            """
-                                const/4 v0, $qType
-                                invoke-static { v0 }, Lapp/morphe/extension/shared/patches/DeviceSpoofHelper;->isQualityOptionEnabled(I)Z
-                                move-result v0
-                                if-eqz v0, :skip_opt_$invokeIndex
-                                move-object/from16 v1, v$descReg
-                                const/4 v0, $qType
-                                invoke-static { v0, v1 }, Lapp/morphe/extension/shared/patches/DeviceSpoofHelper;->getEnhancedQualityDescriptions(ILjava/util/List;)Ljava/util/List;
-                                move-result-object v1
-                                move-object/from16 v$descReg, v1
-                            """.trimIndent(),
-                            ExternalLabel("skip_opt_$invokeIndex", nextInstruction),
-                        )
-                    }
-                }
-
-                // 3. String features & reupload dialog suppression
-                for (index in instructionList.indices.reversed()) {
-                    val instruction = instructionList[index]
-                    val string = ((instruction as? ReferenceInstruction)?.reference as? StringReference)?.string
-                        ?: continue
-
-                    if (isPixelFeatureString(string)) {
-                        val reg = (instruction as OneRegisterInstruction).registerA
-                        val isAiCaller = !classDef.type.contains("/backup/") &&
-                            !classDef.type.contains("/upload/") &&
-                            !classDef.type.contains("/quota/") &&
-                            listOf("/photoeditor", "/editing/", "/eraser/", "/sky/", "/fondue/", "/udon/", "/nixie/")
-                                .any { classDef.type.contains(it) }
-                        val targetHelper = if (isAiCaller) "resolveAiSystemFeature" else "resolveSystemFeature"
-                        val invoke = invokeStaticSingle(
-                            reg,
-                            "Lapp/morphe/extension/shared/patches/DeviceSpoofHelper;->$targetHelper(Ljava/lang/String;)Ljava/lang/String;",
-                        )
-                        mutableMethod.addInstructions(
-                            index + 1,
-                            "$invoke\n" +
-                            "move-result-object v$reg",
-                        )
-                    }
-
-                    // Suppress "Upgrade existing backups?" popup when switching backup quality
-                    if (string == "ConfirmReuploadDialogFragment") {
-                        val nextIndex = index + 1
-                        val nextInstr = instructionList.getOrNull(nextIndex)
-                        if (nextInstr != null && (nextInstr.opcode == Opcode.INVOKE_VIRTUAL || nextInstr.opcode == Opcode.INVOKE_VIRTUAL_RANGE)) {
-                            mutableMethod.replaceInstruction(nextIndex, "nop")
-                        }
-                    }
-                }
-
                 // 4. SystemProperties.get() callsites
-                val hasSystemPropCall = implementation.instructions.any { instr ->
-                    val ref = (instr as? ReferenceInstruction)?.reference as? MethodReference
-                    ref != null && ref.isSystemPropertiesStringGetter()
-                }
                 if (hasSystemPropCall) {
                     mutableMethod.patchSystemPropertyReads(SYSTEM_PROPERTY_OVERRIDES)
                 }

@@ -2,7 +2,8 @@ package app.morphe.patches.googlephotos.misc.flags
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patches.googlephotos.misc.extension.sharedExtensionPatch
 import app.morphe.patches.shared.compat.AppCompatibilities
@@ -14,7 +15,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 @Suppress("unused")
-val floatingTabBarPatch = bytecodePatch(
+val floatingTabBarPatch = patch(
     name = "Floating tab bar",
     description = "Enables Floating Menu Bar style switching (Stock / Compact / Minimal), " +
         "adjustable both at patch time and inside Morphe Settings.",

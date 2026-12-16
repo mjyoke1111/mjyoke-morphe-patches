@@ -4,12 +4,16 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.removeInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.classDefForEach
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import app.morphe.patches.googlephotos.misc.features.MfyCreationMixinFingerprint
 import app.morphe.patches.googlephotos.misc.features.MfySectionDelegateFingerprint
 import app.morphe.patches.googlephotos.misc.features.SaveCreationMixinFingerprint
 import app.morphe.patches.googlephotos.misc.flags.settingsPatch
 import app.morphe.patches.shared.compat.AppCompatibilities
+import app.morphe.util.containsStringConstant
 import app.morphe.util.findMutableMethodOf
 import app.morphe.patcher.util.getReference
 import app.morphe.patcher.util.returnEarly
@@ -26,7 +30,7 @@ import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import java.util.logging.Logger
 
 @Suppress("unused")
-val creationDownloaderPatch = bytecodePatch(
+val creationDownloaderPatch = patch(
     name = "Restore Made for You & creation downloads",
     description = "Restores the Made for You carousel in the Create tab and enables local saving " +
         "of Creations and Stories without cloud upload.",
@@ -44,10 +48,7 @@ val creationDownloaderPatch = bytecodePatch(
             val saveMethod = saveMixinClassDef.methods.find { m ->
                 m.returnType == "Z" &&
                     m.parameterTypes.size == 2 &&
-                    m.implementation?.instructions?.any { instruction ->
-                        (instruction.opcode == Opcode.CONST_STRING || instruction.opcode == Opcode.CONST_STRING_JUMBO) &&
-                            ((instruction as? ReferenceInstruction)?.reference as? StringReference)?.string == "SavePendingItemsOptimisticTask"
-                    } == true
+                    m.containsStringConstant("SavePendingItemsOptimisticTask")
             }
 
             if (saveMethod != null) {
@@ -257,27 +258,80 @@ val creationDownloaderPatch = bytecodePatch(
                 return if (fields.all { !it.isNullOrEmpty() }) fields.joinToString(",") else null
             }
 
-            if (resolvedStatusIfaceType != null && resolvedSavedType != null) {
-                val savedFieldName = classDefByOrNull(resolvedSavedType)?.fields?.firstOrNull { f ->
-                    AccessFlags.STATIC.isSet(f.accessFlags) && f.type == resolvedSavedType
-                }?.name
+            val needSavingResolution = resolvedStatusIfaceType != null && resolvedSavedType != null
+            var resolvedSavingType: String? = null
+            var savingFieldName: String? = null
+            var mediaUriProviderType: String? = null
+            var qualityEnumType: String? = null
+            var qualityOriginalField: String? = null
 
-                var resolvedSavingType: String? = null
-                var savingFieldName: String? = null
-                classDefForEach { cd ->
-                    if (resolvedSavingType != null) return@classDefForEach
-                    if (cd.type != resolvedSavedType && resolvedStatusIfaceType in cd.interfaces) {
-                        val singletonField = cd.fields.firstOrNull { f ->
-                            AccessFlags.STATIC.isSet(f.accessFlags) && f.type == cd.type
-                        }
-                        if (singletonField != null) {
-                            resolvedSavingType = cd.type
-                            savingFieldName = singletonField.name
-                        }
+            classDefForEach { cd ->
+                val doneSaving = !needSavingResolution || resolvedSavingType != null
+                val doneMediaUri = mediaUriProviderType != null
+                if (doneSaving && doneMediaUri) return@classDefForEach
+
+                if (!doneSaving &&
+                    cd.type != resolvedSavedType &&
+                    resolvedStatusIfaceType in cd.interfaces
+                ) {
+                    val singletonField = cd.fields.firstOrNull { f ->
+                        AccessFlags.STATIC.isSet(f.accessFlags) && f.type == cd.type
+                    }
+                    if (singletonField != null) {
+                        resolvedSavingType = cd.type
+                        savingFieldName = singletonField.name
                     }
                 }
 
-                bindCreation("getBoundStatusInterfaceClass", toJavaName(resolvedStatusIfaceType))
+                if (!doneMediaUri && AccessFlags.INTERFACE.isSet(cd.accessFlags)) {
+                    val oneArgUriMethods = cd.methods.filter {
+                        it.parameterTypes.size == 1 &&
+                            it.parameterTypes[0].startsWith("L") &&
+                            it.returnType == "Landroid/net/Uri;"
+                    }
+                    if (oneArgUriMethods.isNotEmpty()) {
+                        val mediaTypes = oneArgUriMethods.map { it.parameterTypes[0].toString() }.toSet()
+                        val threeArgMethod = cd.methods.firstOrNull { m ->
+                            m.parameterTypes.size == 3 &&
+                                m.parameterTypes[0].toString() in mediaTypes &&
+                                m.parameterTypes[1].startsWith("L") &&
+                                m.parameterTypes[2] == "I" &&
+                                m.returnType == "Landroid/net/Uri;"
+                        }
+                        if (threeArgMethod != null) {
+                            val qType = threeArgMethod.parameterTypes[1].toString()
+                            val qClass = classDefByOrNull(qType)
+                            val qClinitMethod = qClass
+                                ?.takeIf { it.superclass == "Ljava/lang/Enum;" }
+                                ?.methods?.firstOrNull { it.name == "<clinit>" }
+                            if (qClinitMethod != null && qClinitMethod.containsStringConstant("ORIGINAL")) {
+                                val qClinit = qClinitMethod.implementation?.instructions?.toList()
+                                val origIdx = qClinit?.indexOfFirst { it.getReference<StringReference>()?.string == "ORIGINAL" } ?: -1
+                                if (origIdx != -1 && qClinit != null) {
+                                    for (i in origIdx + 1 until minOf(origIdx + 8, qClinit.size)) {
+                                        if (qClinit[i].opcode == Opcode.SPUT_OBJECT) {
+                                            val fr = qClinit[i].getReference<FieldReference>()
+                                            if (fr != null && fr.definingClass == qType && fr.type == qType) {
+                                                mediaUriProviderType = cd.type
+                                                qualityEnumType = qType
+                                                qualityOriginalField = fr.name
+                                                break
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (needSavingResolution) {
+                val savedFieldName = classDefByOrNull(resolvedSavedType!!)?.fields?.firstOrNull { f ->
+                    AccessFlags.STATIC.isSet(f.accessFlags) && f.type == resolvedSavedType
+                }?.name
+
+                bindCreation("getBoundStatusInterfaceClass", toJavaName(resolvedStatusIfaceType!!))
                 bindCreation("getBoundSavedStatusClass", toJavaName(resolvedSavedType))
                 bindCreation("getBoundSavedStatusField", savedFieldName)
                 bindCreation("getBoundSavingStatusClass", resolvedSavingType?.let(toJavaName))
@@ -361,47 +415,6 @@ val creationDownloaderPatch = bytecodePatch(
                     if (hasWrapperCtor) {
                         stateWrapperCtorFields = extractCtorFieldOrder(t, 4)
                         break
-                    }
-                }
-            }
-
-            var mediaUriProviderType: String? = null
-            var qualityEnumType: String? = null
-            var qualityOriginalField: String? = null
-            classDefForEach { cd ->
-                if (mediaUriProviderType != null) return@classDefForEach
-                if (!AccessFlags.INTERFACE.isSet(cd.accessFlags)) return@classDefForEach
-                val oneArgUriMethods = cd.methods.filter {
-                    it.parameterTypes.size == 1 &&
-                        it.parameterTypes[0].startsWith("L") &&
-                        it.returnType == "Landroid/net/Uri;"
-                }
-                if (oneArgUriMethods.isEmpty()) return@classDefForEach
-                val mediaTypes = oneArgUriMethods.map { it.parameterTypes[0].toString() }.toSet()
-                val threeArgMethod = cd.methods.firstOrNull { m ->
-                    m.parameterTypes.size == 3 &&
-                        m.parameterTypes[0].toString() in mediaTypes &&
-                        m.parameterTypes[1].startsWith("L") &&
-                        m.parameterTypes[2] == "I" &&
-                        m.returnType == "Landroid/net/Uri;"
-                } ?: return@classDefForEach
-                val qType = threeArgMethod.parameterTypes[1].toString()
-                val qClass = classDefByOrNull(qType) ?: return@classDefForEach
-                if (qClass.superclass != "Ljava/lang/Enum;") return@classDefForEach
-                val qClinit = qClass.methods.firstOrNull { it.name == "<clinit>" }
-                    ?.implementation?.instructions?.toList() ?: return@classDefForEach
-                val origIdx = qClinit.indexOfFirst { it.getReference<StringReference>()?.string == "ORIGINAL" }
-                if (origIdx != -1) {
-                    for (i in origIdx + 1 until minOf(origIdx + 8, qClinit.size)) {
-                        if (qClinit[i].opcode == Opcode.SPUT_OBJECT) {
-                            val fr = qClinit[i].getReference<FieldReference>()
-                            if (fr != null && fr.definingClass == qType && fr.type == qType) {
-                                mediaUriProviderType = cd.type
-                                qualityEnumType = qType
-                                qualityOriginalField = fr.name
-                                break
-                            }
-                        }
                     }
                 }
             }

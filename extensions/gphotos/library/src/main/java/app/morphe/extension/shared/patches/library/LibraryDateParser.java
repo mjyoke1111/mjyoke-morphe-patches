@@ -33,6 +33,7 @@ public final class LibraryDateParser {
     private static final int MAX_YEAR = 2035;
     private static final long MAX_TAKEOUT_EPOCH_SEC = 4_102_444_800L; // 2100-01-01T00:00:00Z
     private static final TimeZone UTC = TimeZone.getTimeZone("UTC");
+    private static final char[] HEX_DIGITS = "0123456789abcdef".toCharArray();
 
     // PXL_YYYYMMDD_HHMMSS... / IMG_YYYYMMDD_HHMMSS... / VID_YYYYMMDD_HHMMSS... / MVIMG_YYYYMMDD_HHMMSS...
     private static final Pattern PATTERN_CAMERA_PREFIX = Pattern.compile(
@@ -162,36 +163,48 @@ public final class LibraryDateParser {
      */
     public static ParsedDate parseFromFilename(String filename) {
         String base = baseName(filename);
-        if (base.isEmpty()) {
+        if (base.length() < 8 || !hasAtLeastNDigits(base, 8)) {
             return null;
         }
 
-        ParsedDate parsed = matchDateTimePattern(PATTERN_CAMERA_PREFIX, base);
-        if (parsed != null) return parsed;
+        ParsedDate parsed;
+        if (base.length() >= 19 && containsCameraPrefix(base)) {
+            parsed = matchDateTimePattern(PATTERN_CAMERA_PREFIX, base);
+            if (parsed != null) return parsed;
+        }
 
-        parsed = matchDateTimePattern(PATTERN_SCREENSHOT_COMPACT, base);
-        if (parsed != null) return parsed;
+        if (base.length() >= 26 && containsIgnoreCase(base, "screenshot")) {
+            parsed = matchDateTimePattern(PATTERN_SCREENSHOT_COMPACT, base);
+            if (parsed != null) return parsed;
 
-        parsed = matchDateTimePattern(PATTERN_SCREENSHOT_HYPHENATED, base);
-        if (parsed != null) return parsed;
+            parsed = matchDateTimePattern(PATTERN_SCREENSHOT_HYPHENATED, base);
+            if (parsed != null) return parsed;
+        }
 
-        Matcher wa = PATTERN_WHATSAPP_DATE.matcher(base);
-        if (wa.find()) {
-            ParsedDate waDate = buildStrictUtcDate(
-                    parseIntSafe(wa.group(1)),
-                    parseIntSafe(wa.group(2)),
-                    parseIntSafe(wa.group(3)),
-                    12, 0, 0,
-                    SOURCE_FILENAME);
-            if (waDate != null) {
-                return waDate;
+        if (base.length() >= 16 && containsWhatsappDateHint(base)) {
+            Matcher wa = PATTERN_WHATSAPP_DATE.matcher(base);
+            if (wa.find()) {
+                ParsedDate waDate = buildStrictUtcDate(
+                        parseIntSafe(wa.group(1)),
+                        parseIntSafe(wa.group(2)),
+                        parseIntSafe(wa.group(3)),
+                        12, 0, 0,
+                        SOURCE_FILENAME);
+                if (waDate != null) {
+                    return waDate;
+                }
             }
         }
 
-        parsed = matchDateTimePattern(PATTERN_ISO_SEPARATED, base);
-        if (parsed != null) return parsed;
+        if (base.length() >= 19 && base.indexOf('-', 4) >= 4) {
+            parsed = matchDateTimePattern(PATTERN_ISO_SEPARATED, base);
+            if (parsed != null) return parsed;
+        }
 
-        return matchDateTimePattern(PATTERN_COMPACT_GENERIC, base);
+        if (base.length() >= 15 && (base.indexOf('_', 8) >= 8 || base.indexOf('-', 8) >= 8)) {
+            return matchDateTimePattern(PATTERN_COMPACT_GENERIC, base);
+        }
+        return null;
     }
 
     /**
@@ -308,6 +321,9 @@ public final class LibraryDateParser {
             return true;
         }
 
+        if (base.length() < 16 || !containsIgnoreCase(base, "-wa") || !hasAtLeastNDigits(base, 8)) {
+            return false;
+        }
         return PATTERN_WHATSAPP_MEDIA.matcher(base).find();
     }
 
@@ -438,13 +454,36 @@ public final class LibraryDateParser {
     public static String formatUtc(long epochMs) {
         Calendar cal = Calendar.getInstance(UTC, Locale.US);
         cal.setTimeInMillis(epochMs);
-        return String.format(Locale.US, "%04d-%02d-%02d %02d:%02d:%02d UTC",
-                cal.get(Calendar.YEAR),
-                cal.get(Calendar.MONTH) + 1,
-                cal.get(Calendar.DAY_OF_MONTH),
-                cal.get(Calendar.HOUR_OF_DAY),
-                cal.get(Calendar.MINUTE),
-                cal.get(Calendar.SECOND));
+        StringBuilder sb = new StringBuilder(23);
+        appendPaddedInt(sb, cal.get(Calendar.YEAR), 4);
+        sb.append('-');
+        appendPaddedInt(sb, cal.get(Calendar.MONTH) + 1, 2);
+        sb.append('-');
+        appendPaddedInt(sb, cal.get(Calendar.DAY_OF_MONTH), 2);
+        sb.append(' ');
+        appendPaddedInt(sb, cal.get(Calendar.HOUR_OF_DAY), 2);
+        sb.append(':');
+        appendPaddedInt(sb, cal.get(Calendar.MINUTE), 2);
+        sb.append(':');
+        appendPaddedInt(sb, cal.get(Calendar.SECOND), 2);
+        sb.append(" UTC");
+        return sb.toString();
+    }
+
+    private static void appendPaddedInt(StringBuilder sb, int value, int width) {
+        if (width == 4) {
+            if (value < 0 || value > 9999) {
+                sb.append(String.format(Locale.US, "%04d", value));
+                return;
+            }
+            sb.append((char) ('0' + (value / 1000)));
+            sb.append((char) ('0' + ((value / 100) % 10)));
+            sb.append((char) ('0' + ((value / 10) % 10)));
+            sb.append((char) ('0' + (value % 10)));
+        } else {
+            sb.append((char) ('0' + ((value / 10) % 10)));
+            sb.append((char) ('0' + (value % 10)));
+        }
     }
 
     public static String formatBytes(long bytes) {
@@ -535,12 +574,83 @@ public final class LibraryDateParser {
         }
     }
 
+    private static boolean hasAtLeastNDigits(String s, int required) {
+        int count = 0;
+        for (int i = 0, len = s.length(); i < len; i++) {
+            char c = s.charAt(i);
+            if (c >= '0' && c <= '9') {
+                count++;
+                if (count >= required) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsIgnoreCase(String s, String needleLower) {
+        int nLen = needleLower.length();
+        int limit = s.length() - nLen;
+        if (limit < 0) return false;
+        char first = needleLower.charAt(0);
+        for (int i = 0; i <= limit; i++) {
+            char c = s.charAt(i);
+            if (c == first || (char) (c | 32) == first) {
+                if (s.regionMatches(true, i, needleLower, 0, nLen)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsCameraPrefix(String s) {
+        int len = s.length();
+        for (int i = 0; i <= len - 4; i++) {
+            char c = (char) (s.charAt(i) | 32);
+            if ((c == 'p' && s.regionMatches(true, i, "pxl_", 0, 4))
+                    || (c == 'i' && s.regionMatches(true, i, "img_", 0, 4))
+                    || (c == 'v' && s.regionMatches(true, i, "vid_", 0, 4))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsWhatsappDateHint(String s) {
+        if (!containsIgnoreCase(s, "-wa")) {
+            return false;
+        }
+        int len = s.length();
+        for (int i = 0; i <= len - 4; i++) {
+            char c = (char) (s.charAt(i) | 32);
+            if ((c == 'i' && s.regionMatches(true, i, "img-", 0, 4))
+                    || (c == 'v' && s.regionMatches(true, i, "vid-", 0, 4))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static String escapeJson(String s) {
         if (s == null || s.isEmpty()) {
             return "";
         }
-        StringBuilder out = new StringBuilder(s.length() + 8);
-        for (int i = 0; i < s.length(); i++) {
+        int len = s.length();
+        int firstEscape = -1;
+        for (int i = 0; i < len; i++) {
+            char c = s.charAt(i);
+            if (c == '\\' || c == '"' || c < 0x20) {
+                firstEscape = i;
+                break;
+            }
+        }
+        if (firstEscape < 0) {
+            return s;
+        }
+        StringBuilder out = new StringBuilder(len + 8);
+        out.append(s, 0, firstEscape);
+        for (int i = firstEscape; i < len; i++) {
             char c = s.charAt(i);
             switch (c) {
                 case '\\': out.append("\\\\"); break;
@@ -552,7 +662,9 @@ public final class LibraryDateParser {
                 case '\t': out.append("\\t"); break;
                 default:
                     if (c < 0x20) {
-                        out.append(String.format(Locale.US, "\\u%04x", (int) c));
+                        out.append("\\u00")
+                                .append(HEX_DIGITS[(c >>> 4) & 0xF])
+                                .append(HEX_DIGITS[c & 0xF]);
                     } else {
                         out.append(c);
                     }

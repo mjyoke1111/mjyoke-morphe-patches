@@ -1,7 +1,10 @@
 package app.morphe.patches.googlephotos.branding
 
 import app.morphe.patcher.patch.booleanOption
-import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.patch.decode
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceFile
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patches.shared.compat.AppCompatibilities
 import app.morphe.util.ResourceGroup
@@ -41,7 +44,7 @@ private val monochromeAsset = listOf(
 )
 
 @Suppress("unused")
-val customBrandingPatch = resourcePatch(
+val customBrandingPatch = patch(
     name = "Custom branding",
     description = "Customizes the Google Photos app name, and optionally replaces launcher icon and in-app logos with custom branding " +
             "(violet / teal / indigo / slate pinwheel, hand-drawn style).",
@@ -79,7 +82,7 @@ val customBrandingPatch = resourcePatch(
                 "photos_theme_google_photos",
             )
 
-            val resDirectory = get("res")
+            val resDirectory = resourceFile("res")
             if (resDirectory.isDirectory) {
                 resDirectory.walkTopDown()
                     .onEnter { dir -> dir == resDirectory || dir.name.startsWith("values", ignoreCase = true) }
@@ -142,7 +145,7 @@ val customBrandingPatch = resourcePatch(
             // Recolor the header pinwheel Lottie ("rotate to disappear") that plays when the
             // home header collapses. It draws the official 4-colour pinwheel from vector paths,
             // so no PNG replacement covers it.
-            val lottie = get("res/raw/photos_lumos_pinwheel_rotate_to_disappear.json")
+            val lottie = resourceFile("res/raw/photos_lumos_pinwheel_rotate_to_disappear.json")
             if (lottie.exists()) {
                 var text = lottie.readText()
                 val gradient = Regex("\"g\":\\{\"p\":(\\d+),\"k\":\\{\"a\":0,\"k\":\\[([^\\]]*)\\]")

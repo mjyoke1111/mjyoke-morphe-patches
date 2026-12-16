@@ -5,7 +5,7 @@
 package app.morphe.patches.shared.misc.fix.proto
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.patch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import app.morphe.util.cloneMutable
 import com.android.tools.smali.dexlib2.AccessFlags
@@ -18,7 +18,7 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
  * Instead of relocating all classes in the extension,
  * Only the methods necessary for the patch to function are added.
  */
-internal val fixProtoLibraryPatch = bytecodePatch{
+internal val fixProtoLibraryPatch = patch {
     execute {
         EmptyRegistryFingerprint.let {
             it.method.apply {

@@ -7,7 +7,6 @@ import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.methodCall
-import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patches.shared.misc.gms.PackageNameConfig
 import app.morphe.patcher.util.getFreeRegisterProvider
 import app.morphe.patcher.util.matchAllMethodIndicesForEach
@@ -23,7 +22,7 @@ private const val EXTENSION_CLASS = "Lapp/morphe/extension/shared/patches/Disabl
  * Injects bytecode hooks to return the original version code when [PackageNameConfig.useOfficialPackageName] is enabled,
  * preventing internal Google Photos version logic from being confused by the Integer.MAX_VALUE manifest version code.
  */
-internal fun BytecodePatchContext.applyGmsCorePlayStoreBlockerFinalize() {
+internal fun applyGmsCorePlayStoreBlockerFinalize() {
     if (!PackageNameConfig.useOfficialPackageName) return
 
     val originalVersionCode = PackageNameConfig.originalVersionCode

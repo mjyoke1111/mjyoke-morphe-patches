@@ -1,13 +1,14 @@
 package app.morphe.patches.googlephotos.misc.flags
 
 import app.morphe.patcher.patch.booleanOption
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import app.morphe.patches.shared.compat.AppCompatibilities
 import app.morphe.patcher.util.returnEarly
 import app.morphe.util.setExtensionIsPatchIncluded
 
 @Suppress("unused")
-val phenotypeFlagsPatch = bytecodePatch(
+val phenotypeFlagsPatch = patch(
     name = "Phenotype flag manager",
     description = "Enables the in-app Phenotype Flag Manager, curated feature flag presets " +
         "(Ultra Pixel, Modern UI, Editor), and automatic curated flag overrides on startup.",

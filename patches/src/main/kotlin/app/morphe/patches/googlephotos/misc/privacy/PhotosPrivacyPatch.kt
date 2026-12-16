@@ -3,13 +3,16 @@ package app.morphe.patches.googlephotos.misc.privacy
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.bytecodePatch
-import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.patch.classDefForEach
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import app.morphe.patches.googlephotos.misc.extension.sharedExtensionPatch
 import app.morphe.patches.googlephotos.misc.flags.settingsPatch
 import app.morphe.patches.googlephotos.misc.gms.HomeActivityOnCreateFingerprint
 import app.morphe.patches.shared.compat.AppCompatibilities
 import app.morphe.util.findMutableMethodOf
+import app.morphe.util.isInvokeOpcode
 import app.morphe.util.setExtensionIsPatchIncluded
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -28,7 +31,7 @@ private const val PRIVACY_SHIELD_HELPER_CLASS =
 private const val CLEAN_SHARE_PROVIDER_CLASS =
     "app.morphe.extension.shared.patches.privacy.CleanShareProvider"
 
-private val privacyResourcePatch = resourcePatch {
+private val privacyResourcePatch = patch {
     execute {
         document("AndroidManifest.xml").use { doc ->
             val manifest = doc.getElementsByTagName("manifest").item(0) as Element
@@ -66,7 +69,7 @@ private val privacyResourcePatch = resourcePatch {
 }
 
 @Suppress("unused")
-val photosPrivacyPatch = bytecodePatch(
+val photosPrivacyPatch = patch(
     name = "Share privacy & EXIF scrubber",
     description = "Strips tracking parameters (utm_*, fbclid, gclid, si, igsh) from shared links " +
         "and losslessly scrubs GPS, EXIF, XMP, IPTC, and Motion Photo trailers on outgoing JPEG shares.",
@@ -97,35 +100,39 @@ val photosPrivacyPatch = bytecodePatch(
             var mutableClass: app.morphe.patcher.util.proxy.mutableTypes.MutableClass? = null
             for (method in cd.methods) {
                 val impl = method.implementation ?: continue
-                val insns = impl.instructions.toList()
-                var matchingIndices: MutableList<Int>? = null
+                var matchingCalls: MutableList<Pair<Int, com.android.tools.smali.dexlib2.iface.instruction.Instruction>>? = null
 
-                for (i in insns.indices) {
-                    val ins = insns[i]
-                    val ref = (ins as? ReferenceInstruction)?.reference as? MethodReference ?: continue
-                    val def = ref.definingClass
-                    val name = ref.name
-                    val matches =
-                        (def == "Landroid/content/Intent;" && name == "createChooser" &&
-                            (ins.opcode == Opcode.INVOKE_STATIC || ins.opcode == Opcode.INVOKE_STATIC_RANGE)) ||
-                            (def == "Landroid/content/ClipboardManager;" && name == "setPrimaryClip" &&
-                                (ins.opcode == Opcode.INVOKE_VIRTUAL || ins.opcode == Opcode.INVOKE_VIRTUAL_RANGE)) ||
-                            ((name == "startActivity" || name == "startActivityForResult") &&
-                                ins.opcode != Opcode.INVOKE_STATIC &&
-                                ins.opcode != Opcode.INVOKE_STATIC_RANGE &&
-                                ref.parameterTypes.firstOrNull() == "Landroid/content/Intent;")
-                    if (matches) {
-                        if (matchingIndices == null) matchingIndices = ArrayList(2)
-                        matchingIndices.add(i)
+                var idx = 0
+                for (ins in impl.instructions) {
+                    val op = ins.opcode
+                    if (isInvokeOpcode(op)) {
+                        val ref = (ins as? ReferenceInstruction)?.reference as? MethodReference
+                        if (ref != null) {
+                            val def = ref.definingClass
+                            val name = ref.name
+                            val matches =
+                                (def == "Landroid/content/Intent;" && name == "createChooser" &&
+                                    (op == Opcode.INVOKE_STATIC || op == Opcode.INVOKE_STATIC_RANGE)) ||
+                                    (def == "Landroid/content/ClipboardManager;" && name == "setPrimaryClip" &&
+                                        (op == Opcode.INVOKE_VIRTUAL || op == Opcode.INVOKE_VIRTUAL_RANGE)) ||
+                                    ((name == "startActivity" || name == "startActivityForResult") &&
+                                        op != Opcode.INVOKE_STATIC &&
+                                        op != Opcode.INVOKE_STATIC_RANGE &&
+                                        ref.parameterTypes.firstOrNull() == "Landroid/content/Intent;")
+                            if (matches) {
+                                if (matchingCalls == null) matchingCalls = ArrayList(2)
+                                matchingCalls.add(idx to ins)
+                            }
+                        }
                     }
+                    idx++
                 }
 
-                if (matchingIndices == null) continue
+                if (matchingCalls == null) continue
                 if (mutableClass == null) mutableClass = mutableClassDefBy(cd)
                 val mutableMethod = mutableClass.findMutableMethodOf(method)
 
-                for (idx in matchingIndices.asReversed()) {
-                    val ins = insns[idx]
+                for ((matchIdx, ins) in matchingCalls.asReversed()) {
                     val ref = (ins as ReferenceInstruction).reference as MethodReference
                     val def = ref.definingClass
                     val name = ref.name
@@ -142,14 +149,14 @@ val photosPrivacyPatch = bytecodePatch(
                                     val regs = listOf(ins.registerC, ins.registerD, ins.registerE)
                                         .take(ins.registerCount)
                                         .joinToString(", ") { "v$it" }
-                                    mutableMethod.replaceInstruction(idx, "invoke-static { $regs }, $targetMethod")
+                                    mutableMethod.replaceInstruction(matchIdx, "invoke-static { $regs }, $targetMethod")
                                     chooserHooks++
                                 }
                                 is RegisterRangeInstruction -> {
                                     val start = ins.startRegister
                                     val end = start + ins.registerCount - 1
                                     mutableMethod.replaceInstruction(
-                                        idx,
+                                        matchIdx,
                                         "invoke-static/range { v$start .. v$end }, $targetMethod",
                                     )
                                     chooserHooks++
@@ -162,14 +169,14 @@ val photosPrivacyPatch = bytecodePatch(
                                 "$SHARE_PRIVACY_HOOK_CLASS->setPrimaryClip(Landroid/content/ClipboardManager;Landroid/content/ClipData;)V"
                             if (ins is FiveRegisterInstruction && ins.registerCount == 2) {
                                 mutableMethod.replaceInstruction(
-                                    idx,
+                                    matchIdx,
                                     "invoke-static { v${ins.registerC}, v${ins.registerD} }, $targetMethod",
                                 )
                                 clipHooks++
                             } else if (ins is RegisterRangeInstruction && ins.registerCount == 2) {
                                 val start = ins.startRegister
                                 mutableMethod.replaceInstruction(
-                                    idx,
+                                    matchIdx,
                                     "invoke-static/range { v$start .. v${start + 1} }, $targetMethod",
                                 )
                                 clipHooks++
@@ -184,7 +191,7 @@ val photosPrivacyPatch = bytecodePatch(
                             }
                             if (intentReg >= 0) {
                                 mutableMethod.addInstruction(
-                                    idx,
+                                    matchIdx,
                                     "invoke-static/range { v$intentReg .. v$intentReg }, " +
                                         "$SHARE_PRIVACY_HOOK_CLASS->sanitizeIntentInPlace(Landroid/content/Intent;)V",
                                 )

@@ -1,7 +1,10 @@
 package app.morphe.patches.googlephotos.misc.theme
 
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.patch.decode
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.resourceFile
 import app.morphe.patches.shared.compat.AppCompatibilities
 import org.w3c.dom.Document
 import org.w3c.dom.Element
@@ -267,7 +270,7 @@ private val mc3DarkSchemeItems = mapOf(
 )
 
 @Suppress("unused")
-val amoledDarkThemePatch = resourcePatch(
+val amoledDarkThemePatch = patch(
     name = "AMOLED dark theme",
     description = "Makes Google Photos dark surfaces true black while keeping light mode untouched.",
     default = true,
@@ -285,7 +288,7 @@ val amoledDarkThemePatch = resourcePatch(
             "res/values-v*/themes*.xml",
         )
 
-        val resDirectory = get("res")
+        val resDirectory = resourceFile("res")
         if (!resDirectory.isDirectory) {
             throw PatchException("Decoded res directory was not found.")
         }

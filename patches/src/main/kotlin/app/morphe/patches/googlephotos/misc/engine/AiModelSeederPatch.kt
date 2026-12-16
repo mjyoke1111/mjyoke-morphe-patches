@@ -3,7 +3,8 @@ package app.morphe.patches.googlephotos.misc.engine
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.booleanOption
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import app.morphe.patches.googlephotos.misc.features.ByteSizeFeatureFactoryFingerprint
 import app.morphe.patches.googlephotos.misc.flags.settingsPatch
 import app.morphe.patches.googlephotos.misc.gms.HomeActivityOnCreateFingerprint
@@ -21,7 +22,7 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 @Suppress("unused")
-val aiModelSeederPatch = bytecodePatch(
+val aiModelSeederPatch = patch(
     name = "Auto-download AI models",
     description = "Auto-seeds Gemini Nano, Magic Eraser, and MDD editing models so on-device AI tools " +
         "work without Play Store MDD waits. Leave off for stock on-demand downloads, or enable with " +

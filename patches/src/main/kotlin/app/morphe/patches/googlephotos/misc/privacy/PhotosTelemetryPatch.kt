@@ -1,7 +1,7 @@
 package app.morphe.patches.googlephotos.misc.privacy
 
-import app.morphe.patcher.patch.bytecodePatch
-import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.patch.document
+import app.morphe.patcher.patch.patch
 import app.morphe.patches.shared.compat.AppCompatibilities
 import org.w3c.dom.Element
 
@@ -21,7 +21,7 @@ private val TELEMETRY_METADATA = mapOf(
     "google_analytics_adid_collection_enabled" to "false",
 )
 
-private val telemetryResourcePatch = resourcePatch {
+private val telemetryResourcePatch = patch {
     execute {
         document("AndroidManifest.xml").use { doc ->
             val manifest = doc.getElementsByTagName("manifest").item(0) as? Element ?: return@use
@@ -71,7 +71,7 @@ private val telemetryResourcePatch = resourcePatch {
 }
 
 @Suppress("unused")
-val photosTelemetryPatch = bytecodePatch(
+val photosTelemetryPatch = patch(
     name = "Remove telemetry & analytics",
     description = "Strips AD_ID permission and Primes/Install analytics receivers and disables " +
         "HTTP/Firebase telemetry metadata while keeping backups and notifications working.",

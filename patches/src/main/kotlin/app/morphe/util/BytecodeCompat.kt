@@ -5,13 +5,10 @@
  * Only the helpers that the consolidated morphe-patches-library 2.3.3 / patcher 2.8.2
  * dependency set does not already provide live here.
  */
-@file:Suppress("CONTEXT_RECEIVERS_DEPRECATED")
-
 package app.morphe.util
 
-import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.util.returnEarly
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
@@ -28,30 +25,19 @@ import com.android.tools.smali.dexlib2.iface.instruction.SwitchPayload
  * The library overload takes only the class descriptor, so this variant is declared
  * without a default value to keep the one-argument call site unambiguous.
  */
-context(patchContext: BytecodePatchContext)
 internal fun setExtensionIsPatchIncluded(
     patchExtensionClassType: String,
     methodName: String,
-) = with(patchContext) {
-    val returnType = "Z"
-
-    val fingerprint = Fingerprint(
-        definingClass = patchExtensionClassType,
-        name = methodName,
-        returnType = returnType,
-        parameters = listOf(),
-        custom = { method, _ ->
-            AccessFlags.STATIC.isSet(method.accessFlags)
-        }
+) {
+    val target = mutableClassDefBy(patchExtensionClassType).methods.firstOrNull {
+        it.name == methodName &&
+            it.parameterTypes.isEmpty() &&
+            it.returnType == "Z" &&
+            AccessFlags.STATIC.isSet(it.accessFlags)
+    } ?: throw PatchException(
+        "Could not find required extension method: $patchExtensionClassType->$methodName()Z",
     )
-
-    if (fingerprint.methodOrNull == null) {
-        throw PatchException(
-            "Could not find required extension method: $patchExtensionClassType->$methodName()$returnType"
-        )
-    }
-
-    fingerprint.method.returnEarly(true)
+    target.returnEarly(true)
 }
 
 /**

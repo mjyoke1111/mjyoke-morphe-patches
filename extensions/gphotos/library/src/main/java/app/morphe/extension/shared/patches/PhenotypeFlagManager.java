@@ -1,7 +1,6 @@
 package app.morphe.extension.shared.patches;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -10,53 +9,31 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Rect;
-import android.graphics.PixelFormat;
-import android.graphics.ColorFilter;
-import android.graphics.Path;
-import android.graphics.RectF;
-import android.graphics.Outline;
-import android.graphics.drawable.BitmapDrawable;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
-import android.content.res.ColorStateList;
-import android.content.res.Configuration;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.InputType;
-import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
 import android.view.ViewTreeObserver;
 import android.view.Window;
-import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
-import android.widget.ProgressBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import app.morphe.extension.shared.Utils;
@@ -65,7 +42,6 @@ import android.widget.Toast;
 import app.morphe.extension.shared.settings.MorpheUiPrimitives;
 import app.morphe.extension.shared.settings.MorpheUiPrimitives.MaterialVectorDrawable;
 import app.morphe.extension.shared.settings.MorpheUiPrimitives.Theme;
-import android.util.TypedValue;
 
 import org.json.JSONObject;
 import org.w3c.dom.Document;
@@ -87,7 +63,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -126,7 +101,6 @@ public final class PhenotypeFlagManager {
     public static final int DOCK_TAB_FLAGS = 0;
     public static final int DOCK_TAB_TOOLKIT = 1;
     public static final int DOCK_TAB_LOGS = 2;
-    private static int sActiveDockTab = DOCK_TAB_FLAGS;
     private static Dialog sCurrentOpenDialog = null;
 
     public static void setCurrentOpenDialog(Dialog dialog) {
@@ -152,7 +126,6 @@ public final class PhenotypeFlagManager {
         if (activity == null) return;
         activity.runOnUiThread(() -> {
             try {
-                sActiveDockTab = activeTab;
                 FrameLayout content = activity.findViewById(android.R.id.content);
                 if (content == null) return;
                 View dockView = content.findViewWithTag(SETTINGS_PILL_TAG);
@@ -160,84 +133,34 @@ public final class PhenotypeFlagManager {
                 ViewGroup dock = (ViewGroup) dockView;
                 Theme theme = Theme.get(activity);
 
-                View itemFlags = dock.findViewWithTag("dock_item_flags");
-                View itemToolkit = dock.findViewWithTag("dock_item_toolkit");
-                View itemLogs = dock.findViewWithTag("dock_item_logs");
-
-                if (itemFlags instanceof ViewGroup) {
-                    boolean active = (activeTab == DOCK_TAB_FLAGS);
-                    ViewGroup vg = (ViewGroup) itemFlags;
-                    if (vg.getBackground() instanceof GradientDrawable) {
-                        ((GradientDrawable) vg.getBackground()).setColor(active ? theme.primaryContainer : Color.TRANSPARENT);
-                    }
-                    if (vg.getChildCount() > 0 && vg.getChildAt(0) instanceof ImageView) {
-                        ((ImageView) vg.getChildAt(0)).setImageDrawable(new MaterialVectorDrawable(
-                                MaterialVectorDrawable.TYPE_TUNE,
-                                active ? theme.onPrimaryContainer : theme.textPrimary
-                        ));
-                    }
-                    if (vg.getChildCount() > 1 && vg.getChildAt(1) instanceof TextView) {
-                        ((TextView) vg.getChildAt(1)).setTextColor(active ? theme.onPrimaryContainer : theme.textPrimary);
-                    }
-                }
-
-                if (itemToolkit instanceof ViewGroup) {
-                    boolean active = (activeTab == DOCK_TAB_TOOLKIT);
-                    ViewGroup vg = (ViewGroup) itemToolkit;
-                    if (vg.getBackground() instanceof GradientDrawable) {
-                        ((GradientDrawable) vg.getBackground()).setColor(active ? theme.primaryContainer : Color.TRANSPARENT);
-                    }
-                    if (vg.getChildCount() > 0 && vg.getChildAt(0) instanceof ImageView) {
-                        ((ImageView) vg.getChildAt(0)).setImageDrawable(new MaterialVectorDrawable(
-                                MaterialVectorDrawable.TYPE_TOOLKIT,
-                                active ? theme.onPrimaryContainer : theme.textPrimary
-                        ));
-                    }
-                    if (vg.getChildCount() > 1 && vg.getChildAt(1) instanceof TextView) {
-                        ((TextView) vg.getChildAt(1)).setTextColor(active ? theme.onPrimaryContainer : theme.textPrimary);
-                    }
-                }
-
-                if (itemLogs instanceof ViewGroup) {
-                    boolean active = (activeTab == DOCK_TAB_LOGS);
-                    ViewGroup vg = (ViewGroup) itemLogs;
-                    if (vg.getBackground() instanceof GradientDrawable) {
-                        ((GradientDrawable) vg.getBackground()).setColor(active ? theme.primaryContainer : Color.TRANSPARENT);
-                    }
-                    if (vg.getChildCount() > 0 && vg.getChildAt(0) instanceof ImageView) {
-                        ((ImageView) vg.getChildAt(0)).setImageDrawable(new MaterialVectorDrawable(
-                                MaterialVectorDrawable.TYPE_LOGS,
-                                active ? theme.onPrimaryContainer : theme.textPrimary
-                        ));
-                    }
-                    if (vg.getChildCount() > 1 && vg.getChildAt(1) instanceof TextView) {
-                        ((TextView) vg.getChildAt(1)).setTextColor(active ? theme.onPrimaryContainer : theme.textPrimary);
-                    }
-                }
+                updateDockTabItem(dock.findViewWithTag("dock_item_flags"), MaterialVectorDrawable.TYPE_TUNE, activeTab == DOCK_TAB_FLAGS, theme);
+                updateDockTabItem(dock.findViewWithTag("dock_item_toolkit"), MaterialVectorDrawable.TYPE_TOOLKIT, activeTab == DOCK_TAB_TOOLKIT, theme);
+                updateDockTabItem(dock.findViewWithTag("dock_item_logs"), MaterialVectorDrawable.TYPE_LOGS, activeTab == DOCK_TAB_LOGS, theme);
             } catch (Throwable t) {
                 Logger.printException(() -> "Error updating dock tab state", t);
             }
         });
     }
 
-    public static Drawable getStockDrawable(Context context, String name, int tintColor) {
-        if (context == null || name == null) return null;
-        try {
-            int resId = context.getResources().getIdentifier(name, "drawable", context.getPackageName());
-            if (resId != 0) {
-                Drawable d = context.getDrawable(resId);
-                if (d != null) {
-                    d = d.mutate();
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                        d.setTint(tintColor);
-                    }
-                    return d;
-                }
-            }
-        } catch (Throwable t) {
-            Logger.printException(() -> "Error loading stock drawable: " + name, t);
+    private static void updateDockTabItem(View itemView, int iconType, boolean active, Theme theme) {
+        if (!(itemView instanceof ViewGroup)) return;
+        ViewGroup vg = (ViewGroup) itemView;
+        if (vg.getBackground() instanceof GradientDrawable) {
+            ((GradientDrawable) vg.getBackground()).setColor(active ? theme.primaryContainer : Color.TRANSPARENT);
         }
-        return null;
+        if (vg.getChildCount() > 0 && vg.getChildAt(0) instanceof ImageView) {
+            ((ImageView) vg.getChildAt(0)).setImageDrawable(new MaterialVectorDrawable(
+                    iconType,
+                    active ? theme.onPrimaryContainer : theme.textPrimary
+            ));
+        }
+        if (vg.getChildCount() > 1 && vg.getChildAt(1) instanceof TextView) {
+            ((TextView) vg.getChildAt(1)).setTextColor(active ? theme.onPrimaryContainer : theme.textPrimary);
+        }
+    }
+
+    public static Drawable getStockDrawable(Context context, String name, int tintColor) {
+        return ToolkitUiBuilder.getStockDrawable(context, name, tintColor);
     }
 
     private static String cleanCategoryTitle(String cat) {
@@ -284,18 +207,6 @@ public final class PhenotypeFlagManager {
     public static boolean isDarkTheme(Context context) {
         return MorpheUiPrimitives.isDarkTheme(context);
     }
-
-    // Material 3 Fallback Palette
-    private static final int M3_BG = 0xFFF5F7F6;
-    private static final int M3_SURFACE = 0xFFFFFFFF;
-    private static final int M3_CARD = 0xFFFFFFFF;
-    private static final int M3_CARD_ACTIVE = 0xFFE6F4F1;
-    private static final int M3_PRIMARY = 0xFF006A60;
-    private static final int M3_PRIMARY_CONTAINER = 0xFFCCE8E3;
-    private static final int M3_ON_PRIMARY = 0xFFFFFFFF;
-    private static final int M3_TEXT_PRIMARY = 0xFF191C1D;
-    private static final int M3_TEXT_SECONDARY = 0xFF53605D;
-    private static final int M3_OUTLINE = 0xFFD8E3E0;
 
     private PhenotypeFlagManager() {}
 
@@ -409,68 +320,6 @@ public final class PhenotypeFlagManager {
         }
     }
 
-    private static int getNavigationBarBottomInset(Activity activity, View view) {
-        if (activity == null) return 0;
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                WindowInsets rootInsets = null;
-                if (view != null) {
-                    rootInsets = view.getRootWindowInsets();
-                }
-                if (rootInsets == null && activity.getWindow() != null) {
-                    View decor = activity.getWindow().getDecorView();
-                    if (decor != null) {
-                        rootInsets = decor.getRootWindowInsets();
-                    }
-                }
-                if (rootInsets != null) {
-                    return rootInsets.getInsets(WindowInsets.Type.navigationBars()).bottom;
-                }
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                WindowInsets rootInsets = null;
-                if (view != null) {
-                    rootInsets = view.getRootWindowInsets();
-                }
-                if (rootInsets == null && activity.getWindow() != null) {
-                    View decor = activity.getWindow().getDecorView();
-                    if (decor != null) {
-                        rootInsets = decor.getRootWindowInsets();
-                    }
-                }
-                if (rootInsets != null) {
-                    return rootInsets.getSystemWindowInsetBottom();
-                }
-            }
-        } catch (Throwable ignored) {}
-        return 0;
-    }
-
-    private static int getStatusBarTopInset(Activity activity, View view) {
-        if (activity == null) return 0;
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                WindowInsets rootInsets = (view != null) ? view.getRootWindowInsets() : null;
-                if (rootInsets == null && activity.getWindow() != null) {
-                    View decor = activity.getWindow().getDecorView();
-                    if (decor != null) rootInsets = decor.getRootWindowInsets();
-                }
-                if (rootInsets != null) {
-                    return rootInsets.getInsets(WindowInsets.Type.statusBars()).top;
-                }
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                WindowInsets rootInsets = (view != null) ? view.getRootWindowInsets() : null;
-                if (rootInsets == null && activity.getWindow() != null) {
-                    View decor = activity.getWindow().getDecorView();
-                    if (decor != null) rootInsets = decor.getRootWindowInsets();
-                }
-                if (rootInsets != null) {
-                    return rootInsets.getSystemWindowInsetTop();
-                }
-            }
-        } catch (Throwable ignored) {}
-        return 0;
-    }
-
     // ─────────────────────────────────────────────────────────────────────────
     // Settings Activity Integration (Native Settings Card below Privacy)
     // ─────────────────────────────────────────────────────────────────────────
@@ -538,31 +387,7 @@ public final class PhenotypeFlagManager {
 
             Theme theme = Theme.get(activity);
             try {
-                Window w = activity.getWindow();
-                if (w != null) {
-                    w.setBackgroundDrawable(new ColorDrawable(theme.surface));
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-                        w.setStatusBarColor(theme.surface);
-                        w.setNavigationBarColor(theme.surface);
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        View decor = w.getDecorView();
-                        int flags = decor.getSystemUiVisibility();
-                        if (!theme.isDark) {
-                            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                            }
-                        } else {
-                            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                            }
-                        }
-                        decor.setSystemUiVisibility(flags);
-                    }
-                }
+                MorpheUiPrimitives.applyWindowChrome(activity.getWindow(), theme);
             } catch (Throwable ignored) {}
 
             try {
@@ -641,31 +466,7 @@ public final class PhenotypeFlagManager {
         activity.runOnUiThread(() -> {
             Theme theme = Theme.get(activity);
             try {
-                Window w = activity.getWindow();
-                if (w != null) {
-                    w.setBackgroundDrawable(new ColorDrawable(theme.surface));
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-                        w.setStatusBarColor(theme.surface);
-                        w.setNavigationBarColor(theme.surface);
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        View decor = w.getDecorView();
-                        int flags = decor.getSystemUiVisibility();
-                        if (!theme.isDark) {
-                            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                            }
-                        } else {
-                            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                            }
-                        }
-                        decor.setSystemUiVisibility(flags);
-                    }
-                }
+                MorpheUiPrimitives.applyWindowChrome(activity.getWindow(), theme);
             } catch (Throwable ignored) {}
 
             try {
@@ -1162,17 +963,10 @@ public final class PhenotypeFlagManager {
         private void clearAllCustomFlagsDialog() {
             float density = activity.getResources().getDisplayMetrics().density;
             Theme theme = Theme.get(activity);
-            LinearLayout layout = new LinearLayout(activity);
-            layout.setOrientation(LinearLayout.VERTICAL);
-            int mPad = (int) (20 * density);
-            layout.setPadding(mPad, (int) (4 * density), mPad, (int) (12 * density));
-
-            TextView tvMsg = new TextView(activity);
-            tvMsg.setText("Are you sure you want to remove all " + customKeysSet.size() + " custom flags?\n\nCurated Morphe flags will remain intact.");
-            tvMsg.setTextSize(13);
-            tvMsg.setTextColor(theme.textPrimary);
-            tvMsg.setLineSpacing(0, 1.25f);
-            layout.addView(tvMsg);
+            LinearLayout layout = ToolkitUiBuilder.createMessageBodyView(
+                    activity,
+                    "Are you sure you want to remove all " + customKeysSet.size() + " custom flags?\n\nCurated Morphe flags will remain intact.",
+                    13f, 20, 12, 0f, 1.25f, theme.textPrimary, density);
 
             createM3ActionDialog(activity, "Clear All Custom Flags?", layout, "Clear all", () -> {
                 PhenotypeSeedData.restoreOfficialFlags(activity, prefs, customKeysSet);
@@ -1186,17 +980,10 @@ public final class PhenotypeFlagManager {
         private void deleteSingleCustomFlagDialog(String key) {
             float density = activity.getResources().getDisplayMetrics().density;
             Theme theme = Theme.get(activity);
-            LinearLayout layout = new LinearLayout(activity);
-            layout.setOrientation(LinearLayout.VERTICAL);
-            int mPad = (int) (20 * density);
-            layout.setPadding(mPad, (int) (4 * density), mPad, (int) (12 * density));
-
-            TextView tvMsg = new TextView(activity);
-            tvMsg.setText("Are you sure you want to delete custom override \"" + key + "\"?\n\nIt will revert to the official baseline value.");
-            tvMsg.setTextSize(13);
-            tvMsg.setTextColor(theme.textPrimary);
-            tvMsg.setLineSpacing(0, 1.25f);
-            layout.addView(tvMsg);
+            LinearLayout layout = ToolkitUiBuilder.createMessageBodyView(
+                    activity,
+                    "Are you sure you want to delete custom override \"" + key + "\"?\n\nIt will revert to the official baseline value.",
+                    13f, 20, 12, 0f, 1.25f, theme.textPrimary, density);
 
             createM3ActionDialog(activity, "Delete Custom Flag?", layout, "Delete", () -> {
                 PhenotypeSeedData.restoreOfficialFlags(activity, prefs, Collections.singleton(key));
@@ -1221,8 +1008,8 @@ public final class PhenotypeFlagManager {
                     hHolder = new HeaderViewHolder();
                     LinearLayout card = new LinearLayout(activity);
                     card.setOrientation(LinearLayout.VERTICAL);
-                    int padH = (int) (14 * density);
-                    int padV = (int) (10 * density);
+                    int padH = ToolkitUiBuilder.dp(14f, density);
+                    int padV = ToolkitUiBuilder.dp(10f, density);
                     card.setPadding(padH, padV, padH, padV);
 
                     LinearLayout topRow = new LinearLayout(activity);
@@ -1232,42 +1019,31 @@ public final class PhenotypeFlagManager {
                     TextView tvTitle = new TextView(activity);
                     tvTitle.setTextSize(13.5f);
                     tvTitle.setTypeface(null, Typeface.BOLD);
-                    LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                    tvTitle.setLayoutParams(tLp);
+                    tvTitle.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                     topRow.addView(tvTitle);
 
-                    TextView tvBadge = new TextView(activity);
-                    tvBadge.setTextSize(11);
-                    tvBadge.setTypeface(null, Typeface.BOLD);
-                    int badgePadH = (int) (7 * density);
-                    int badgePadV = (int) (2 * density);
-                    tvBadge.setPadding(badgePadH, badgePadV, badgePadH, badgePadV);
+                    TextView tvBadge = ToolkitUiBuilder.createBadge(
+                            activity, null, 11f, theme.textSecondary, theme.surfaceContainer, 10f, 7f, 2f, density);
                     LinearLayout.LayoutParams bdLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    bdLp.setMargins(0, 0, (int) (8 * density), 0);
+                    bdLp.setMargins(0, 0, ToolkitUiBuilder.dp(8f, density), 0);
                     tvBadge.setLayoutParams(bdLp);
                     topRow.addView(tvBadge);
 
-                    TextView btnToggle = new TextView(activity);
-                    btnToggle.setTextSize(11.5f);
-                    btnToggle.setTypeface(null, Typeface.BOLD);
-                    int bPadH = (int) (10 * density);
-                    int bPadV = (int) (4 * density);
-                    btnToggle.setPadding(bPadH, bPadV, bPadH, bPadV);
-                    btnToggle.setClickable(true);
+                    TextView btnToggle = ToolkitUiBuilder.createPillButton(
+                            activity, null, 11.5f, theme.textPrimary, null, 10f, 4f, 0, density);
                     LinearLayout.LayoutParams btLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    btLp.setMargins(0, 0, (int) (6 * density), 0);
+                    btLp.setMargins(0, 0, ToolkitUiBuilder.dp(6f, density), 0);
                     btnToggle.setLayoutParams(btLp);
                     topRow.addView(btnToggle);
 
                     ImageView ivChevron = new ImageView(activity);
-                    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams((int) (20 * density), (int) (20 * density));
-                    ivChevron.setLayoutParams(cLp);
+                    ivChevron.setLayoutParams(new LinearLayout.LayoutParams(ToolkitUiBuilder.dp(20f, density), ToolkitUiBuilder.dp(20f, density)));
                     topRow.addView(ivChevron);
                     card.addView(topRow);
 
                     TextView tvTrigger = new TextView(activity);
                     tvTrigger.setTextSize(11.5f);
-                    tvTrigger.setPadding(0, (int) (4 * density), 0, 0);
+                    tvTrigger.setPadding(0, ToolkitUiBuilder.dp(4f, density), 0, 0);
                     card.addView(tvTrigger);
 
                     hHolder.root = card;
@@ -1281,7 +1057,7 @@ public final class PhenotypeFlagManager {
                     convertView.setTag(hHolder);
                 }
 
-                hHolder.root.setBackground(createCardDrawable(false, density, theme));
+                hHolder.root.setBackground(ToolkitUiBuilder.cardDrawable(false, density, theme, 16f, 1.5f));
                 hHolder.tvTitle.setTextColor(theme.textPrimary);
                 hHolder.tvTrigger.setTextColor(theme.textSecondary);
 
@@ -1293,8 +1069,11 @@ public final class PhenotypeFlagManager {
                     hHolder.tvTrigger.setVisibility(View.GONE);
                     hHolder.btnToggleAll.setVisibility(View.VISIBLE);
                     hHolder.btnToggleAll.setText("Clear All");
-                    hHolder.btnToggleAll.setTextColor(theme.isDark ? 0xFFFFB4AB : 0xFFBA1A1A);
-                    hHolder.btnToggleAll.setBackground(createRoundedDrawable(theme.isDark ? 0xFF3E1E1E : 0xFFFFDAD6, 10 * density));
+                    ToolkitUiBuilder.styleBadge(
+                            hHolder.btnToggleAll,
+                            ToolkitUiBuilder.destructiveTextColor(theme),
+                            ToolkitUiBuilder.destructiveContainerBg(theme),
+                            10f, density);
                     hHolder.btnToggleAll.setOnClickListener(v -> clearAllCustomFlagsDialog());
                     hHolder.root.setOnClickListener(null);
                     hHolder.root.setClickable(false);
@@ -1333,11 +1112,9 @@ public final class PhenotypeFlagManager {
 
                 hHolder.tvBadge.setText(enabledInCat + "/" + totalInCat);
                 if (enabledInCat == 0) {
-                    hHolder.tvBadge.setTextColor(theme.textSecondary);
-                    hHolder.tvBadge.setBackground(createRoundedDrawable(theme.surfaceContainer, 10 * density));
+                    ToolkitUiBuilder.styleBadge(hHolder.tvBadge, theme.textSecondary, theme.surfaceContainer, 10f, density);
                 } else {
-                    hHolder.tvBadge.setTextColor(theme.primary);
-                    hHolder.tvBadge.setBackground(createRoundedDrawable(theme.primaryContainer, 10 * density));
+                    ToolkitUiBuilder.styleBadge(hHolder.tvBadge, theme.primary, theme.primaryContainer, 10f, density);
                 }
 
                 String cleanDesc = cleanCategorySubtitle(null, cat);
@@ -1377,12 +1154,10 @@ public final class PhenotypeFlagManager {
                     boolean allEnabled = enabledInCat == totalInCat;
                     if (allEnabled) {
                         hHolder.btnToggleAll.setText("Disable all");
-                        hHolder.btnToggleAll.setTextColor(theme.disableAllText);
-                        hHolder.btnToggleAll.setBackground(createRoundedDrawable(theme.disableAllBg, 10 * density));
+                        ToolkitUiBuilder.styleBadge(hHolder.btnToggleAll, theme.disableAllText, theme.disableAllBg, 10f, density);
                     } else {
                         hHolder.btnToggleAll.setText("Enable all");
-                        hHolder.btnToggleAll.setTextColor(theme.enableAllText);
-                        hHolder.btnToggleAll.setBackground(createRoundedDrawable(theme.enableAllBg, 10 * density));
+                        ToolkitUiBuilder.styleBadge(hHolder.btnToggleAll, theme.enableAllText, theme.enableAllBg, 10f, density);
                     }
 
                     hHolder.btnToggleAll.setOnClickListener(v -> {
@@ -1483,20 +1258,17 @@ public final class PhenotypeFlagManager {
             tvTitle.setTypeface(null, Typeface.BOLD);
             textCol.addView(tvTitle);
 
-            TextView tvTriggerBadge = new TextView(activity);
-            tvTriggerBadge.setTextSize(10);
-            tvTriggerBadge.setTypeface(null, Typeface.BOLD);
-            int bPad = (int) (6 * density);
-            tvTriggerBadge.setPadding(bPad, (int) (2 * density), bPad, (int) (2 * density));
+            TextView tvTriggerBadge = ToolkitUiBuilder.createBadge(
+                    activity, null, 10f, theme.primary, ToolkitUiBuilder.triggerBadgeBg(theme), 6f, 6f, 2f, density);
             LinearLayout.LayoutParams tbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tbLp.topMargin = (int) (2 * density);
-            tbLp.bottomMargin = (int) (2 * density);
+            tbLp.topMargin = ToolkitUiBuilder.dp(2f, density);
+            tbLp.bottomMargin = ToolkitUiBuilder.dp(2f, density);
             tvTriggerBadge.setLayoutParams(tbLp);
             textCol.addView(tvTriggerBadge);
 
             TextView tvDesc = new TextView(activity);
             tvDesc.setTextSize(12);
-            tvDesc.setPadding(0, (int) (2 * density), 0, (int) (2 * density));
+            tvDesc.setPadding(0, ToolkitUiBuilder.dp(2f, density), 0, ToolkitUiBuilder.dp(2f, density));
             textCol.addView(tvDesc);
 
             TextView tvKey = new TextView(activity);
@@ -1504,14 +1276,11 @@ public final class PhenotypeFlagManager {
             textCol.addView(tvKey);
             card.addView(textCol);
 
-            Switch sw = new Switch(activity);
+            Switch sw = ToolkitUiBuilder.createM3Switch(activity, theme);
             card.addView(sw);
 
-            TextView valChip = new TextView(activity);
-            valChip.setTextSize(13);
-            valChip.setTypeface(null, Typeface.BOLD);
-            int p = (int) (10 * density);
-            valChip.setPadding(p, (int) (6 * density), p, (int) (6 * density));
+            TextView valChip = ToolkitUiBuilder.createBadge(
+                    activity, null, 13f, theme.primary, theme.primaryContainer, 8f, 10f, 6f, density);
             card.addView(valChip);
 
             ImageView btnDelete = new ImageView(activity);
@@ -1543,11 +1312,11 @@ public final class PhenotypeFlagManager {
             holder.tvTitle.setTextColor(theme.textPrimary);
             holder.tvDesc.setTextColor(theme.textSecondary);
             holder.tvKey.setTextColor(theme.textTertiary);
-            holder.tvTriggerBadge.setTextColor(theme.primary);
-            holder.tvTriggerBadge.setBackground(createRoundedDrawable(theme.isDark ? 0xFF173832 : 0xFFE6F4F1, 6 * density));
-            holder.valChip.setTextColor(theme.primary);
-            holder.valChip.setBackground(createRoundedDrawable(theme.primaryContainer, 8 * density));
-            applySwitchTint(holder.swToggle, theme);
+            ToolkitUiBuilder.styleBadge(
+                    holder.tvTriggerBadge, theme.primary, ToolkitUiBuilder.triggerBadgeBg(theme), 6f, density);
+            ToolkitUiBuilder.styleBadge(
+                    holder.valChip, theme.primary, theme.primaryContainer, 8f, density);
+            ToolkitUiBuilder.applySwitchTint(holder.swToggle, theme);
 
             // Bind Data
             String triggerStr = item.getTrigger();
@@ -1572,7 +1341,8 @@ public final class PhenotypeFlagManager {
                         : (item.value instanceof Number) ? "Long" : "String";
                 holder.tvKey.setText(typeLabel + " • Value: " + item.value);
                 holder.btnDelete.setVisibility(View.VISIBLE);
-                holder.btnDelete.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_DELETE, theme.isDark ? 0xFFFFB4AB : 0xFFBA1A1A));
+                holder.btnDelete.setImageDrawable(new MaterialVectorDrawable(
+                        MaterialVectorDrawable.TYPE_DELETE, ToolkitUiBuilder.destructiveTextColor(theme)));
                 holder.btnDelete.setOnClickListener(v -> deleteSingleCustomFlagDialog(item.getKey()));
             }
 
@@ -1581,7 +1351,7 @@ public final class PhenotypeFlagManager {
                 holder.swToggle.setVisibility(View.VISIBLE);
 
                 boolean isChecked = Boolean.TRUE.equals(item.value);
-                holder.root.setBackground(createCardDrawable(isChecked, density, theme));
+                holder.root.setBackground(ToolkitUiBuilder.cardDrawable(isChecked, density, theme, 16f, 1.5f));
 
                 holder.swToggle.setOnClickListener(null);
                 holder.swToggle.setChecked(isChecked);
@@ -1590,7 +1360,7 @@ public final class PhenotypeFlagManager {
                     boolean next = !Boolean.TRUE.equals(item.value);
                     item.value = next;
                     holder.swToggle.setChecked(next);
-                    holder.root.setBackground(createCardDrawable(next, density, theme));
+                    holder.root.setBackground(ToolkitUiBuilder.cardDrawable(next, density, theme, 16f, 1.5f));
                     prefs.edit().putBoolean(item.getKey(), next).apply();
                     if (next) {
                         activeFlagsCount++;
@@ -1611,7 +1381,7 @@ public final class PhenotypeFlagManager {
             } else {
                 holder.swToggle.setVisibility(View.GONE);
                 holder.valChip.setVisibility(View.VISIBLE);
-                holder.root.setBackground(createCardDrawable(false, density, theme));
+                holder.root.setBackground(ToolkitUiBuilder.cardDrawable(false, density, theme, 16f, 1.5f));
 
                 String chipText = ((item.value instanceof Float || item.value instanceof Double) ? "[Float] "
                         : (item.value instanceof Number) ? "[Long] " : "[String] ") + item.value;
@@ -1625,25 +1395,6 @@ public final class PhenotypeFlagManager {
                         notifyDataSetChanged();
                     }
                 }));
-            }
-        }
-
-        private void applySwitchTint(Switch sw, Theme theme) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                int[][] states = new int[][]{
-                        new int[]{android.R.attr.state_checked},
-                        new int[]{-android.R.attr.state_checked}
-                };
-                int[] thumbColors = new int[]{
-                        theme.primary,
-                        theme.textSecondary
-                };
-                int[] trackColors = new int[]{
-                        theme.primaryContainer,
-                        theme.isDark ? 0xFF353A38 : theme.outline
-                };
-                sw.setThumbTintList(new ColorStateList(states, thumbColors));
-                sw.setTrackTintList(new ColorStateList(states, trackColors));
             }
         }
     }
@@ -1661,17 +1412,8 @@ public final class PhenotypeFlagManager {
 
         boolean isLarge = isLargeScreen(activity);
 
-        Dialog dialog = isLarge ? new Dialog(activity) : new Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        int statusBarHeight = 0;
-        int sbResId = activity.getResources().getIdentifier("status_bar_height", "dimen", "android");
-        if (sbResId > 0) {
-            statusBarHeight = activity.getResources().getDimensionPixelSize(sbResId);
-        }
-        if (statusBarHeight <= 0) {
-            statusBarHeight = (int) (28 * density);
-        }
+        Dialog dialog = ToolkitUiBuilder.createDialog(activity, true, isLarge);
+        int statusBarHeight = ToolkitUiBuilder.resolveStatusBarHeight(activity, density);
 
         Window window = dialog.getWindow();
         if (window != null && !isLarge) {
@@ -1679,85 +1421,40 @@ public final class PhenotypeFlagManager {
             window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
 
-        LinearLayout root = new LinearLayout(activity);
-        root.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout root;
         if (isLarge) {
-            root.setBackground(MorpheUiPrimitives.outlinedDrawable(
-                    theme.surface, theme.cardBorder, (int) Math.max(1, density), 28 * density));
-            MorpheUiPrimitives.clipToRoundedRect(root, 28 * density);
+            root = ToolkitUiBuilder.createM3DialogShell(activity, density, theme);
         } else {
+            root = new LinearLayout(activity);
+            root.setOrientation(LinearLayout.VERTICAL);
             root.setBackgroundColor(theme.surface);
         }
         root.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.setTag("no_avatar");
 
         // 1. Top Bar
-        LinearLayout topBar = new LinearLayout(activity);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        int tbPad = (int) (16 * density);
-        int initialTopPadding = isLarge ? (int) (12 * density) : (statusBarHeight + (int) (8 * density));
-        topBar.setPadding(tbPad, initialTopPadding, tbPad, (int) (8 * density));
-
-        if (!isLarge) {
-            Drawable backDrawable = getStockDrawable(activity, "quantum_gm_ic_arrow_back_vd_theme_24", theme.textPrimary);
-            if (backDrawable == null) {
-                backDrawable = new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_ARROW_BACK, theme.textPrimary);
-            }
-            View btnBack = MorpheUiPrimitives.createHeaderIconButton(
-                    activity, backDrawable, density, theme, "Navigate back", dialog::dismiss);
-            ((LinearLayout.LayoutParams) btnBack.getLayoutParams()).setMargins((int) (-8 * density), 0, (int) (4 * density), 0);
-            topBar.addView(btnBack);
-        } else {
-            FrameLayout iconContainer = new FrameLayout(activity);
-            int icBox = (int) (34 * density);
-            LinearLayout.LayoutParams icBoxLp = new LinearLayout.LayoutParams(icBox, icBox);
-            icBoxLp.setMargins(0, 0, (int) (10 * density), 0);
-            iconContainer.setLayoutParams(icBoxLp);
-            GradientDrawable icBg = new GradientDrawable();
-            icBg.setCornerRadius(10 * density);
-            icBg.setColor(theme.surfaceContainer);
-            iconContainer.setBackground(icBg);
-
-            ImageView ivLead = new ImageView(activity);
-            ivLead.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_TUNE, theme.primary));
-            int ivLeadSize = (int) (20 * density);
-            FrameLayout.LayoutParams ivLeadLp = new FrameLayout.LayoutParams(ivLeadSize, ivLeadSize, Gravity.CENTER);
-            ivLead.setLayoutParams(ivLeadLp);
-            iconContainer.addView(ivLead);
-            topBar.addView(iconContainer);
-        }
-
-        LinearLayout titleCol = new LinearLayout(activity);
-        titleCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        titleCol.setLayoutParams(titleLp);
-
-        TextView tvTitle = new TextView(activity);
-        tvTitle.setText("Photos Flags");
-        tvTitle.setTextSize(17.5f);
-        tvTitle.setTextColor(theme.textPrimary);
-        tvTitle.setTypeface(null, Typeface.BOLD);
+        int tbPad = ToolkitUiBuilder.dp(16f, density);
+        ToolkitUiBuilder.DialogHeaderBar headerBar = ToolkitUiBuilder.createDialogHeaderBar(
+                activity, density, theme, isLarge, statusBarHeight, 12,
+                MaterialVectorDrawable.TYPE_TUNE, "Photos Flags", 17.5f, null,
+                "Loading flags...", dialog::dismiss);
+        LinearLayout topBar = headerBar.root;
+        TextView tvTitle = headerBar.titleView;
+        TextView tvSub = headerBar.subtitleView;
         View.OnLongClickListener headerEasterEgg = v -> {
             PhotosModelSeeder.showModelManagerDialog(activity);
             return true;
         };
         tvTitle.setOnLongClickListener(headerEasterEgg);
-        titleCol.setOnLongClickListener(headerEasterEgg);
-        titleCol.addView(tvTitle);
-
-        TextView tvSub = new TextView(activity);
-        tvSub.setText("Loading flags...");
-        tvSub.setTextSize(11.5f);
-        tvSub.setTextColor(theme.textSecondary);
-        titleCol.addView(tvSub);
-        topBar.addView(titleCol);
+        headerBar.titleCol.setOnLongClickListener(headerEasterEgg);
 
         // Action Icons (Proper 20dp icons inside 40dp touch targets)
-        View btnSearch = createHeaderIconButton(activity, new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_SEARCH, theme.textSecondary), (int) (40 * density), (int) (20 * density));
-        View btnAdd = createHeaderIconButton(activity, new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_ADD, theme.textSecondary), (int) (40 * density), (int) (20 * density));
-        View btnMenu = createHeaderIconButton(activity, new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_MORE, theme.textSecondary), (int) (40 * density), (int) (20 * density));
-        View btnClose = createHeaderIconButton(activity, new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CLOSE, theme.textSecondary), (int) (40 * density), (int) (20 * density));
+        int iconTouchPx = ToolkitUiBuilder.dp(40f, density);
+        int iconSizePx = ToolkitUiBuilder.dp(20f, density);
+        View btnSearch = ToolkitUiBuilder.createHeaderIconButton(activity, new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_SEARCH, theme.textSecondary), iconTouchPx, iconSizePx, null);
+        View btnAdd = ToolkitUiBuilder.createHeaderIconButton(activity, new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_ADD, theme.textSecondary), iconTouchPx, iconSizePx, null);
+        View btnMenu = ToolkitUiBuilder.createHeaderIconButton(activity, new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_MORE, theme.textSecondary), iconTouchPx, iconSizePx, null);
+        View btnClose = ToolkitUiBuilder.createHeaderIconButton(activity, new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CLOSE, theme.textSecondary), iconTouchPx, iconSizePx, null);
 
         topBar.addView(btnSearch);
         topBar.addView(btnAdd);
@@ -1771,21 +1468,20 @@ public final class PhenotypeFlagManager {
         LinearLayout searchBox = new LinearLayout(activity);
         searchBox.setOrientation(LinearLayout.HORIZONTAL);
         searchBox.setGravity(Gravity.CENTER_VERTICAL);
-        searchBox.setPadding(tbPad, (int) (6 * density), tbPad, (int) (10 * density));
+        searchBox.setPadding(tbPad, ToolkitUiBuilder.dp(6f, density), tbPad, ToolkitUiBuilder.dp(10f, density));
         searchBox.setVisibility(View.GONE);
 
         LinearLayout inputWrapper = new LinearLayout(activity);
         inputWrapper.setOrientation(LinearLayout.HORIZONTAL);
         inputWrapper.setGravity(Gravity.CENTER_VERTICAL);
-        inputWrapper.setBackground(createRoundedDrawable(theme.searchInputBg, 14 * density));
-        LinearLayout.LayoutParams iwLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (44 * density));
-        inputWrapper.setLayoutParams(iwLp);
+        inputWrapper.setBackground(ToolkitUiBuilder.roundedDrawable(theme.searchInputBg, ToolkitUiBuilder.dpF(14f, density)));
+        inputWrapper.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ToolkitUiBuilder.dp(44f, density)));
 
         ImageView ivSearchIcon = new ImageView(activity);
         ivSearchIcon.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_SEARCH, theme.textSecondary));
-        int siSize = (int) (18 * density);
+        int siSize = ToolkitUiBuilder.dp(18f, density);
         LinearLayout.LayoutParams siLp = new LinearLayout.LayoutParams(siSize, siSize);
-        siLp.setMargins((int) (12 * density), 0, (int) (4 * density), 0);
+        siLp.setMargins(ToolkitUiBuilder.dp(12f, density), 0, ToolkitUiBuilder.dp(4f, density), 0);
         ivSearchIcon.setLayoutParams(siLp);
         inputWrapper.addView(ivSearchIcon);
 
@@ -1799,16 +1495,14 @@ public final class PhenotypeFlagManager {
         etSearch.setMaxLines(1);
         etSearch.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_FILTER);
         etSearch.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        int sPad = (int) (8 * density);
-        etSearch.setPadding(sPad, 0, (int) (6 * density), 0);
-        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        etSearch.setLayoutParams(sLp);
+        etSearch.setPadding(ToolkitUiBuilder.dp(8f, density), 0, ToolkitUiBuilder.dp(6f, density), 0);
+        etSearch.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         inputWrapper.addView(etSearch);
 
         ImageView btnClearSearch = new ImageView(activity);
         btnClearSearch.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CLOSE, theme.textSecondary));
         btnClearSearch.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        int cPad = (int) (10 * density);
+        int cPad = ToolkitUiBuilder.dp(10f, density);
         btnClearSearch.setPadding(cPad, 0, cPad, 0);
         btnClearSearch.setVisibility(View.GONE);
         btnClearSearch.setClickable(true);
@@ -1822,49 +1516,18 @@ public final class PhenotypeFlagManager {
         LinearLayout tabBar = new LinearLayout(activity);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
         tabBar.setGravity(Gravity.CENTER_VERTICAL);
-        tabBar.setPadding(tbPad, (int) (2 * density), tbPad, (int) (6 * density));
+        tabBar.setPadding(tbPad, ToolkitUiBuilder.dp(2f, density), tbPad, ToolkitUiBuilder.dp(6f, density));
         tabBar.setVisibility(View.GONE);
 
-        int tPadH = (int) (8 * density);
-        int tPadV = (int) (7 * density);
-
-        TextView tabCurated = new TextView(activity);
-        tabCurated.setText("Morphe Flags");
-        tabCurated.setTextSize(13);
-        tabCurated.setTypeface(null, Typeface.BOLD);
-        tabCurated.setGravity(Gravity.CENTER);
-        tabCurated.setIncludeFontPadding(false);
-        tabCurated.setSingleLine(true);
-        tabCurated.setMaxLines(1);
-        tabCurated.setEllipsize(TextUtils.TruncateAt.END);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            tabCurated.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP);
-        }
-        tabCurated.setPadding(tPadH, tPadV, tPadH, tPadV);
+        TextView tabCurated = ToolkitUiBuilder.createTabPill(activity, "Morphe Flags", density);
         LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tcLp.setMargins(0, 0, (int) (4 * density), 0);
+        tcLp.setMargins(0, 0, ToolkitUiBuilder.dp(4f, density), 0);
         tabCurated.setLayoutParams(tcLp);
-        tabCurated.setClickable(true);
-        tabCurated.setFocusable(true);
 
-        TextView tabCustom = new TextView(activity);
-        tabCustom.setText("Custom Flags");
-        tabCustom.setTextSize(13);
-        tabCustom.setTypeface(null, Typeface.BOLD);
-        tabCustom.setGravity(Gravity.CENTER);
-        tabCustom.setIncludeFontPadding(false);
-        tabCustom.setSingleLine(true);
-        tabCustom.setMaxLines(1);
-        tabCustom.setEllipsize(TextUtils.TruncateAt.END);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            tabCustom.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP);
-        }
-        tabCustom.setPadding(tPadH, tPadV, tPadH, tPadV);
+        TextView tabCustom = ToolkitUiBuilder.createTabPill(activity, "Custom Flags", density);
         LinearLayout.LayoutParams tcustLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tcustLp.setMargins((int) (4 * density), 0, 0, 0);
+        tcustLp.setMargins(ToolkitUiBuilder.dp(4f, density), 0, 0, 0);
         tabCustom.setLayoutParams(tcustLp);
-        tabCustom.setClickable(true);
-        tabCustom.setFocusable(true);
 
         tabBar.addView(tabCurated);
         tabBar.addView(tabCustom);
@@ -1943,7 +1606,7 @@ public final class PhenotypeFlagManager {
         btnApply.setGravity(Gravity.CENTER);
         btnApply.setClickable(true);
         btnApply.setFocusable(true);
-        btnApply.setBackground(createActionPillDrawable(theme.primary, 24 * density));
+        btnApply.setBackground(ToolkitUiBuilder.actionPillDrawable(theme.primary, ToolkitUiBuilder.dpF(24f, density)));
         int btnHeight = (int) (48 * density);
         int btnWidth = isLargeScreen(activity) ? (int) (360 * density) : ViewGroup.LayoutParams.MATCH_PARENT;
         LinearLayout.LayoutParams applyLp = new LinearLayout.LayoutParams(
@@ -1989,17 +1652,8 @@ public final class PhenotypeFlagManager {
                     ? "Are you sure you want to enable all " + count + (isCustom ? " custom flags?" : " Morphe flags?")
                     : "Are you sure you want to enable " + count + " flags matching \"" + filterQuery + "\"?";
 
-            LinearLayout msgLayout = new LinearLayout(activity);
-            msgLayout.setOrientation(LinearLayout.VERTICAL);
-            int mPad = (int) (18 * density);
-            msgLayout.setPadding(mPad, (int) (4 * density), mPad, (int) (12 * density));
-
-            TextView tvMsg = new TextView(activity);
-            tvMsg.setText(msg);
-            tvMsg.setTextSize(13);
-            tvMsg.setTextColor(theme.textPrimary);
-            tvMsg.setLineSpacing(0, 1.25f);
-            msgLayout.addView(tvMsg);
+            LinearLayout msgLayout = ToolkitUiBuilder.createMessageBodyView(
+                    activity, msg, 13f, 18, 12, 0f, 1.25f, theme.textPrimary, density);
 
             createM3ActionDialog(activity, title, msgLayout, "Enable (" + count + ")", () -> {
                 SharedPreferences.Editor edit = prefs.edit();
@@ -2049,17 +1703,8 @@ public final class PhenotypeFlagManager {
                     ? "Are you sure you want to disable all " + count + (isCustom ? " custom flags?" : " Morphe flags?")
                     : "Are you sure you want to disable " + count + " flags matching \"" + filterQuery + "\"?";
 
-            LinearLayout msgLayout = new LinearLayout(activity);
-            msgLayout.setOrientation(LinearLayout.VERTICAL);
-            int mPad = (int) (18 * density);
-            msgLayout.setPadding(mPad, (int) (4 * density), mPad, (int) (12 * density));
-
-            TextView tvMsg = new TextView(activity);
-            tvMsg.setText(msg);
-            tvMsg.setTextSize(13);
-            tvMsg.setTextColor(theme.textPrimary);
-            tvMsg.setLineSpacing(0, 1.25f);
-            msgLayout.addView(tvMsg);
+            LinearLayout msgLayout = ToolkitUiBuilder.createMessageBodyView(
+                    activity, msg, 13f, 18, 12, 0f, 1.25f, theme.textPrimary, density);
 
             createM3ActionDialog(activity, title, msgLayout, "Disable (" + count + ")", () -> {
                 SharedPreferences.Editor edit = prefs.edit();
@@ -2129,15 +1774,16 @@ public final class PhenotypeFlagManager {
                 tabBar.setVisibility(View.VISIBLE);
                 tabCurated.setText("Morphe Flags (" + curatedCount + ")");
                 tabCustom.setText("Custom Flags (" + customCount + ")");
+                float tabRadius = ToolkitUiBuilder.dpF(14f, density);
                 if (selTab == FlagAdapter.TAB_CURATED) {
-                    tabCurated.setBackground(createRoundedDrawable(theme.primary, 14 * density));
+                    tabCurated.setBackground(ToolkitUiBuilder.roundedDrawable(theme.primary, tabRadius));
                     tabCurated.setTextColor(theme.onPrimary);
-                    tabCustom.setBackground(createRoundedCardDrawable(theme.surfaceContainer, theme.outline, 14 * density));
+                    tabCustom.setBackground(ToolkitUiBuilder.outlinedCardDrawable(theme.surfaceContainer, theme.outline, tabRadius));
                     tabCustom.setTextColor(theme.textSecondary);
                 } else {
-                    tabCustom.setBackground(createRoundedDrawable(theme.primary, 14 * density));
+                    tabCustom.setBackground(ToolkitUiBuilder.roundedDrawable(theme.primary, tabRadius));
                     tabCustom.setTextColor(theme.onPrimary);
-                    tabCurated.setBackground(createRoundedCardDrawable(theme.surfaceContainer, theme.outline, 14 * density));
+                    tabCurated.setBackground(ToolkitUiBuilder.outlinedCardDrawable(theme.surfaceContainer, theme.outline, tabRadius));
                     tabCurated.setTextColor(theme.textSecondary);
                 }
             }
@@ -2237,35 +1883,7 @@ public final class PhenotypeFlagManager {
     }
 
     public static void applyAdaptiveDialogBounds(Dialog dialog, Activity activity) {
-        if (dialog == null || activity == null) return;
-        Window window = dialog.getWindow();
-        if (window == null) return;
-        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-
-        float density = activity.getResources().getDisplayMetrics().density;
-        int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
-        int screenHeight = activity.getResources().getDisplayMetrics().heightPixels;
-        boolean isLandscape = activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        boolean isLarge = isLargeScreen(activity);
-
-        int dialogWidth;
-        int dialogHeight;
-
-        if (isLarge) {
-            if (isLandscape) {
-                dialogWidth = Math.min((int) (screenWidth * 0.92f), (int) (1050 * density));
-                dialogHeight = Math.min((int) (screenHeight * 0.92f), (int) (760 * density));
-            } else {
-                dialogWidth = Math.min((int) (screenWidth * 0.90f), (int) (720 * density));
-                dialogHeight = (int) (screenHeight * 0.86f);
-            }
-        } else {
-            dialogWidth = Math.min((int) (screenWidth * 0.94f), (int) (520 * density));
-            dialogHeight = (int) (screenHeight * 0.88f);
-        }
-
-        window.setLayout(dialogWidth, dialogHeight);
-        window.setGravity(Gravity.CENTER);
+        ToolkitUiBuilder.applyAdaptiveDialogBounds(dialog, activity, isLargeScreen(activity));
     }
 
     private static void renderEmptySlate(Activity activity, LinearLayout container, float density, Theme theme, Runnable onLoadPresets) {
@@ -2273,13 +1891,12 @@ public final class PhenotypeFlagManager {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
-        int p = (int) (40 * density);
+        int p = ToolkitUiBuilder.dp(40f, density);
         box.setPadding(p, p, p, p);
 
         FrameLayout iconCircle = new FrameLayout(activity);
-        int cSize = (int) (64 * density);
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(cSize, cSize);
-        iconCircle.setLayoutParams(cLp);
+        int cSize = ToolkitUiBuilder.dp(64f, density);
+        iconCircle.setLayoutParams(new LinearLayout.LayoutParams(cSize, cSize));
         GradientDrawable cBg = new GradientDrawable();
         cBg.setShape(GradientDrawable.OVAL);
         cBg.setColor(theme.surfaceContainer);
@@ -2287,9 +1904,8 @@ public final class PhenotypeFlagManager {
 
         ImageView ivEmpty = new ImageView(activity);
         ivEmpty.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_PRESETS, theme.primary));
-        int icEmptySize = (int) (32 * density);
-        FrameLayout.LayoutParams icEmptyLp = new FrameLayout.LayoutParams(icEmptySize, icEmptySize, Gravity.CENTER);
-        ivEmpty.setLayoutParams(icEmptyLp);
+        int icEmptySize = ToolkitUiBuilder.dp(32f, density);
+        ivEmpty.setLayoutParams(new FrameLayout.LayoutParams(icEmptySize, icEmptySize, Gravity.CENTER));
         iconCircle.addView(ivEmpty);
         box.addView(iconCircle);
 
@@ -2299,7 +1915,7 @@ public final class PhenotypeFlagManager {
         title.setTextColor(theme.textPrimary);
         title.setTypeface(null, Typeface.BOLD);
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, (int) (14 * density), 0, (int) (4 * density));
+        title.setPadding(0, ToolkitUiBuilder.dp(14f, density), 0, ToolkitUiBuilder.dp(4f, density));
         box.addView(title);
 
         TextView desc = new TextView(activity);
@@ -2310,47 +1926,19 @@ public final class PhenotypeFlagManager {
         box.addView(desc);
 
         if (onLoadPresets != null) {
-            LinearLayout btnLoadPresets = new LinearLayout(activity);
-            btnLoadPresets.setOrientation(LinearLayout.HORIZONTAL);
-            btnLoadPresets.setGravity(Gravity.CENTER);
-            btnLoadPresets.setClickable(true);
-            btnLoadPresets.setFocusable(true);
-            int bPadH = (int) (20 * density);
-            int bPadV = (int) (10 * density);
-            btnLoadPresets.setPadding(bPadH, bPadV, bPadH, bPadV);
-            btnLoadPresets.setBackground(createActionPillDrawable(theme.primary, 18 * density));
+            LinearLayout btnLoadPresets = ToolkitUiBuilder.createIconPillButton(
+                    activity, MaterialVectorDrawable.TYPE_PRESETS, 16, theme.onPrimary,
+                    "Load Recommended Presets", 13f, theme.onPrimary,
+                    ToolkitUiBuilder.actionPillDrawable(theme.primary, ToolkitUiBuilder.dpF(18f, density)),
+                    20f, 10f, 0, 8f, false, density);
             LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            bLp.topMargin = (int) (16 * density);
+            bLp.topMargin = ToolkitUiBuilder.dp(16f, density);
             btnLoadPresets.setLayoutParams(bLp);
-
-            ImageView ivPreset = new ImageView(activity);
-            ivPreset.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_PRESETS, theme.onPrimary));
-            int icSize = (int) (16 * density);
-            LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(icSize, icSize);
-            ivLp.setMargins(0, 0, (int) (8 * density), 0);
-            ivPreset.setLayoutParams(ivLp);
-            btnLoadPresets.addView(ivPreset);
-
-            TextView tvLoad = new TextView(activity);
-            tvLoad.setText("Load Recommended Presets");
-            tvLoad.setTextSize(13f);
-            tvLoad.setTypeface(null, Typeface.BOLD);
-            tvLoad.setTextColor(theme.onPrimary);
-            btnLoadPresets.addView(tvLoad);
-
             btnLoadPresets.setOnClickListener(v -> onLoadPresets.run());
             box.addView(btnLoadPresets);
         }
 
         container.addView(box);
-    }
-
-    private static void renderEmptySlate(Activity activity, LinearLayout container, float density, Theme theme) {
-        renderEmptySlate(activity, container, density, theme, null);
-    }
-
-    private static void renderEmptySlate(Activity activity, LinearLayout container, float density) {
-        renderEmptySlate(activity, container, density, Theme.get(activity));
     }
 
     private static void renderEmptyMessage(Activity activity, LinearLayout container, String msg, float density, Theme theme) {
@@ -2360,13 +1948,9 @@ public final class PhenotypeFlagManager {
         tv.setTextSize(13);
         tv.setTextColor(theme.textSecondary);
         tv.setGravity(Gravity.CENTER);
-        int p = (int) (32 * density);
+        int p = ToolkitUiBuilder.dp(32f, density);
         tv.setPadding(p, p, p, p);
         container.addView(tv);
-    }
-
-    private static void renderEmptyMessage(Activity activity, LinearLayout container, String msg, float density) {
-        renderEmptyMessage(activity, container, msg, density, Theme.get(activity));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -2375,17 +1959,10 @@ public final class PhenotypeFlagManager {
         Theme theme = Theme.get(activity);
         SharedPreferences prefs = getPrefs(activity);
 
-        LinearLayout msgLayout = new LinearLayout(activity);
-        msgLayout.setOrientation(LinearLayout.VERTICAL);
-        int mPad = (int) (18 * density);
-        msgLayout.setPadding(mPad, (int) (4 * density), mPad, (int) (12 * density));
-
-        TextView tvMsg = new TextView(activity);
-        tvMsg.setText("This will activate all " + PhotoFlagsRegistry.CURATED_FLAGS.size() + " curated Morphe feature flags across AI tools, Create Tab, Stories, and Navigation.\n\nExisting values will be kept, and missing overrides will be enabled.");
-        tvMsg.setTextSize(13);
-        tvMsg.setTextColor(theme.textPrimary);
-        tvMsg.setLineSpacing(0, 1.25f);
-        msgLayout.addView(tvMsg);
+        LinearLayout msgLayout = ToolkitUiBuilder.createMessageBodyView(
+                activity,
+                "This will activate all " + PhotoFlagsRegistry.CURATED_FLAGS.size() + " curated Morphe feature flags across AI tools, Create Tab, Stories, and Navigation.\n\nExisting values will be kept, and missing overrides will be enabled.",
+                13f, 18, 12, 0f, 1.25f, theme.textPrimary, density);
 
         createM3ActionDialog(activity, "Load Recommended Presets", msgLayout, "Apply presets", () -> {
             PhotoFlagsRegistry.applyCuratedDefaults(prefs);
@@ -2509,63 +2086,15 @@ public final class PhenotypeFlagManager {
         Dialog dialog = createM3Dialog(activity, "Flag Options", null);
 
         for (MenuItem mi : items) {
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setClickable(true);
-            row.setFocusable(true);
-            int padH = (int) (14 * density);
-            int padV = (int) (10 * density);
-            row.setPadding(padH, padV, padH, padV);
-            row.setBackground(createCardDrawable(false, density, theme));
-            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rLp.bottomMargin = (int) (6 * density);
-            row.setLayoutParams(rLp);
-
-            // Icon container: 36dp rounded box with surfaceContainer
-            FrameLayout iconBox = new FrameLayout(activity);
-            int boxSize = (int) (36 * density);
-            LinearLayout.LayoutParams ibLp = new LinearLayout.LayoutParams(boxSize, boxSize);
-            iconBox.setLayoutParams(ibLp);
-            GradientDrawable ibBg = new GradientDrawable();
-            ibBg.setCornerRadius(12 * density);
-            ibBg.setColor(theme.surfaceContainer);
-            iconBox.setBackground(ibBg);
-
-            ImageView ivIcon = new ImageView(activity);
-            int iconColor = mi.iconType == MaterialVectorDrawable.TYPE_DELETE ? (theme.isDark ? 0xFFFFB4AB : 0xFFBA1A1A) : theme.primary;
+            boolean isDelete = (mi.iconType == MaterialVectorDrawable.TYPE_DELETE);
+            int iconColor = isDelete ? ToolkitUiBuilder.destructiveTextColor(theme) : theme.primary;
             Drawable iconDrawable = getStockDrawable(activity, mi.stockIcon, iconColor);
             if (iconDrawable == null) {
                 iconDrawable = new MaterialVectorDrawable(mi.iconType, iconColor);
             }
-            ivIcon.setImageDrawable(iconDrawable);
-            int ivSize = (int) (22 * density);
-            FrameLayout.LayoutParams ivLp = new FrameLayout.LayoutParams(ivSize, ivSize, Gravity.CENTER);
-            ivIcon.setLayoutParams(ivLp);
-            iconBox.addView(ivIcon);
-            row.addView(iconBox);
-
-            // Text column
-            LinearLayout textCol = new LinearLayout(activity);
-            textCol.setOrientation(LinearLayout.VERTICAL);
-            textCol.setPadding((int) (12 * density), 0, 0, 0);
-            LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            textCol.setLayoutParams(tcLp);
-
-            TextView tvTitle = new TextView(activity);
-            tvTitle.setText(mi.title);
-            tvTitle.setTextSize(14.5f);
-            tvTitle.setTextColor(mi.iconType == MaterialVectorDrawable.TYPE_DELETE ? (theme.isDark ? 0xFFFFB4AB : 0xFFBA1A1A) : theme.textPrimary);
-            tvTitle.setTypeface(null, Typeface.BOLD);
-            textCol.addView(tvTitle);
-
-            TextView tvSub = new TextView(activity);
-            tvSub.setText(mi.subtitle);
-            tvSub.setTextSize(11.5f);
-            tvSub.setTextColor(theme.textSecondary);
-            textCol.addView(tvSub);
-
-            row.addView(textCol);
+            int titleColor = isDelete ? ToolkitUiBuilder.destructiveTextColor(theme) : theme.textPrimary;
+            LinearLayout row = ToolkitUiBuilder.createIconOptionRow(
+                    activity, iconDrawable, mi.title, mi.subtitle, titleColor, density, theme);
             row.setOnClickListener(v -> {
                 dialog.dismiss();
                 mi.action.run();
@@ -2587,65 +2116,7 @@ public final class PhenotypeFlagManager {
     // ─────────────────────────────────────────────────────────────────────────
 
     public static Dialog showLoadingDialog(Activity activity, String title, String message) {
-        float density = activity.getResources().getDisplayMetrics().density;
-        Theme theme = Theme.get(activity);
-        Dialog d = new Dialog(activity);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        d.setCancelable(false);
-
-        LinearLayout root = new LinearLayout(activity);
-        root.setOrientation(LinearLayout.HORIZONTAL);
-        root.setGravity(Gravity.CENTER_VERTICAL);
-        int p = (int) (20 * density);
-        root.setPadding(p, p, p, p);
-        root.setBackground(createRoundedDrawable(theme.surface, 28 * density));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            root.setOutlineProvider(new ViewOutlineProvider() {
-                @Override
-                public void getOutline(View view, Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), 28 * density);
-                }
-            });
-            root.setClipToOutline(true);
-        }
-
-        ProgressBar pb = new ProgressBar(activity);
-        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams((int) (40 * density), (int) (40 * density));
-        pbLp.setMargins(0, 0, (int) (16 * density), 0);
-        pb.setLayoutParams(pbLp);
-        root.addView(pb);
-
-        LinearLayout textCol = new LinearLayout(activity);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        textCol.setLayoutParams(cLp);
-
-        TextView tvT = new TextView(activity);
-        tvT.setText(title);
-        tvT.setTextSize(16);
-        tvT.setTextColor(theme.textPrimary);
-        tvT.setTypeface(null, Typeface.BOLD);
-        textCol.addView(tvT);
-
-        TextView tvM = new TextView(activity);
-        tvM.setText(message);
-        tvM.setTextSize(12);
-        tvM.setTextColor(theme.textSecondary);
-        tvM.setPadding(0, (int) (2 * density), 0, 0);
-        textCol.addView(tvM);
-
-        root.addView(textCol);
-
-        d.setContentView(root);
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
-            w.setLayout(Math.min((int) (screenWidth * 0.88f), (int) (420 * density)), ViewGroup.LayoutParams.WRAP_CONTENT);
-            w.setGravity(Gravity.CENTER);
-        }
-        d.show();
-        return d;
+        return ToolkitUiBuilder.showLoadingDialog(activity, title, message);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -2775,15 +2246,6 @@ public final class PhenotypeFlagManager {
         }
     }
 
-    private static void copyAllToClipboard(Activity activity, SharedPreferences prefs) {
-        String jsonStr = generateExportJson(prefs);
-        ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-        if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText("Photos Flags", jsonStr));
-            Toast.makeText(activity, "✓ Copied flags to clipboard!", Toast.LENGTH_SHORT).show();
-        }
-    }
-
     private static String generateExportJson(SharedPreferences prefs) {
         JSONObject json = new JSONObject();
         try {
@@ -2822,33 +2284,13 @@ public final class PhenotypeFlagManager {
         actionRow.setGravity(Gravity.CENTER_VERTICAL);
         actionRow.setPadding(0, 0, 0, (int) (8 * density));
 
-        LinearLayout btnPasteClipboard = new LinearLayout(activity);
-        btnPasteClipboard.setOrientation(LinearLayout.HORIZONTAL);
-        btnPasteClipboard.setGravity(Gravity.CENTER);
-        btnPasteClipboard.setClickable(true);
-        btnPasteClipboard.setFocusable(true);
-        btnPasteClipboard.setBackground(createActionPillDrawable(theme.primaryContainer, 14 * density));
-        int bPadH = (int) (12 * density);
-        int bPadV = (int) (7 * density);
-        btnPasteClipboard.setPadding(bPadH, bPadV, bPadH, bPadV);
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        btnPasteClipboard.setLayoutParams(btnLp);
-
         int ivPasteColor = theme.isDark ? theme.onPrimaryContainer : theme.primary;
-        ImageView ivPaste = new ImageView(activity);
-        ivPaste.setImageDrawable(new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_PASTE, ivPasteColor));
-        int icPasteSize = (int) (14 * density);
-        LinearLayout.LayoutParams ivPasteLp = new LinearLayout.LayoutParams(icPasteSize, icPasteSize);
-        ivPasteLp.setMargins(0, 0, (int) (6 * density), 0);
-        ivPaste.setLayoutParams(ivPasteLp);
-        btnPasteClipboard.addView(ivPaste);
-
-        TextView tvPaste = new TextView(activity);
-        tvPaste.setText("Paste from clipboard");
-        tvPaste.setTextSize(12);
-        tvPaste.setTypeface(null, Typeface.BOLD);
-        tvPaste.setTextColor(ivPasteColor);
-        btnPasteClipboard.addView(tvPaste);
+        LinearLayout btnPasteClipboard = ToolkitUiBuilder.createIconPillButton(
+                activity, MaterialVectorDrawable.TYPE_PASTE, 14, ivPasteColor,
+                "Paste from clipboard", 12f, ivPasteColor,
+                ToolkitUiBuilder.actionPillDrawable(theme.primaryContainer, ToolkitUiBuilder.dpF(14f, density)),
+                12f, 7f, 0, 6f, false, density);
+        btnPasteClipboard.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         actionRow.addView(btnPasteClipboard);
 
         TextView tvCountPreview = new TextView(activity);
@@ -2861,14 +2303,9 @@ public final class PhenotypeFlagManager {
         actionRow.addView(tvCountPreview);
         layout.addView(actionRow);
 
-        EditText etInput = new EditText(activity);
-        etInput.setHint("Paste flags here...\ne.g.\n45705305=true\n45762698=2\n45531621=true");
-        etInput.setTextSize(13);
-        etInput.setTextColor(theme.textPrimary);
-        etInput.setHintTextColor(theme.textSecondary);
-        etInput.setBackground(createRoundedDrawable(theme.searchInputBg, 12 * density));
-        int pad = (int) (12 * density);
-        etInput.setPadding(pad, pad, pad, pad);
+        EditText etInput = ToolkitUiBuilder.createRoundedEditText(
+                activity, "Paste flags here...\ne.g.\n45705305=true\n45762698=2\n45531621=true", null,
+                13f, theme.searchInputBg, Color.TRANSPARENT, theme.textSecondary, 12f, 12, 12, density, theme);
         etInput.setMinLines(6);
         etInput.setMaxLines(12);
         etInput.setGravity(Gravity.TOP);
@@ -3203,31 +2640,22 @@ public final class PhenotypeFlagManager {
         TextView[] typeButtons = new TextView[4];
         String[] typeNames = new String[]{"Boolean", "Long", "Float", "String"};
 
-        EditText etKey = new EditText(activity);
-        etKey.setHint("Flag ID (e.g. 45705305)");
-        etKey.setTextSize(14);
-        etKey.setTextColor(theme.textPrimary);
-        etKey.setHintTextColor(theme.textSecondary);
-        etKey.setBackground(createRoundedDrawable(theme.searchInputBg, 10 * density));
-        int pad = (int) (10 * density);
-        etKey.setPadding(pad, pad, pad, pad);
+        EditText etKey = ToolkitUiBuilder.createRoundedEditText(
+                activity, "Flag ID (e.g. 45705305)", null, 14f,
+                theme.searchInputBg, Color.TRANSPARENT, theme.textSecondary, 10f, 10, 10, density, theme);
 
-        EditText etVal = new EditText(activity);
-        etVal.setText("true");
-        etVal.setHint("Value (true / false)");
-        etVal.setTextSize(14);
-        etVal.setTextColor(theme.textPrimary);
-        etVal.setHintTextColor(theme.textSecondary);
-        etVal.setBackground(createRoundedDrawable(theme.searchInputBg, 10 * density));
-        etVal.setPadding(pad, pad, pad, pad);
+        EditText etVal = ToolkitUiBuilder.createRoundedEditText(
+                activity, "Value (true / false)", "true", 14f,
+                theme.searchInputBg, Color.TRANSPARENT, theme.textSecondary, 10f, 10, 10, density, theme);
         LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        vLp.setMargins(0, (int) (8 * density), 0, 0);
+        vLp.setMargins(0, ToolkitUiBuilder.dp(8f, density), 0, 0);
         etVal.setLayoutParams(vLp);
 
         Runnable updateTypeButtons = () -> {
+            float pillRadius = ToolkitUiBuilder.dpF(8f, density);
             for (int i = 0; i < 4; i++) {
                 boolean isSel = (selectedType[0] == i);
-                typeButtons[i].setBackground(createActionPillDrawable(isSel ? theme.primary : theme.searchInputBg, 8 * density));
+                typeButtons[i].setBackground(ToolkitUiBuilder.actionPillDrawable(isSel ? theme.primary : theme.searchInputBg, pillRadius));
                 typeButtons[i].setTextColor(isSel ? theme.onPrimary : theme.textPrimary);
             }
             if (selectedType[0] == 0) {
@@ -3246,18 +2674,10 @@ public final class PhenotypeFlagManager {
 
         for (int i = 0; i < 4; i++) {
             final int tIdx = i;
-            TextView b = new TextView(activity);
-            b.setText(typeNames[i]);
-            b.setTextSize(11.5f);
-            b.setTypeface(null, Typeface.BOLD);
-            b.setGravity(Gravity.CENTER);
-            b.setClickable(true);
-            b.setFocusable(true);
-            int tPadH = (int) (6 * density);
-            int tPadV = (int) (7 * density);
-            b.setPadding(tPadH, tPadV, tPadH, tPadV);
+            TextView b = ToolkitUiBuilder.createPillButton(
+                    activity, typeNames[i], 11.5f, theme.textPrimary, null, 6f, 7f, 0, density);
             LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) bLp.setMargins((int) (4 * density), 0, 0, 0);
+            if (i > 0) bLp.setMargins(ToolkitUiBuilder.dp(4f, density), 0, 0, 0);
             b.setLayoutParams(bLp);
             b.setOnClickListener(v -> {
                 selectedType[0] = tIdx;
@@ -3331,14 +2751,9 @@ public final class PhenotypeFlagManager {
         tvDesc.setPadding(0, 0, 0, (int) (8 * density));
         layout.addView(tvDesc);
 
-        EditText etVal = new EditText(activity);
-        etVal.setText(String.valueOf(currentVal));
-        etVal.setTextSize(14);
-        etVal.setTextColor(theme.textPrimary);
-        etVal.setHintTextColor(theme.textSecondary);
-        etVal.setBackground(createRoundedDrawable(theme.searchInputBg, 10 * density));
-        int pad = (int) (10 * density);
-        etVal.setPadding(pad, pad, pad, pad);
+        EditText etVal = ToolkitUiBuilder.createRoundedEditText(
+                activity, null, String.valueOf(currentVal), 14f,
+                theme.searchInputBg, Color.TRANSPARENT, theme.textSecondary, 10f, 10, 10, density, theme);
         layout.addView(etVal);
 
         Dialog dialog = createM3ActionDialog(activity, "Edit Flag Value", layout, "Save", () -> {
@@ -3381,162 +2796,15 @@ public final class PhenotypeFlagManager {
     // Helpers & UI Components
     // ─────────────────────────────────────────────────────────────────────────
 
-    private static View createHeaderIconButton(Activity activity, Drawable iconDrawable, int touchSizePx, int iconSizePx) {
-        FrameLayout box = new FrameLayout(activity);
-        box.setClickable(true);
-        box.setFocusable(true);
-        box.setLayoutParams(new LinearLayout.LayoutParams(touchSizePx, touchSizePx));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            TypedValue outValue = new TypedValue();
-            activity.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outValue, true);
-            box.setBackgroundResource(outValue.resourceId);
-        }
-
-        ImageView iv = new ImageView(activity);
-        iv.setImageDrawable(iconDrawable);
-        FrameLayout.LayoutParams ivLp = new FrameLayout.LayoutParams(iconSizePx, iconSizePx, Gravity.CENTER);
-        iv.setLayoutParams(ivLp);
-        box.addView(iv);
-        return box;
-    }
-
-    private static View createHeaderIconButton(Activity activity, Drawable iconDrawable, int touchSizePx) {
-        return createHeaderIconButton(activity, iconDrawable, touchSizePx, (int) (touchSizePx * 0.55f));
-    }
-
-    private static Drawable createActionPillDrawable(int bgColor, float radiusPx) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(radiusPx);
-        shape.setColor(bgColor);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            GradientDrawable mask = new GradientDrawable();
-            mask.setCornerRadius(radiusPx);
-            mask.setColor(Color.WHITE);
-            ColorStateList rippleColor = ColorStateList.valueOf(0x22888888);
-            return new RippleDrawable(rippleColor, shape, mask);
-        }
-        return shape;
-    }
-
     private static LinearLayout createQuickActionPill(Activity activity, int iconType, String text, float density, Theme theme) {
-        LinearLayout pill = new LinearLayout(activity);
-        pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setGravity(Gravity.CENTER);
-        pill.setClickable(true);
-        pill.setFocusable(true);
-        pill.setMinimumHeight((int) (38 * density));
-        int padH = (int) (3.5f * density);
-        int padV = (int) (8.5f * density);
-        pill.setPadding(padH, padV, padH, padV);
-        pill.setBackground(createActionPillDrawable(theme.surfaceContainer, 14 * density));
-
-        ImageView iv = new ImageView(activity);
-        int iconSize = (int) (15 * density);
-        LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(iconSize, iconSize);
-        ivLp.rightMargin = (int) (3.5f * density);
-        iv.setLayoutParams(ivLp);
-        iv.setImageDrawable(new MaterialVectorDrawable(iconType, theme.textPrimary));
-        pill.addView(iv);
-
-        TextView tv = new TextView(activity);
-        tv.setText(text);
-        tv.setTextSize(11f);
-        tv.setTypeface(null, Typeface.BOLD);
-        tv.setTextColor(theme.textPrimary);
-        tv.setIncludeFontPadding(false);
-        tv.setSingleLine(true);
-        tv.setEllipsize(TextUtils.TruncateAt.END);
-        pill.addView(tv);
-
-        return pill;
-    }
-
-    private static GradientDrawable createCardDrawable(boolean active, float density, Theme theme) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setCornerRadius(16 * density);
-        gd.setColor(active ? theme.cardActive : theme.card);
-        gd.setStroke(active ? (int) (1.5f * density) : (int) (1 * density),
-                active ? theme.cardBorderActive : theme.cardBorder);
-        return gd;
-    }
-
-    private static GradientDrawable createCardDrawable(boolean active, float density) {
-        return createCardDrawable(active, density, Theme.get(null));
-    }
-
-    private static GradientDrawable createRoundedDrawable(int color, float radiusPx) {
-        GradientDrawable gd = new GradientDrawable();
-        gd.setCornerRadius(radiusPx);
-        gd.setColor(color);
-        return gd;
-    }
-
-    private static GradientDrawable createRoundedCardDrawable(int bgColor, int strokeColor, float radius) {
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.RECTANGLE);
-        d.setCornerRadius(radius);
-        d.setColor(bgColor);
-        d.setStroke(1, strokeColor);
-        return d;
+        return ToolkitUiBuilder.createIconPillButton(
+                activity, iconType, 15, theme.textPrimary, text, 11f, theme.textPrimary,
+                ToolkitUiBuilder.actionPillDrawable(theme.surfaceContainer, ToolkitUiBuilder.dpF(14f, density)),
+                3.5f, 8.5f, 38, 3.5f, true, density);
     }
 
     public static Dialog createM3Dialog(Activity activity, String title, View customView) {
-        float density = activity.getResources().getDisplayMetrics().density;
-        Theme theme = Theme.get(activity);
-        Dialog d = new Dialog(activity);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        LinearLayout root = new LinearLayout(activity);
-        root.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable dialogBg = new GradientDrawable();
-        dialogBg.setCornerRadius(28 * density);
-        dialogBg.setColor(theme.surface);
-        dialogBg.setStroke((int) Math.max(1, density), theme.cardBorder);
-        root.setBackground(dialogBg);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            root.setOutlineProvider(new ViewOutlineProvider() {
-                @Override
-                public void getOutline(View view, Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), 28 * density);
-                }
-            });
-            root.setClipToOutline(true);
-        }
-
-        LinearLayout header = new LinearLayout(activity);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = (int) (20 * density);
-        header.setPadding(pad, pad, pad, (int) (8 * density));
-
-        TextView tvT = new TextView(activity);
-        tvT.setText(title);
-        tvT.setTextSize(17.5f);
-        tvT.setTextColor(theme.textPrimary);
-        tvT.setTypeface(null, Typeface.BOLD);
-        header.addView(tvT, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        View btnClose = MorpheUiPrimitives.createHeaderIconButton(
-                activity,
-                new MaterialVectorDrawable(MaterialVectorDrawable.TYPE_CLOSE, theme.textSecondary),
-                density, theme, "Close", d::dismiss);
-        ((LinearLayout.LayoutParams) btnClose.getLayoutParams()).setMargins(0, 0, (int) (-8 * density), 0);
-        header.addView(btnClose);
-        root.addView(header);
-
-        if (customView != null) {
-            root.addView(customView);
-        }
-
-        d.setContentView(root);
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
-            w.setLayout(Math.min((int) (screenWidth * 0.90f), (int) (460 * density)), ViewGroup.LayoutParams.WRAP_CONTENT);
-            w.setGravity(Gravity.CENTER);
-        }
-        return d;
+        return ToolkitUiBuilder.createM3Dialog(activity, title, customView);
     }
 
     public static Dialog createM3ActionDialog(Activity activity, String title, View customView,
@@ -3546,76 +2814,12 @@ public final class PhenotypeFlagManager {
 
     public static Dialog createM3ActionDialog(Activity activity, String title, View customView,
                                                String actionText, Runnable onAction, boolean isDestructive) {
-        float density = activity.getResources().getDisplayMetrics().density;
-        Theme theme = Theme.get(activity);
-        Dialog d = createM3Dialog(activity, title, customView);
-
-        LinearLayout actions = new LinearLayout(activity);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        int p = (int) (20 * density);
-        actions.setPadding(p, (int) (8 * density), p, (int) (18 * density));
-
-        TextView btnCancel = new TextView(activity);
-        btnCancel.setText("Cancel");
-        btnCancel.setTextSize(13.5f);
-        btnCancel.setTypeface(null, Typeface.BOLD);
-        btnCancel.setTextColor(theme.primary);
-        btnCancel.setGravity(Gravity.CENTER);
-        btnCancel.setClickable(true);
-        btnCancel.setFocusable(true);
-        int padH = (int) (16 * density);
-        int padV = (int) (9.5f * density);
-        btnCancel.setPadding(padH, padV, padH, padV);
-        btnCancel.setBackground(createActionPillDrawable(theme.surfaceContainer, 18 * density));
-        btnCancel.setOnClickListener(v -> d.dismiss());
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cLp.setMargins(0, 0, (int) (10 * density), 0);
-        actions.addView(btnCancel, cLp);
-
-        TextView btnOk = new TextView(activity);
-        btnOk.setText(actionText);
-        btnOk.setTextSize(13.5f);
-        btnOk.setTypeface(null, Typeface.BOLD);
-        btnOk.setTextColor(theme.onPrimary);
-        btnOk.setGravity(Gravity.CENTER);
-        btnOk.setClickable(true);
-        btnOk.setFocusable(true);
-        btnOk.setPadding((int) (20 * density), padV, (int) (20 * density), padV);
-        int actionBg = isDestructive
-                ? (theme.isDark ? 0xFFBA1A1A : 0xFFB3261E)
-                : theme.primary;
-        btnOk.setBackground(createActionPillDrawable(actionBg, 18 * density));
-        btnOk.setOnClickListener(v -> {
-            d.dismiss();
-            if (onAction != null) onAction.run();
-        });
-        actions.addView(btnOk, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        ((LinearLayout) ((ViewGroup) d.findViewById(android.R.id.content)).getChildAt(0)).addView(actions);
-
-        return d;
+        return ToolkitUiBuilder.createM3ActionDialog(activity, title, customView, actionText, onAction, isDestructive);
     }
 
     public static Dialog createM3MessageDialog(Activity activity, String title, CharSequence message,
                                                String actionText, Runnable onAction, boolean isDestructive) {
-        float density = activity.getResources().getDisplayMetrics().density;
-        Theme theme = Theme.get(activity);
-        LinearLayout layout = new LinearLayout(activity);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        int padH = (int) (22 * density);
-        layout.setPadding(padH, (int) (4 * density), padH, (int) (12 * density));
-
-        TextView tv = new TextView(activity);
-        tv.setText(message);
-        tv.setTextSize(13.5f);
-        tv.setTextColor(theme.textPrimary);
-        tv.setLineSpacing(0, 1.25f);
-        layout.addView(tv);
-
-        return createM3ActionDialog(activity, title, layout, actionText, onAction, isDestructive);
+        return ToolkitUiBuilder.createM3MessageDialog(activity, title, message, actionText, onAction, isDestructive);
     }
 
     private static void restartApp(Activity activity) {

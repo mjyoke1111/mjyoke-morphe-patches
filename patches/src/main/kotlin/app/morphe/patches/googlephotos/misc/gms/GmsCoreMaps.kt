@@ -2,7 +2,10 @@ package app.morphe.patches.googlephotos.misc.gms
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
-import app.morphe.patcher.patch.BytecodePatchContext
+import app.morphe.patcher.patch.classDefBy
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.classDefForEach
+import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.util.findMutableMethodOf
 import app.morphe.patcher.util.returnEarly
 import com.android.tools.smali.dexlib2.AccessFlags
@@ -17,7 +20,27 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import java.util.logging.Logger
 
-internal fun BytecodePatchContext.applyGmsCoreMaps() {
+internal data class GmsCoreMapsScan(
+    val camFactoryClassName: String?,
+    val camFactoryZoomMethod: String?,
+)
+
+internal fun ClassDef.findCamFactoryZoomPair(): Pair<String, String>? {
+    if (type.startsWith("Lapp/morphe/")) return null
+    for (m in methods) {
+        if (m.parameterTypes.size == 2 &&
+            m.returnType.startsWith("L") &&
+            AccessFlags.STATIC.isSet(m.accessFlags) &&
+            m.parameterTypes[0].toString() == "Lcom/google/android/gms/maps/model/LatLng;" &&
+            m.parameterTypes[1].toString() == "F"
+        ) {
+            return type.removePrefix("L").removeSuffix(";").replace('/', '.') to m.name
+        }
+    }
+    return null
+}
+
+internal fun applyGmsCoreMaps(preScanned: GmsCoreMapsScan? = null) {
     // 1. Places Map photo grid scroll jump (compute parameter registers dynamically)
     PlacesMapScrollJumpFingerprint.methodOrNull?.let { method ->
         val mutableClass = mutableClassDefBy(method.definingClass)
@@ -231,21 +254,14 @@ internal fun BytecodePatchContext.applyGmsCoreMaps() {
         }?.name
     }
 
-    var camFactoryClassName: String? = null
-    var camFactoryZoomMethod: String? = null
-    classDefForEach { cd ->
-        if (camFactoryClassName != null) return@classDefForEach
-        if (cd.type.startsWith("Lapp/morphe/")) return@classDefForEach
-        for (m in cd.methods) {
-            if (AccessFlags.STATIC.isSet(m.accessFlags) &&
-                m.parameterTypes.size == 2 &&
-                m.parameterTypes[0].toString() == "Lcom/google/android/gms/maps/model/LatLng;" &&
-                m.parameterTypes[1].toString() == "F" &&
-                m.returnType.startsWith("L")
-            ) {
-                camFactoryClassName = cd.type.removePrefix("L").removeSuffix(";").replace('/', '.')
-                camFactoryZoomMethod = m.name
-                break
+    var camFactoryClassName: String? = preScanned?.camFactoryClassName
+    var camFactoryZoomMethod: String? = preScanned?.camFactoryZoomMethod
+    if (preScanned == null) {
+        classDefForEach { cd ->
+            if (camFactoryClassName != null) return@classDefForEach
+            cd.findCamFactoryZoomPair()?.let { (className, methodName) ->
+                camFactoryClassName = className
+                camFactoryZoomMethod = methodName
             }
         }
     }

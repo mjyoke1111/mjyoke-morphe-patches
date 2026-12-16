@@ -3,7 +3,9 @@ package app.morphe.patches.googlephotos.misc.engine
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
-import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.classDefByOrNull
+import app.morphe.patcher.patch.mutableClassDefBy
+import app.morphe.patcher.patch.patch
 import app.morphe.patches.googlephotos.misc.extension.sharedExtensionPatch
 import app.morphe.patches.googlephotos.misc.flags.MemoryViewBinderClinitFingerprint
 import app.morphe.patches.googlephotos.misc.flags.SkottieFontLoaderDispatcherClassFingerprint
@@ -25,7 +27,7 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import java.util.logging.Logger
 
 @Suppress("unused")
-val storyFontsAndMemoriesPatch = bytecodePatch(
+val storyFontsAndMemoriesPatch = patch(
     name = "Story fonts & Memory carousel",
     description = "Fetches Google Sans story fonts on demand for Skottie rendering and enables the organic " +
         "scrapbook Memory carousel styling and typography.",
