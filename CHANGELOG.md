@@ -1,3 +1,9 @@
+## [3.7.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.6.1...v3.7.0) (2026-12-16)
+
+### ✨ New Features
+
+* **newx:** expand translator to 113+ languages and fix missed/partial auto-translations ([e461348](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/e46134823a63907c43ebcf6bb842f6ac2d5b1ba0))
+
 ## [3.6.1](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.6.0...v3.6.1) (2026-12-15)
 
 ### 🐛 Bug Fixes
