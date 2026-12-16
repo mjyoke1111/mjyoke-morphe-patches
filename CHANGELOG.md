@@ -1,3 +1,9 @@
+## [4.3.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.2.0...v4.3.0) (2026-12-16)
+
+### ✨ New Features
+
+* **newx:** add auto-translate everywhere switch and translate fullscreen photo gallery & bio captions ([d78bee6](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/d78bee65b704e4d1a1dce2e3426b0b9e81ac68f1))
+
 ## [4.2.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.1.0...v4.2.0) (2026-12-16)
 
 ### ✨ New Features
