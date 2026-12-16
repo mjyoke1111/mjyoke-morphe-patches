@@ -1,3 +1,9 @@
+## [3.9.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.8.0...v3.9.0) (2026-12-16)
+
+### ✨ New Features
+
+* **newx:** eliminate auto-translation scroll delay with timeline prefetch, batching, keep-alive, and disk cache ([414821d](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/414821db7bacb37f7eae5aa5ff482f723f340163))
+
 ## [3.8.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v3.7.0...v3.8.0) (2026-12-16)
 
 ### ✨ New Features
