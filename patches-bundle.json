@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-16T16:38:43",
-  "description": "## [4.2.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.1.0...v4.2.0) (2026-12-16)\n\n### ✨ New Features\n\n* **newx:** translate X Articles in WebView and in-app browser as well as native reader ([7139a49](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/7139a490f2cb01fb02812e4321e0fe071da3dda1))",
-  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v4.2.0/patches-4.2.0.mpp",
+  "created_at": "2026-12-16T19:08:03",
+  "description": "## [4.3.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.2.0...v4.3.0) (2026-12-16)\n\n### ✨ New Features\n\n* **newx:** add auto-translate everywhere switch and translate fullscreen photo gallery & bio captions ([d78bee6](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/d78bee65b704e4d1a1dce2e3426b0b9e81ac68f1))",
+  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v4.3.0/patches-4.3.0.mpp",
   "signature_download_url": "",
-  "version": "4.2.0"
+  "version": "4.3.0"
 }
