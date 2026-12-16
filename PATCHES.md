@@ -1,6 +1,6 @@
 # MJYOKE1111 Morphe Patches — Patch Catalog
 
-**Bundle version:** `4.1.0` · **Total patches:** 101
+**Bundle version:** `4.3.0` · **Total patches:** 101
 
 > Auto-generated from [`patches-list.json`](patches-list.json).
 
