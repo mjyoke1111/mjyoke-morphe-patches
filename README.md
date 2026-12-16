@@ -14,6 +14,7 @@ Stock-first. Every extra is opt-in, live, and reversible.
 <p>
   <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/latest"><img src="https://img.shields.io/github/v/release/mjyoke1111/mjyoke-morphe-patches?style=for-the-badge&label=release&color=22D3EE" alt="Latest release" /></a>
   <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases"><img src="https://img.shields.io/github/downloads/mjyoke1111/mjyoke-morphe-patches/total?style=for-the-badge&label=downloads&color=34D399" alt="Total downloads" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/actions/workflows/build_pull_request.yml"><img src="https://img.shields.io/github/actions/workflow/status/mjyoke1111/mjyoke-morphe-patches/build_pull_request.yml?branch=main&style=for-the-badge&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-A78BFA?style=for-the-badge" alt="GPL-3.0" /></a>
   <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/stargazers"><img src="https://img.shields.io/github/stars/mjyoke1111/mjyoke-morphe-patches?style=for-the-badge&color=FBBF24" alt="Stars" /></a>
 </p>
