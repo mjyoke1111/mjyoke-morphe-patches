@@ -47,15 +47,15 @@
       --surface: #FFFFFF;
       --surface-soft: rgba(255, 255, 255, 0.88);
       --border: rgba(15, 23, 42, 0.12);
-      --border-hi: rgba(8, 145, 178, 0.45);
+      --border-hi: rgba(14, 116, 144, 0.45);
       --text: #0F172A;
       --text-2: #334155;
       --muted: #475569;
-      --accent: #0891B2;
-      --accent-hi: #0E7490;
+      --accent: #0E7490;
+      --accent-hi: #155E75;
       --accent-ink: #FFFFFF;
       --violet: #6D28D9;
-      --ok: #059669;
+      --ok: #047857;
     }
     *, *::before, *::after { box-sizing: border-box; }
     html {
@@ -92,12 +92,12 @@
     img { display: block; max-width: 100%; height: auto; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
     .container { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 24px; }
-    .skip-link { position: absolute; left: -9999px; }
-    .skip-link:focus {
-      position: fixed; left: 16px; top: 16px; z-index: 999;
+    .skip-link {
+      position: fixed; top: -120px; inset-inline-start: 16px; z-index: 999;
       background: var(--accent); color: var(--accent-ink);
       padding: 8px 14px; border-radius: 8px; font-weight: 700;
     }
+    .skip-link:focus { top: 16px; }
 
     header.site-header {
       position: sticky; top: 0; z-index: 60; height: var(--hdr);
@@ -116,7 +116,7 @@
     .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 1.0625rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
     .brand img { width: 30px; height: 30px; border-radius: 8px; }
     .nav-links { display: flex; align-items: center; gap: 24px; font-size: var(--text-sm); font-weight: 500; color: var(--text-2); white-space: nowrap; }
-    .nav-links a { transition: color 160ms var(--ease); }
+    .nav-links a { display: inline-flex; align-items: center; min-height: 32px; transition: color 160ms var(--ease); }
     .nav-links a:hover { color: var(--accent); }
     .nav-actions { display: flex; align-items: center; gap: 10px; }
     .icon-btn {
@@ -178,6 +178,7 @@
     .seg-btn:hover { color: var(--text); }
     .seg-btn[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
     .copy-btn {
+      min-height: 32px;
       background: var(--bg); border: 1px solid var(--border); color: var(--text);
       padding: 6px 12px; border-radius: 8px; font-size: var(--text-sm); font-weight: 600;
       transition: border-color 160ms var(--ease);
@@ -190,6 +191,7 @@
     }
     .source-summary { font-size: var(--text-body); color: var(--text-2); margin-bottom: 16px; max-width: 60ch; }
     .source-links { display: flex; flex-wrap: wrap; gap: 18px; font-size: var(--text-sm); font-weight: 600; color: var(--accent); }
+    .source-links a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 2px; }
     .source-links a:hover { text-decoration: underline; }
     .source-specs { border-left: 1px solid var(--border); padding-left: 24px; display: grid; gap: 14px; }
     .spec-row { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
@@ -205,7 +207,7 @@
     .split-col + .split-col { padding-left: 28px; padding-right: 0; border-left: 1px solid var(--border); }
     .split-col h3.is-x { color: var(--accent); }
     .split-col h3.is-gp { color: var(--violet); }
-    .split-link { display: inline-block; margin-top: 8px; font-size: var(--text-sm); font-weight: 700; color: var(--accent); }
+    .split-link { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 2px; margin-top: 8px; font-size: var(--text-sm); font-weight: 700; color: var(--accent); }
     .split-col + .split-col .split-link { color: var(--violet); }
 
     .preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 32px; }
@@ -265,7 +267,7 @@
     .steps-list li { margin-bottom: 12px; font-size: var(--text-body); }
     .release-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; }
     .release-meta { font-size: var(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; margin-bottom: 18px; }
-    .release-meta a { color: var(--accent); font-weight: 700; font-family: var(--mono); }
+    .release-meta a { display: inline-flex; align-items: center; min-height: 28px; padding: 2px 4px; color: var(--accent); font-weight: 700; font-family: var(--mono); }
     .cmd-block {
       margin-top: 18px; background: var(--bg); border: 1px solid var(--border);
       border-radius: 12px; padding: 14px 16px;
@@ -279,7 +281,7 @@
     footer.site-footer { border-top: 1px solid var(--border); padding: 40px 0 56px; font-size: var(--text-sm); color: var(--muted); }
     .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 20px; }
     .footer-links { display: flex; flex-wrap: wrap; gap: 20px; }
-    .footer-links a { transition: color 160ms var(--ease); }
+    .footer-links a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 2px; transition: color 160ms var(--ease); }
     .footer-links a:hover { color: var(--accent); }
 
     .modal {
@@ -288,8 +290,19 @@
       background: rgba(7, 8, 18, 0.88); backdrop-filter: blur(8px);
     }
     .modal.is-open { display: flex; }
-    .modal-dialog { max-width: 1040px; width: 100%; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
-    .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--border); font-size: var(--text-sm); font-weight: 600; }
+    .modal-dialog {
+      max-width: 1040px; width: 100%; max-height: calc(100dvh - 48px);
+      display: flex; flex-direction: column;
+      background: var(--bg-elev); border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+    }
+    .modal-head {
+      flex-shrink: 0; display: flex; justify-content: space-between; align-items: center;
+      padding: 14px 20px; border-bottom: 1px solid var(--border); font-size: var(--text-sm); font-weight: 600;
+    }
+    .modal-dialog img {
+      max-height: calc(100dvh - 120px); min-height: 0; width: auto; max-width: 100%;
+      object-fit: contain; margin: 0 auto;
+    }
 
     @media (max-width: 860px) {
       .nav-links { display: none; }
@@ -306,6 +319,17 @@
       *, *::before, *::after { transition: none !important; animation: none !important; }
     }
   </style>
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem('mjyoke-theme');
+        const mode = (saved === 'light' || saved === 'dark')
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        document.documentElement.setAttribute('data-theme', mode);
+      } catch (_) {}
+    })();
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -413,7 +437,7 @@
             </div>
           </button>
           <button class="poster-btn" type="button" data-preview="poster">
-            <img src="assets/brand/poster.png" alt="MJYOKE Morphe Patches architecture poster" width="1600" height="900" loading="lazy" />
+            <img src="assets/brand/poster.png" alt="MJYOKE Morphe Patches architecture poster" width="1200" height="1600" loading="lazy" />
             <div class="poster-caption">
               <span>Architecture and verification overview</span>
               <span>Expand</span>
@@ -451,7 +475,7 @@
           <p>Every hot path and APK target is measured and gated with Rust tooling, JVM microbenchmarks, and Morphe Patcher validation.</p>
         </div>
 
-        <div class="table-wrap" style="margin-bottom: 32px;">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Performance benchmarks table" style="margin-bottom: 32px;">
           <table class="ledger">
             <thead>
               <tr>
@@ -496,7 +520,7 @@
           </table>
         </div>
 
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Verification gates table">
           <table class="ledger">
             <thead>
               <tr>
@@ -603,13 +627,28 @@
 
       const rootEl = document.documentElement;
       const themeBtn = document.getElementById('theme-toggle');
-      const applyTheme = (mode) => {
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      const applyTheme = (mode, persist) => {
         rootEl.setAttribute('data-theme', mode);
         themeBtn.textContent = mode === 'light' ? '☾' : '☀';
+        themeBtn.setAttribute('aria-pressed', String(mode === 'light'));
+        if (themeMeta) themeMeta.setAttribute('content', mode === 'light' ? '#F8FAFC' : '#070812');
+        if (persist) {
+          try { localStorage.setItem('mjyoke-theme', mode); } catch (_) {}
+        }
       };
+      applyTheme(rootEl.getAttribute('data-theme') || 'dark', false);
       themeBtn.addEventListener('click', () => {
-        applyTheme(rootEl.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+        applyTheme(rootEl.getAttribute('data-theme') === 'light' ? 'dark' : 'light', true);
       });
+      if (window.matchMedia) {
+        const mq = window.matchMedia('(prefers-color-scheme: light)');
+        const onScheme = (e) => {
+          try { if (localStorage.getItem('mjyoke-theme')) return; } catch (_) {}
+          applyTheme(e.matches ? 'light' : 'dark', false);
+        };
+        if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onScheme);
+      }
 
       const navBtn = document.getElementById('nav-toggle');
       const drawer = document.getElementById('mobile-drawer');
@@ -645,7 +684,7 @@
         },
         gp: {
           summary: 'Use the standalone G Photos Ultimate repository when you only patch Google Photos and want emulator E2E docs.',
-          tap: 'https://morphe.software/add-source?github=mjyoke1111/gphotos-ultimate&name=G%20Photos%20Ultimate',
+          tap: 'https://morphe.software/add-source?github=mjyoke1111/gphotos-ultimate&name=GPhotos%20Ultimate',
           repo: 'https://github.com/mjyoke1111/gphotos-ultimate',
           home: 'https://mjyoke1111.github.io/gphotos-ultimate/',
           targets: 'Google Photos (com.google.android.apps.photos) 8.0.0-8.4.0',
@@ -704,21 +743,68 @@
       const modal = document.getElementById('preview-modal');
       const modalImg = document.getElementById('modal-img');
       const modalTitle = document.getElementById('modal-title');
-      const closeModal = () => { modal.classList.remove('is-open'); modal.setAttribute('aria-hidden', 'true'); };
+      const modalCloseBtn = document.getElementById('modal-close');
+      let lastModalTrigger = null;
+      const closeModal = () => {
+        if (!modal.classList.contains('is-open')) return;
+        modal.classList.remove('is-open');
+        modal.setAttribute('aria-hidden', 'true');
+        if (lastModalTrigger && lastModalTrigger.isConnected) lastModalTrigger.focus();
+        lastModalTrigger = null;
+      };
       document.querySelectorAll('[data-preview]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const item = PREVIEWS[btn.dataset.preview];
           if (!item) return;
+          lastModalTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : btn;
           modalImg.src = item.src;
           modalImg.alt = item.title;
           modalTitle.textContent = item.title;
           modal.classList.add('is-open');
           modal.setAttribute('aria-hidden', 'false');
+          modalCloseBtn.focus();
         });
       });
-      document.getElementById('modal-close').addEventListener('click', closeModal);
+      modalCloseBtn.addEventListener('click', closeModal);
       modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+      document.addEventListener('keydown', (e) => {
+        if (!modal.classList.contains('is-open')) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeModal();
+        } else if (e.key === 'Tab') {
+          const focusables = Array.from(modal.querySelectorAll('button:not([disabled]):not([hidden]), a[href], [tabindex]:not([tabindex="-1"])'))
+            .filter((el) => !el.hidden && el.offsetParent !== null);
+          if (!focusables.length) return;
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      });
+
+      document.querySelectorAll('[role="tablist"]').forEach((tablist) => {
+        tablist.addEventListener('keydown', (e) => {
+          const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+          const idx = tabs.indexOf(document.activeElement);
+          if (idx === -1 || !tabs.length) return;
+          let next = -1;
+          if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+          else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+          else if (e.key === 'Home') next = 0;
+          else if (e.key === 'End') next = tabs.length - 1;
+          if (next !== -1) {
+            e.preventDefault();
+            tabs[next].focus();
+            tabs[next].click();
+          }
+        });
+      });
 
       let allPatches = [];
       let curApp = 'all';
