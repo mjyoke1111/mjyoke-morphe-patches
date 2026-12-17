@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { callChatText } from "./llm-client.mjs";
 
 const INPUT_ROOT = resolve(process.env.QA_ARTIFACTS_DIR ?? "e2e-cloud/out");
@@ -85,7 +85,10 @@ async function main() {
   const surfaceSummaries = {};
 
   // 1. Web Persona Replay (pierridotite/web-agent-testers)
-  const replayFiles = findFiles(INPUT_ROOT, "report.json").filter((p) => !p.includes("relay") && !p.includes("morphe") && !p.includes("rust"));
+  const replayFiles = findFiles(INPUT_ROOT, "report.json").filter((p) => {
+    const rel = relative(INPUT_ROOT, p).toLowerCase();
+    return !rel.includes("relay") && !rel.includes("morphe") && !rel.includes("rust");
+  });
   if (replayFiles.length > 0) {
     const replay = collectPlaywrightReplaySummary(replayFiles[0]);
     surfaceSummaries.webPersonaReplay = replay;
