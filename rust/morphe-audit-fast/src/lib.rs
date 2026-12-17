@@ -505,6 +505,13 @@ pub fn audit_sources(root: &Path) -> SourceAudit {
 }
 
 pub fn run_full_audit(repo_root: &Path) -> Result<FullAuditReport, String> {
+    if !repo_root.exists() {
+        return Err(format!("Repository path does not exist: {}", repo_root.display()));
+    }
+    if !repo_root.is_dir() {
+        return Err(format!("Repository path is not a directory: {}", repo_root.display()));
+    }
+
     let pl_path = repo_root.join("patches-list.json");
     let patches_list = if pl_path.is_file() {
         let raw = fs::read(&pl_path).map_err(|e| format!("Failed reading patches-list.json: {e}"))?;
@@ -518,7 +525,8 @@ pub fn run_full_audit(repo_root: &Path) -> Result<FullAuditReport, String> {
         p.duplicate_patch_names.is_empty()
             && p.duplicate_option_keys.is_empty()
             && p.missing_name_count == 0
-    });
+    }) && sources.duplicate_fingerprints.is_empty()
+        && sources.resource_type_conflicts.is_empty();
 
     Ok(FullAuditReport {
         patches_list,
@@ -621,6 +629,43 @@ mod tests {
             audit.resource_type_conflicts[0].resource_types,
             vec!["DRAWABLE", "STRING"]
         );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_missing_repo_path() {
+        let missing = Path::new("/tmp/nonexistent-morphe-repo-unit-test");
+        assert!(run_full_audit(missing).is_err());
+    }
+
+    #[test]
+    fn run_full_audit_flags_duplicate_fingerprints() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("morphe-audit-full-test-{stamp}"));
+        let patches_dir = dir.join("patches");
+        fs::create_dir_all(&patches_dir).unwrap();
+
+        let dup_kt = r#"
+            internal object FpA : Fingerprint(
+                definingClass = "Lcom/example/Foo;",
+                returnType = "V",
+                filters = listOf(string("hello_world")),
+            )
+            internal object FpB : Fingerprint(
+                definingClass = "Lcom/example/Foo;",
+                returnType = "V",
+                filters = listOf(string("hello_world")),
+            )
+        "#;
+        fs::write(patches_dir.join("Dup.kt"), dup_kt).unwrap();
+
+        let report = run_full_audit(&dir).expect("existing dir should audit");
+        assert_eq!(report.sources.duplicate_fingerprints.len(), 1);
+        assert!(!report.ok);
 
         let _ = fs::remove_dir_all(&dir);
     }
