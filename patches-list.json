@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "patches": [
     {
       "name": "AMOLED dark theme",
@@ -644,7 +644,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -1529,7 +1529,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -1582,7 +1582,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -1645,7 +1645,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -1698,7 +1698,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -1770,7 +1770,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -1823,7 +1823,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -1876,7 +1876,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -1948,7 +1948,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2001,7 +2001,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2054,7 +2054,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2107,7 +2107,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2160,7 +2160,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2213,7 +2213,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2266,7 +2266,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2319,7 +2319,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2372,7 +2372,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2425,7 +2425,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2478,7 +2478,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2531,7 +2531,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2584,7 +2584,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2637,7 +2637,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2690,7 +2690,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2743,7 +2743,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2796,7 +2796,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2849,7 +2849,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2902,7 +2902,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -2955,7 +2955,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3008,7 +3008,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3061,7 +3061,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3114,7 +3114,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3167,7 +3167,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3220,7 +3220,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3273,7 +3273,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3326,7 +3326,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3379,7 +3379,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3432,7 +3432,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3485,7 +3485,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3538,7 +3538,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3591,7 +3591,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3644,7 +3644,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3697,7 +3697,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3750,7 +3750,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3803,7 +3803,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3856,7 +3856,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3909,7 +3909,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -3962,7 +3962,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4015,7 +4015,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4068,7 +4068,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4121,7 +4121,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4174,7 +4174,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4227,7 +4227,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4280,7 +4280,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4333,7 +4333,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4386,7 +4386,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4439,7 +4439,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4492,7 +4492,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4545,7 +4545,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4598,7 +4598,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4651,7 +4651,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4704,7 +4704,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4757,7 +4757,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4810,7 +4810,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4863,7 +4863,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4916,7 +4916,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -4969,7 +4969,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -5022,7 +5022,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -5075,7 +5075,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -5128,7 +5128,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -5181,7 +5181,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -5234,7 +5234,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -5287,7 +5287,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -5340,7 +5340,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -5393,7 +5393,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -5446,7 +5446,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -5499,7 +5499,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -5552,7 +5552,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -5605,7 +5605,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",
@@ -6460,7 +6460,7 @@
       "compatiblePackages": [
         {
           "packageName": "com.twitter.android",
-          "name": "NewX",
+          "name": "X Enhanced",
           "description": null,
           "apkFileType": "APKM",
           "appIconColor": "#000000",

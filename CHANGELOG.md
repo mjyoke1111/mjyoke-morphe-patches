@@ -1,3 +1,9 @@
+## [4.4.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.3.0...v4.4.0) (2026-12-27)
+
+### ✨ New Features
+
+* **release:** sign bundles with Silo key, fan out to all stores, label app X Enhanced ([0684e74](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/0684e740fdbee6a1302e59f6469682c04f17a353))
+
 ## [4.3.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.2.0...v4.3.0) (2026-12-16)
 
 ### ✨ New Features
