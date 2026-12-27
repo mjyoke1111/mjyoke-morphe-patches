@@ -29,6 +29,20 @@ Stock-first. Every extra is opt-in, live, and reversible.
   </a>
 </p>
 
+<p align="center">
+  <img src="docs/brand/stores-banner.png" alt="mjyoke-morphe-patches release channels: Morphe Manager, GitHub Releases, Obtainium, Komi Store" width="100%" />
+</p>
+
+<p align="center">
+  <a href="https://morphe.software/add-source?github=mjyoke1111/mjyoke-morphe-patches"><img src="https://img.shields.io/badge/Morphe%20Manager-Signed%20source-22D3EE?style=for-the-badge" alt="Morphe Manager signed source" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases"><img src="https://img.shields.io/badge/GitHub%20Releases-.mpp%20%2B%20SHA256-8B5CF6?style=for-the-badge" alt="GitHub Releases" /></a>
+  <a href="https://komistore.app/"><img src="https://img.shields.io/badge/Komi%20Store-GitHub%20releases-0EA5E9?style=for-the-badge" alt="Komi Store" /></a>
+  <a href="https://awesome-morphe.pages.dev/"><img src="https://img.shields.io/badge/Awesome%20Morphe-indexed-10B981?style=for-the-badge" alt="Awesome Morphe" /></a>
+</p>
+
+> **Published everywhere, automatically.** Every release runs the store fan-out ([`.github/workflows/publish-stores.yml`](.github/workflows/publish-stores.yml)): signed `.mpp` → **Morphe Manager**, **GitHub Releases**, **Awesome Morphe** and **morphe-patches.software**; release APK assets → **Obtainium** and **Komi Store**. Tag push → release → fan-out, no manual publishing step. See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+
+
 <p>
   <a href="https://mjyoke1111.github.io/mjyoke-morphe-patches/"><img src="https://img.shields.io/badge/Homepage-mjyoke--morphe--patches-22D3EE?style=for-the-badge" alt="MJYOKE Morphe Patches Homepage" /></a>
   <a href="https://buymeacoffee.com/mjyoke1111"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee" /></a>
