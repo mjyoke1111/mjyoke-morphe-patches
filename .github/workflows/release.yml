@@ -8,6 +8,9 @@ on:
 
 jobs:
   release:
+    outputs:
+      published: ${{ steps.release.outputs.new_release_published }}
+      tag: ${{ steps.release.outputs.new_release_git_tag }}
     name: Release
     permissions:
       contents: write
@@ -50,3 +53,11 @@ jobs:
         with:
           subject-name: 'MJYOKE1111 Patches ${{ steps.release.outputs.new_release_git_tag }}'
           subject-path: patches/build/libs/patches-*.mpp
+  release-preflight:
+    needs: release
+    if: ${{ github.ref == 'refs/heads/main' && needs.release.outputs.published == 'true' && !contains(needs.release.outputs.tag, '-') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-preflight.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
