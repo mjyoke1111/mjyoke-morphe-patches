@@ -1,3 +1,9 @@
+## [4.4.2](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.4.1...v4.4.2) (2026-12-27)
+
+### 🐛 Bug Fixes
+
+* **updates:** point X Enhanced updater at x-enhanced releases and drop inherited Piko feed state ([33cbcac](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/33cbcacbd1089dfaabe41c4f9b8d99a842f055fc))
+
 ## [4.4.1](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.4.0...v4.4.1) (2026-12-27)
 
 ### 🐛 Bug Fixes
