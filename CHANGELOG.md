@@ -1,3 +1,9 @@
+## [4.4.1](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.4.0...v4.4.1) (2026-12-27)
+
+### 🐛 Bug Fixes
+
+* **release:** bump Morphe gradle plugin to 2.2.0 so bundle signing runs ([6677e59](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/6677e59d1a150c7d690c00481869e3d8acb1575a))
+
 ## [4.4.0](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.3.0...v4.4.0) (2026-12-27)
 
 ### ✨ New Features
