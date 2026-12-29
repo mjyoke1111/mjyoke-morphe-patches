@@ -12,15 +12,15 @@
 Stock-first. Every extra is opt-in, live, and reversible.
 
 <p>
-  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/latest"><img src="https://img.shields.io/github/v/release/mjyoke1111/mjyoke-morphe-patches?style=for-the-badge&label=release&color=22D3EE" alt="Latest release" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases"><img src="https://img.shields.io/github/downloads/mjyoke1111/mjyoke-morphe-patches/total?style=for-the-badge&label=downloads&color=34D399" alt="Total downloads" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/latest"><img src="https://img.shields.io/github/downloads/mjyoke1111/mjyoke-morphe-patches/latest/total?style=for-the-badge&label=latest%20downloads&color=10B981" alt="Latest release downloads" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/mjyoke1111/mjyoke-morphe-patches/release.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-A78BFA?style=for-the-badge" alt="GPL-3.0" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/stargazers"><img src="https://img.shields.io/github/stars/mjyoke1111/mjyoke-morphe-patches?style=for-the-badge&color=FBBF24" alt="Stars" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/network/members"><img src="https://img.shields.io/github/forks/mjyoke1111/mjyoke-morphe-patches?style=for-the-badge&color=38BDF8&label=Forks" alt="GitHub Forks"></a>
-  <a href="#all-101-patches"><img src="https://img.shields.io/badge/Patches-101%20(79%20X%20%2B%2022%20GPhotos)-8B5CF6?style=for-the-badge" alt="101 Patches" /></a>
-  <a href="#hardening"><img src="https://img.shields.io/badge/Tests-840%20Verified-22C55E?style=for-the-badge" alt="840 Verified Tests" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/latest"><img src="docs/badge-release.svg" alt="Latest release" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases"><img src="docs/badge-downloads.svg" alt="Total downloads" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/latest"><img src="docs/badge-latest-downloads.svg" alt="Latest release downloads" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/actions/workflows/release.yml"><img src="docs/badge-ci.svg" alt="CI Status" /></a>
+  <a href="LICENSE"><img src="docs/badge-license.svg" alt="GPL-3.0" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/stargazers"><img src="docs/badge-stars.svg" alt="Stars" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/network/members"><img src="docs/badge-forks.svg" alt="GitHub Forks"></a>
+  <a href="#all-101-patches"><img src="docs/badge-patches.svg)-8B5CF6?style=for-the-badge" alt="101 Patches" /></a>
+  <a href="#hardening"><img src="docs/badge-tests.svg" alt="840 Verified Tests" /></a>
 </p>
 
 <p>
@@ -34,21 +34,21 @@ Stock-first. Every extra is opt-in, live, and reversible.
 </p>
 
 <p align="center">
-  <a href="https://morphe.software/add-source?github=mjyoke1111/mjyoke-morphe-patches"><img src="https://img.shields.io/badge/Morphe%20Manager-Signed%20source-22D3EE?style=for-the-badge" alt="Morphe Manager signed source" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases"><img src="https://img.shields.io/badge/GitHub%20Releases-.mpp%20%2B%20SHA256-8B5CF6?style=for-the-badge" alt="GitHub Releases" /></a>
-  <a href="https://komistore.app/"><img src="https://img.shields.io/badge/Komi%20Store-GitHub%20releases-0EA5E9?style=for-the-badge" alt="Komi Store" /></a>
-  <a href="https://awesome-morphe.pages.dev/"><img src="https://img.shields.io/badge/Awesome%20Morphe-indexed-10B981?style=for-the-badge" alt="Awesome Morphe" /></a>
+  <a href="https://morphe.software/add-source?github=mjyoke1111/mjyoke-morphe-patches"><img src="docs/badge-morphe-manager.svg" alt="Morphe Manager signed source" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases"><img src="docs/badge-github-releases.svg" alt="GitHub Releases" /></a>
+  <a href="https://komistore.app/"><img src="docs/badge-komi-store.svg" alt="Komi Store" /></a>
+  <a href="https://awesome-morphe.pages.dev/"><img src="docs/badge-awesome-morphe.svg" alt="Awesome Morphe" /></a>
 </p>
 
 > **Published everywhere, automatically.** Every release runs the store fan-out ([`.github/workflows/publish-stores.yml`](.github/workflows/publish-stores.yml)): signed `.mpp` → **Morphe Manager**, **GitHub Releases**, **Awesome Morphe** and **morphe-patches.software**; release APK assets → **Obtainium** and **Komi Store**. Tag push → release → fan-out, no manual publishing step. See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 
 <p>
-  <a href="https://mjyoke1111.github.io/mjyoke-morphe-patches/"><img src="https://img.shields.io/badge/Homepage-mjyoke--morphe--patches-22D3EE?style=for-the-badge" alt="MJYOKE Morphe Patches Homepage" /></a>
-  <a href="https://buymeacoffee.com/mjyoke1111"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee" /></a>
-  <a href="https://github.com/mjyoke1111/x-enhanced"><img src="https://img.shields.io/badge/Standalone-X%20Enhanced-0EA5E9?style=for-the-badge" alt="X Enhanced" /></a>
-  <a href="https://github.com/mjyoke1111/gphotos-ultimate"><img src="https://img.shields.io/badge/Standalone-GPhotos%20Ultimate-2DD4BF?style=for-the-badge" alt="GPhotos Ultimate" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/issues"><img src="https://img.shields.io/badge/Report%20a%20Bug-EF4444?style=for-the-badge&logo=github&logoColor=white" alt="Report a bug" /></a>
+  <a href="https://mjyoke1111.github.io/mjyoke-morphe-patches/"><img src="docs/badge-homepage.svg" alt="MJYOKE Morphe Patches Homepage" /></a>
+  <a href="https://buymeacoffee.com/mjyoke1111"><img src="docs/badge-buy-me-a-coffee.svg" alt="Buy me a coffee" /></a>
+  <a href="https://github.com/mjyoke1111/x-enhanced"><img src="docs/badge-standalone.svg" alt="X Enhanced" /></a>
+  <a href="https://github.com/mjyoke1111/gphotos-ultimate"><img src="docs/badge-standalone.svg" alt="GPhotos Ultimate" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/issues"><img src="docs/badge-report-a-bug.svg" alt="Report a bug" /></a>
 </p>
 
 <p>
