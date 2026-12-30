@@ -1,3 +1,9 @@
+## [4.4.3](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.4.2...v4.4.3) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* **badges:** add generate_badges.py under the name the workflow calls ([4d0d5aa](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/4d0d5aa37cf083e17b0cb7428a7545b1ceb85875))
+
 ## [4.4.2](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.4.1...v4.4.2) (2026-12-27)
 
 ### 🐛 Bug Fixes

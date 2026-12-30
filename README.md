@@ -125,7 +125,7 @@ full provenance in [`CREDITS.md`](CREDITS.md) and [NOTICE](NOTICE).
 Generated from [`patches-list.json`](patches-list.json) on every release.
 
 <!-- PATCHES_START -->
-> **[v4.4.2](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v4.4.2)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;101 patches total
+> **[v4.4.3](https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/tag/v4.4.3)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;101 patches total
 <details>
 <summary>📦 Google Photos&nbsp;&nbsp;•&nbsp;&nbsp;22 patches</summary>
 <br>
