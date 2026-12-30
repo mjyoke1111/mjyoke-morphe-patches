@@ -13,7 +13,7 @@ Stock-first. Every extra is opt-in, live, and reversible.
 
 <p>
   <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/latest"><img src="docs/badge-release.svg" alt="Latest release" /></a>
-  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases"><img src="docs/badge-downloads.svg" alt="Total downloads" /></a>
+  <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases"><img src="https://badge-service.mjyoke1111.workers.dev/mjyoke1111/mjyoke-morphe-patches.svg" alt="Total downloads" /></a>
   <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/latest"><img src="docs/badge-latest-downloads.svg" alt="Latest release downloads" /></a>
   <a href="https://github.com/mjyoke1111/mjyoke-morphe-patches/actions/workflows/release.yml"><img src="docs/badge-ci.svg" alt="CI Status" /></a>
   <a href="LICENSE"><img src="docs/badge-license.svg" alt="GPL-3.0" /></a>
