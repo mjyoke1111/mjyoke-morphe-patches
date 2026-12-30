@@ -38,8 +38,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: filter
+        name: Classify changed files
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "Not a pull request: running the full suite."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}" || true
+          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}"...HEAD || true)
+          echo "Changed files:"; printf '%s\n' "$changed"
+          if printf '%s\n' "$changed" | grep -qvE '^(docs/|.*\.md$|.*\.svg$|.*\.png$|.*\.jpe?g$|.*\.gif$|.*\.webp$|LICENSE$)'; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "Docs, badges or images only: the heavy steps will be skipped."
+          fi
   web-persona-replay:
     name: Web Persona Replay (Chromium, WebKit, Firefox)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -97,6 +127,8 @@ jobs:
 
   web-autonomous-agent:
     name: Web Autonomous Agent & WCAG 2.1 AA Audit
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -217,6 +249,8 @@ jobs:
 
   relay-cross-surface-parity:
     name: Withheld Relay 3-Runtime Parity (CF Worker / Lambda / Deno)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -251,6 +285,8 @@ jobs:
 
   rust-audit-cli-journey:
     name: Rust morphe-audit-fast CLI Journey
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -297,6 +333,8 @@ jobs:
 
   morphe-bundle-cli-journey:
     name: Morphe Unified Bundle & CLI Consumer Journey
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
