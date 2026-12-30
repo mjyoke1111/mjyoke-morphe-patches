@@ -400,12 +400,13 @@ jobs:
   triage-and-report:
     name: Triage Findings & Report Gate
     needs:
+      - changes
       - web-persona-replay
       - web-autonomous-agent
       - relay-cross-surface-parity
       - rust-audit-cli-journey
       - morphe-bundle-cli-journey
-    if: always()
+    if: always() && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
