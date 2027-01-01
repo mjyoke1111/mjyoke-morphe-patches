@@ -1,3 +1,9 @@
+## [4.4.4](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.4.3...v4.4.4) (2027-01-01)
+
+### 🐛 Bug Fixes
+
+* **badges:** refresh live badges instead of freezing them ([#7](https://github.com/mjyoke1111/mjyoke-morphe-patches/issues/7)) ([9ce3f64](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/9ce3f641f520f08b7b6d551df47db51112669222))
+
 ## [4.4.3](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.4.2...v4.4.3) (2026-12-30)
 
 ### 🐛 Bug Fixes

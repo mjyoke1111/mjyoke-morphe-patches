@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-30T03:48:08",
-  "description": "## [4.4.3](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.4.2...v4.4.3) (2026-12-30)\n\n### 🐛 Bug Fixes\n\n* **badges:** add generate_badges.py under the name the workflow calls ([4d0d5aa](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/4d0d5aa37cf083e17b0cb7428a7545b1ceb85875))",
-  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v4.4.3/patches-4.4.3.mpp",
+  "created_at": "2027-01-01T17:05:32",
+  "description": "## [4.4.4](https://github.com/mjyoke1111/mjyoke-morphe-patches/compare/v4.4.3...v4.4.4) (2027-01-01)\n\n### 🐛 Bug Fixes\n\n* **badges:** refresh live badges instead of freezing them ([#7](https://github.com/mjyoke1111/mjyoke-morphe-patches/issues/7)) ([9ce3f64](https://github.com/mjyoke1111/mjyoke-morphe-patches/commit/9ce3f641f520f08b7b6d551df47db51112669222))",
+  "download_url": "https://github.com/mjyoke1111/mjyoke-morphe-patches/releases/download/v4.4.4/patches-4.4.4.mpp",
   "signature_download_url": "",
-  "version": "4.4.3",
+  "version": "4.4.4",
   "public_key": "hjBs1+mDT2TaJ5wGc9FbtIUiCPDkRH7psHt7TpWZyzM="
 }
